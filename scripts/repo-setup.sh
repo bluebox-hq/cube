@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 # One-time repository settings that cannot live in files. Run once as the repo owner:
 #   gh auth login && ./scripts/repo-setup.sh
+#
+# Notes for a solo owner: with one required review plus CODEOWNERS you cannot
+# approve your own PRs — merge through the admin bypass or set the count to 0.
+# `CodeQL` joins the required checks when the repo goes public (code scanning
+# needs Advanced Security while private). Secret scanning / push protection and
+# private vulnerability reporting are likewise public-only without GHAS.
 set -euo pipefail
 REPO="${1:-pawel-siwek/bluebox-cube}"
 
@@ -42,8 +48,7 @@ gh api -X POST "repos/$REPO/rulesets" --input - >/dev/null <<'JSON'
     { "type": "required_status_checks", "parameters": {
         "strict_required_status_checks_policy": true,
         "required_status_checks": [
-          { "context": "hygiene" }, { "context": "dotnet" }, { "context": "firmware" }, { "context": "infra" },
-          { "context": "CodeQL" } ] } }
+          { "context": "hygiene" }, { "context": "dotnet" }, { "context": "firmware" }, { "context": "infra" } ] } }
   ],
   "bypass_actors": [ { "actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "pull_request" } ]
 }
