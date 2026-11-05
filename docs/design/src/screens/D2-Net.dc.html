@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cube net — face roles</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&amp;family=IBM+Plex+Sans:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#5B6B82}a:hover{color:#141A26}
+</style>
+</helmet>
+<div style="width: 1000px; height: 900px; box-sizing: border-box; background: #FAFBFD; padding: 34px 42px; font-family: 'IBM Plex Sans', system-ui, sans-serif; color: #141A26; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); gap: 12px">
+
+  <div style="grid-column: 2; grid-row: 1; display: flex; flex-direction: column; gap: 8px">
+    <div style="width: 220px; height: 220px; border-radius: 14px; background: {{body}}; position: relative; display: flex; align-items: center; justify-content: center">
+      <div style="width: 100px; height: 100px; border-radius: 50%; background: #0B0F1A; display: flex; align-items: center; justify-content: center">
+        <div style="width: 94px; height: 94px; border-radius: 50%; background: #0A1628; display: flex; align-items: center; justify-content: center">
+          <div style="width: 62px; height: 62px; border-radius: 50%; border: 7px solid {{accent}}; border-right-color: #1C2B45; box-sizing: border-box"></div>
+        </div>
+      </div>
+    </div>
+    <div style="font-size: 15px; font-weight: 600">top — screen</div>
+    <div style="font-size: 13px; color: #5B6B82; margin-top: -6px">1.75" AMOLED flush with the face, thin black bezel; no LEDs</div>
+  </div>
+
+  <div style="grid-column: 1; grid-row: 2; display: flex; flex-direction: column; gap: 8px">
+    <div style="width: 220px; height: 220px; border-radius: 14px; background: {{body}}; display: flex; align-items: center; justify-content: center">
+      <div style=""><svg width="132" height="150" viewBox="170 120 740 840" aria-hidden="true"><path d="M262 272 L439 162 L439 652 L266 755 Q262 748 262 735 Z" fill="#0052FF"/><path d="M439 652 L640 737 L640 860 Q640 905 605 912 L287 778 Q271 770 266 755 Z" fill="#0033C8"/><path d="M640 542 L815 435 Q818 442 818 452 L818 745 Q816 782 795 797 L630 907 Q640 890 640 860 Z" fill="#2E7BFF"/><path d="M440 453 L615 341 L790 410 Q808 418 815 435 L640 542 Q636 530 610 520 Z" fill="#73A8FF"/></svg></div>
+    </div>
+    <div style="font-size: 15px; font-weight: 600">left — ambient</div>
+    <div style="font-size: 13px; color: #5B6B82; margin-top: -6px">breathes in the overall state color</div>
+  </div>
+  <div style="grid-column: 2; grid-row: 2; display: flex; flex-direction: column; gap: 8px">
+    <div style="width: 220px; height: 220px; border-radius: 14px; background: {{body}}; display: flex; align-items: center; justify-content: center">
+      <div style="filter:drop-shadow(0 0 14px rgba(46,123,255,0.8))"><svg width="132" height="150" viewBox="170 120 740 840" aria-hidden="true"><path d="M262 272 L439 162 L439 652 L266 755 Q262 748 262 735 Z" fill="#0052FF"/><path d="M439 652 L640 737 L640 860 Q640 905 605 912 L287 778 Q271 770 266 755 Z" fill="#0033C8"/><path d="M640 542 L815 435 Q818 442 818 452 L818 745 Q816 782 795 797 L630 907 Q640 890 640 860 Z" fill="#2E7BFF"/><path d="M440 453 L615 341 L790 410 Q808 418 815 435 L640 542 Q636 530 610 520 Z" fill="#73A8FF"/></svg></div>
+    </div>
+    <div style="font-size: 15px; font-weight: 600">front — Bluebox</div>
+    <div style="font-size: 13px; color: #5B6B82; margin-top: -6px">blue ok · white investigating · red problem</div>
+  </div>
+  <div style="grid-column: 3; grid-row: 2; display: flex; flex-direction: column; gap: 8px">
+    <div style="width: 220px; height: 220px; border-radius: 14px; background: {{body}}; display: flex; align-items: center; justify-content: center">
+      <div style="filter:drop-shadow(0 0 14px rgba(255,181,71,0.7))"><svg width="132" height="150" viewBox="170 120 740 840" aria-hidden="true"><path d="M262 272 L439 162 L439 652 L266 755 Q262 748 262 735 Z" fill="#FF9F1C"/><path d="M439 652 L640 737 L640 860 Q640 905 605 912 L287 778 Q271 770 266 755 Z" fill="#B86400"/><path d="M640 542 L815 435 Q818 442 818 452 L818 745 Q816 782 795 797 L630 907 Q640 890 640 860 Z" fill="#FFB547"/><path d="M440 453 L615 341 L790 410 Q808 418 815 435 L640 542 Q636 530 610 520 Z" fill="#FFD48A"/></svg></div>
+    </div>
+    <div style="font-size: 15px; font-weight: 600">back — GitHub</div>
+    <div style="font-size: 13px; color: #5B6B82; margin-top: -6px">white CI running · amber review requested · green ready</div>
+  </div>
+  <div style="grid-column: 4; grid-row: 2; display: flex; flex-direction: column; gap: 8px">
+    <div style="width: 220px; height: 220px; border-radius: 14px; background: {{body}}; display: flex; align-items: center; justify-content: center">
+      <div style=""><svg width="132" height="150" viewBox="170 120 740 840" aria-hidden="true"><path d="M262 272 L439 162 L439 652 L266 755 Q262 748 262 735 Z" fill="#0052FF"/><path d="M439 652 L640 737 L640 860 Q640 905 605 912 L287 778 Q271 770 266 755 Z" fill="#0033C8"/><path d="M640 542 L815 435 Q818 442 818 452 L818 745 Q816 782 795 797 L630 907 Q640 890 640 860 Z" fill="#2E7BFF"/><path d="M440 453 L615 341 L790 410 Q808 418 815 435 L640 542 Q636 530 610 520 Z" fill="#73A8FF"/></svg></div>
+    </div>
+    <div style="font-size: 15px; font-weight: 600">right — ambient / spare</div>
+    <div style="font-size: 13px; color: #5B6B82; margin-top: -6px">same as left; free for a third context</div>
+  </div>
+  <div style="grid-column: 2; grid-row: 3; display: flex; flex-direction: column; gap: 8px">
+    <div style="width: 220px; height: 220px; border-radius: 14px; background: {{body}}; position: relative; box-shadow: inset 0 0 0 10px rgba(0,0,0,0.18)">
+      <div style="position: absolute; width: 29px; height: 29px; border-radius: 50%; background: #2A2F3A; left: 18px; top: 18px"></div>
+      <div style="position: absolute; width: 29px; height: 29px; border-radius: 50%; background: #2A2F3A; right: 18px; top: 18px"></div>
+      <div style="position: absolute; width: 29px; height: 29px; border-radius: 50%; background: #2A2F3A; left: 18px; bottom: 18px"></div>
+      <div style="position: absolute; width: 29px; height: 29px; border-radius: 50%; background: #2A2F3A; right: 18px; bottom: 18px"></div>
+      <div style="position: absolute; width: 18px; height: 18px; border-radius: 50%; border: 2px dashed rgba(255,255,255,0.7); box-sizing: border-box; left: 60px; top: 60px"></div>
+      <div style="position: absolute; width: 18px; height: 18px; border-radius: 50%; border: 2px dashed rgba(255,255,255,0.7); box-sizing: border-box; right: 60px; top: 60px"></div>
+      <div style="position: absolute; width: 18px; height: 18px; border-radius: 50%; border: 2px dashed rgba(255,255,255,0.7); box-sizing: border-box; left: 60px; bottom: 60px"></div>
+      <div style="position: absolute; width: 18px; height: 18px; border-radius: 50%; border: 2px dashed rgba(255,255,255,0.7); box-sizing: border-box; right: 60px; bottom: 60px"></div>
+      <div style="position: absolute; width: 59px; height: 59px; border-radius: 50%; border: 14px solid #C9A227; box-sizing: border-box; left: 80.5px; top: 80.5px"></div>
+      <div style="position: absolute; width: 16px; height: 16px; border-radius: 50%; background: #C9A227; left: 102px; top: 102px"></div>
+      <div style="position: absolute; left: 0; right: 0; top: 148px; text-align: center; font-family: 'IBM Plex Mono', monospace; font-size: 11px; color: rgba(255,255,255,0.75)">5V · GND</div>
+    </div>
+    <div style="font-size: 15px; font-weight: 600">bottom — lid with dock contacts</div>
+    <div style="font-size: 13px; color: #5B6B82; margin-top: -6px">center: brass M3 screw head = 5 V · ring: M10 brass washer = GND · 4 magnets 6×3 · 4 feet</div>
+  </div>
+
+  <div style="grid-column: 3 / span 2; grid-row: 3; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; font-size: 13px; color: #5B6B82; padding-bottom: 40px">
+    <div><span style="color: #141A26; font-weight: 600">4 Bluebox-logo windows ~56 mm tall</span>, backlit translucent PLA inlay in the body (AMS, one pass)</div>
+    <div>facet shading without extra LEDs: 4 facets printed in the logo’s own blues (AMS: #0052FF / #0033C8 / #73A8FF / #2E7BFF-like PLA, translucent), the counter stays body color</div>
+    <div>behind each logo: one 8-LED WS2812B ring in a white light chamber, ~15 mm from the inlay</div>
+    <div>faces are smooth apart from the logos: no text, screws or slots · cube 90 mm</div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"body":{"editor":"color","default":"#000020","options":["#000020","#0A0F2C","#1D4ED8"],"section":"PLA"},"accent":{"editor":"color","default":"#5B9DFF","options":["#5B9DFF","#3B82F6","#22D3EE"],"section":"Light"},"$preview":{"width":1000,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      body: this.props.body ?? '#000020',
+      accent: this.props.accent ?? '#5B9DFF'
+    };
+  }
+}
+</script>
+</body>
+</html>

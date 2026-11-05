@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Investigations</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#8B90A0}a:hover{color:#EEF0F5}
+.scr{width:466px;height:466px;box-sizing:border-box;border-radius:50%;background:#000020;position:relative;overflow:hidden;font-family:'Inter',system-ui,sans-serif;color:#EEF0F5}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+.hdr{position:absolute;top:46px;left:0;right:0;display:flex;justify-content:center;align-items:center;gap:8px;font-size:15px;letter-spacing:.12em;font-weight:600;color:#E6E8EE}
+.cnt{display:inline-block;padding:0 8px;border-radius:6px;background:#14172A;border:1px solid #3A3F55;color:#EEF0F5;letter-spacing:0;font-size:13px;font-weight:500;line-height:20px}
+.list{position:absolute;left:63px;width:340px;top:96px}
+.row{display:flex;align-items:center;gap:12px;height:52px;border-bottom:1px solid #1E2236}
+.row:last-child{border-bottom:none}
+.ttl{flex:1;min-width:0;font-size:18px;line-height:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sub{font-size:13px;color:#8B90A0;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.age{font-size:14px;color:#8B90A0;font-family:'JetBrains Mono',ui-monospace,monospace}
+.chip{display:inline-block;padding:0 8px;border-radius:6px;font-size:13px;font-weight:500;line-height:20px;white-space:nowrap;letter-spacing:0}
+.new{box-shadow:inset 3px 0 0 #2E7BFF;background:linear-gradient(90deg,#0E1A3A,rgba(14,26,58,0));padding-left:8px;margin-left:-8px}
+.foot{position:absolute;bottom:58px;left:0;right:0;text-align:center;font-size:14px;color:#8B90A0}
+.dots{position:absolute;bottom:30px;left:0;right:0;display:flex;justify-content:center;gap:7px}
+.dot{width:7px;height:7px;border-radius:50%;background:#2A2F45}
+.dot.on{background:#EEF0F5;width:18px;border-radius:4px}
+.ic{width:24px;height:24px;flex:none;display:flex;align-items:center;justify-content:center}
+.spin{width:18px;height:18px;border-radius:50%;border:3px solid #2A2F45;border-top-color:#EEF0F5;box-sizing:border-box;animation:spin 1.1s linear infinite}
+.pulse{animation:pulse 2.4s ease-in-out infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.45}}
+@media (prefers-reduced-motion: reduce){.spin,.pulse{animation:none}}
+</style>
+</helmet>
+<div class="scr" role="img" aria-label="Today’s investigations with status">
+
+  <div class="hdr">INVESTIGATIONS <span class="cnt">4 total</span><span class="chip" style="color:#A9C2FF;background:#172E6E;border:1px solid #A9C2FF55">4 new</span></div>
+  <div class="list" style="top:104px"><div class="row new"><span class="ic"><span class="spin"></span></span><div style="flex:1;min-width:0"><div class="ttl">Error rate increase</div><div class="sub">checkout-service · 8 h</div></div><span class="chip" style="color:#A9C2FF;background:#172E6E;border:1px solid #A9C2FF55">Investigating</span></div><div class="row new"><span class="ic"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M4 11.5 9 16 18 6" fill="none" stroke="#5EE39A" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div style="flex:1;min-width:0"><div class="ttl">Failure rate increase</div><div class="sub">cart-service · 7 h</div></div><span class="chip" style="color:#6EE7A0;background:#0E2A1C;border:1px solid #6EE7A055">Resolved</span></div><div class="row new"><span class="ic"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M4 11.5 9 16 18 6" fill="none" stroke="#5EE39A" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div style="flex:1;min-width:0"><div class="ttl">Latency spike</div><div class="sub">payments-api · 10 h</div></div><span class="chip" style="color:#6EE7A0;background:#0E2A1C;border:1px solid #6EE7A055">Resolved</span></div><div class="row new"><span class="ic"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M4 11.5 9 16 18 6" fill="none" stroke="#5EE39A" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div style="flex:1;min-width:0"><div class="ttl">Slow dependency call</div><div class="sub">inventory-service · 1 d</div></div><span class="chip" style="color:#6EE7A0;background:#0E2A1C;border:1px solid #6EE7A055">Resolved</span></div></div>
+  <div class="foot">tap → report · hold → ask</div>
+  <div class="dots"><span class="dot"></span><span class="dot on"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 466, "height": 466}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

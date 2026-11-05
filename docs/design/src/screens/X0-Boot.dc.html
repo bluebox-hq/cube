@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Boot</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&amp;family=JetBrains+Mono:wght@500;700&amp;family=IBM+Plex+Sans:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+.scr{width:466px;height:466px;border-radius:50%;background:#000020;position:relative;overflow:hidden;font-family:'IBM Plex Sans',system-ui,sans-serif;color:#F2F6FF}
+.a{animation-duration:4s;animation-iteration-count:infinite;animation-timing-function:cubic-bezier(.2,.8,.2,1);animation-fill-mode:both}
+.stem{animation-name:stem}
+.top{animation-name:top}
+.side{animation-name:side}
+.bottom{animation-name:bottom}
+.glow{animation-name:glow}
+.word{animation-name:word}
+.d1{animation-name:d1}.d2{animation-name:d2}.d3{animation-name:d3}
+.halo{animation-name:halo}
+@keyframes stem{0%{transform:translateY(160px);opacity:0}6%{opacity:0}20%{transform:none;opacity:1}100%{transform:none;opacity:1}}
+@keyframes top{0%,30%{transform:translateY(-140px);opacity:0}44%{transform:none;opacity:1}100%{opacity:1}}
+@keyframes side{0%,22%{transform:translate(-90px,50px);opacity:0}36%{transform:none;opacity:1}100%{opacity:1}}
+@keyframes bottom{0%,14%{transform:translate(-60px,-25px);opacity:0}28%{transform:none;opacity:1}100%{opacity:1}}
+@keyframes glow{0%,46%{filter:drop-shadow(0 0 0 rgba(46,123,255,0))}56%{filter:drop-shadow(0 0 26px rgba(46,123,255,.9))}72%,100%{filter:drop-shadow(0 0 10px rgba(46,123,255,.45))}}
+@keyframes halo{0%,48%{opacity:0;transform:scale(.6)}58%{opacity:.55}80%,100%{opacity:0;transform:scale(1.25)}}
+@keyframes word{0%,55%{opacity:0;transform:translateY(8px)}68%,100%{opacity:1;transform:none}}
+@keyframes d1{0%,66%{background:#1C2B45}70%,100%{background:#5B9DFF}}
+@keyframes d2{0%,74%{background:#1C2B45}78%,100%{background:#5B9DFF}}
+@keyframes d3{0%,82%{background:#1C2B45}86%,100%{background:#4ADE80}}
+@media (prefers-reduced-motion: reduce){.a{animation:none}}
+</style>
+</helmet>
+<div class="scr" role="img" aria-label="Boot screen: the Bluebox logo assembles facet by facet, glows, then the wordmark, tagline Your observability Agent and three connection dots appear">
+  <div class="a halo" style="position:absolute;left:113px;top:83px;width:240px;height:240px;border-radius:50%;background:radial-gradient(circle,rgba(46,123,255,.45),rgba(46,123,255,0) 65%)"></div>
+  <div class="a glow" style="position:absolute;left:145px;top:92px;width:176px;height:200px">
+    <svg viewBox="170 120 740 840" width="176" height="200" aria-hidden="true"><path class="a stem" d="M262 272 L439 162 L439 652 L266 755 Q262 748 262 735 Z" fill="#0052FF"/><path class="a bottom" d="M439 652 L640 737 L640 860 Q640 905 605 912 L287 778 Q271 770 266 755 Z" fill="#0033C8"/><path class="a side" d="M640 542 L815 435 Q818 442 818 452 L818 745 Q816 782 795 797 L630 907 Q640 890 640 860 Z" fill="#2E7BFF"/><path class="a top" d="M440 453 L615 341 L790 410 Q808 418 815 435 L640 542 Q636 530 610 520 Z" fill="#73A8FF"/></svg>
+  </div>
+  <div class="a word" style="position:absolute;top:300px;left:0;right:0;text-align:center"><div style="font-family:'JetBrains Mono',ui-monospace,monospace;font-size:34px;font-weight:700;letter-spacing:.01em">bluebox</div><div style="font-size:15px;color:#73A8FF;margin-top:2px">Your observability Agent.</div></div>
+  <div style="position:absolute;top:372px;left:0;right:0;display:flex;justify-content:center;gap:12px">
+    <span class="a d1" style="width:8px;height:8px;border-radius:50%"></span>
+    <span class="a d2" style="width:8px;height:8px;border-radius:50%"></span>
+    <span class="a d3" style="width:8px;height:8px;border-radius:50%"></span>
+  </div>
+  <div style="position:absolute;top:392px;left:0;right:0;text-align:center;font-size:12px;color:#5B6B82;font-family:'IBM Plex Mono',monospace">wi-fi · iot hub · sync</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":466,"height":466}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

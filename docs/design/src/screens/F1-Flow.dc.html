@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Flow map</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&amp;family=IBM+Plex+Sans:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div style="width:1700px;height:780px;background:#FAFBFD;position:relative;font-family:'IBM Plex Sans',system-ui,sans-serif;color:#141A26">
+  <div style="position:absolute;left:32px;top:24px;font-size:24px;font-weight:700">Flow map — how you move around the cube</div>
+  <div style="position:absolute;left:32px;top:58px;font-size:15px;color:#5B6B82">horizontal = screens in a context · vertical = switch context Bluebox ↔ GitHub · tap = detail · from edge = back</div>
+  <svg viewBox="0 0 1700 680" width="1700" height="680" style="position:absolute;left:0;top:96px" font-family="IBM Plex Sans, sans-serif" font-size="14" role="img" aria-label="Diagram of transitions between cube screens">
+    <defs>
+      <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10Z" fill="#5B6B82"/></marker>
+      <marker id="ahr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10Z" fill="#D7263D"/></marker>
+    </defs>
+    <!-- ambient -->
+    <rect x="32" y="40" width="180" height="96" rx="48" fill="#0A1628"/>
+    <text x="122" y="80" text-anchor="middle" fill="#F2F6FF" font-weight="700">Ambient</text>
+    <text x="122" y="102" text-anchor="middle" fill="#8DA2C0" font-size="12">on dock · dimmed clock</text>
+    <path d="M212 88 H 278" stroke="#5B6B82" stroke-width="2" fill="none" marker-end="url(#ah)"/>
+    <text x="245" y="76" text-anchor="middle" font-size="12" fill="#5B6B82">lift</text>
+    <text x="245" y="110" text-anchor="middle" font-size="12" fill="#5B6B82">/ tap</text>
+    <path d="M300 136 C 300 200, 122 200, 122 140" stroke="#5B6B82" stroke-width="1.5" fill="none" stroke-dasharray="5 4" marker-end="url(#ah)"/>
+    <text x="210" y="196" text-anchor="middle" font-size="12" fill="#5B6B82">put down · 10 s idle</text>
+
+    <!-- Bluebox carousel -->
+    <text x="282" y="24" font-weight="700" fill="#1D4ED8">BLUEBOX</text>
+    <g font-size="14">
+      <rect x="282" y="40" width="170" height="96" rx="14" fill="#E8EEFB" stroke="#1D4ED8" stroke-width="2"/><text x="367" y="80" text-anchor="middle" font-weight="700">1 Pickup</text><text x="367" y="102" text-anchor="middle" font-size="12" fill="#5B6B82">autonomy · while you were away</text>
+      <rect x="482" y="40" width="170" height="96" rx="14" fill="#E8EEFB" stroke="#1D4ED8"/><text x="567" y="80" text-anchor="middle" font-weight="700">2 Investigations</text><text x="567" y="102" text-anchor="middle" font-size="12" fill="#5B6B82">today · status</text>
+      <rect x="682" y="40" width="170" height="96" rx="14" fill="#FFF4E0" stroke="#C98A1A" stroke-width="2"/><text x="767" y="80" text-anchor="middle" font-weight="700">3 Routines</text><text x="767" y="102" text-anchor="middle" font-size="12" fill="#5B6B82">new · today’s state</text>
+      <rect x="882" y="40" width="170" height="96" rx="14" fill="#E8EEFB" stroke="#1D4ED8"/><text x="967" y="80" text-anchor="middle" font-weight="700">4 Findings</text><text x="967" y="102" text-anchor="middle" font-size="12" fill="#5B6B82">24 h · critical</text>
+      <rect x="1082" y="40" width="170" height="96" rx="14" fill="#E8EEFB" stroke="#1D4ED8"/><text x="1167" y="80" text-anchor="middle" font-weight="700">5 Environment</text><text x="1167" y="102" text-anchor="middle" font-size="12" fill="#5B6B82">services · coverage · telemetry</text>
+      <rect x="1282" y="40" width="170" height="96" rx="14" fill="#E8EEFB" stroke="#1D4ED8"/><text x="1367" y="80" text-anchor="middle" font-weight="700">6 30 days</text><text x="1367" y="102" text-anchor="middle" font-size="12" fill="#5B6B82">issues · PRs · tilt</text>
+    </g>
+    <g stroke="#5B6B82" stroke-width="2" fill="none" marker-end="url(#ah)" marker-start="url(#ah)">
+      <path d="M455 88 H 479"/><path d="M655 88 H 679"/><path d="M855 88 H 879"/><path d="M1055 88 H 1079"/><path d="M1255 88 H 1279"/>
+    </g>
+    <text x="1470" y="84" font-size="12" fill="#5B6B82">swipe ← →</text>
+
+    <!-- drill down from investigations -->
+    <path d="M567 136 V 210" stroke="#5B6B82" stroke-width="2" fill="none" marker-end="url(#ah)"/>
+    <text x="577" y="180" font-size="12" fill="#5B6B82">tap a row</text>
+    <rect x="482" y="212" width="170" height="80" rx="14" fill="#FFFFFF" stroke="#1D4ED8"/><text x="567" y="246" text-anchor="middle" font-weight="700">Report</text><text x="567" y="268" text-anchor="middle" font-size="12" fill="#5B6B82">root cause · fix</text>
+    <path d="M652 252 H 742" stroke="#5B6B82" stroke-width="2" fill="none" marker-end="url(#ah)"/>
+    <text x="697" y="240" text-anchor="middle" font-size="12" fill="#5B6B82">Read aloud</text>
+    <text x="697" y="276" text-anchor="middle" font-size="12" fill="#5B6B82">/ Reply</text>
+    <rect x="744" y="212" width="190" height="80" rx="14" fill="#0A1628"/><text x="839" y="246" text-anchor="middle" font-weight="700" fill="#F2F6FF">Conversation (TTS / STT)</text><text x="839" y="268" text-anchor="middle" font-size="12" fill="#8DA2C0">reads · listens · answers</text>
+    <path d="M367 136 C 367 250, 470 252, 480 252" stroke="#5B6B82" stroke-width="1.5" fill="none" stroke-dasharray="5 4" marker-end="url(#ah)"/>
+    <text x="330" y="232" font-size="12" fill="#5B6B82">“3 reports” →</text>
+
+    <!-- context switch -->
+    <path d="M367 300 V 350" stroke="#5B6B82" stroke-width="2" fill="none" marker-end="url(#ah)" marker-start="url(#ah)"/>
+    <text x="380" y="330" font-size="12" fill="#5B6B82">swipe ↑ ↓ = switch context</text>
+
+    <!-- GitHub -->
+    <text x="282" y="372" font-weight="700" fill="#16794A">GITHUB</text>
+    <rect x="282" y="384" width="170" height="96" rx="14" fill="#E7F6EE" stroke="#16794A" stroke-width="2"/><text x="367" y="424" text-anchor="middle" font-weight="700">Pull requests</text><text x="367" y="446" text-anchor="middle" font-size="12" fill="#5B6B82">running · ✓ · ✕ · draft</text>
+    <rect x="482" y="384" width="170" height="96" rx="14" fill="#E7F6EE" stroke="#16794A"/><text x="567" y="424" text-anchor="middle" font-weight="700">Assigned to me</text><text x="567" y="446" text-anchor="middle" font-size="12" fill="#5B6B82">assigned · by Bluebox</text>
+    <path d="M455 432 H 479" stroke="#5B6B82" stroke-width="2" fill="none" marker-end="url(#ah)" marker-start="url(#ah)"/>
+    <path d="M367 480 V 552" stroke="#5B6B82" stroke-width="2" fill="none" marker-end="url(#ah)"/>
+    <text x="377" y="520" font-size="12" fill="#5B6B82">tap a green one</text>
+    <rect x="282" y="554" width="170" height="80" rx="14" fill="#FFFFFF" stroke="#16794A"/><text x="367" y="588" text-anchor="middle" font-weight="700">Merge</text><text x="367" y="610" text-anchor="middle" font-size="12" fill="#5B6B82">hold 1.5 s</text>
+    <path d="M567 480 V 552" stroke="#5B6B82" stroke-width="2" fill="none" marker-end="url(#ah)"/>
+    <text x="577" y="520" font-size="12" fill="#5B6B82">tap</text>
+    <rect x="482" y="554" width="170" height="80" rx="14" fill="#0A1628"/><text x="567" y="588" text-anchor="middle" font-weight="700" fill="#F2F6FF">Read / reply</text><text x="567" y="610" text-anchor="middle" font-size="12" fill="#8DA2C0">TTS · STT comment</text>
+
+    <!-- global states -->
+    <rect x="1000" y="212" width="660" height="430" rx="18" fill="#FFFFFF" stroke="#D6DDE8"/>
+    <text x="1024" y="246" font-weight="700" font-size="16">Global states — overlay every screen</text>
+    <g font-size="14">
+      <rect x="1024" y="266" width="12" height="12" rx="6" fill="#D7263D"/><text x="1046" y="277"><tspan font-weight="700">Incident</tspan> — problem nobody is acting on; screen + all LED windows red</text>
+      <rect x="1024" y="304" width="12" height="12" rx="6" fill="#C98A1A"/><text x="1046" y="315"><tspan font-weight="700">Cube on its side</tspan> — auto-merge paused (kill switch); stand up = resume</text>
+      <rect x="1024" y="342" width="12" height="12" rx="6" fill="#8DA2C0"/><text x="1046" y="353"><tspan font-weight="700">Offline</tspan> — last known state with timestamp; LED windows grey</text>
+      <rect x="1024" y="380" width="12" height="12" rx="6" fill="#1D4ED8"/><text x="1046" y="391"><tspan font-weight="700">Setup</tspan> — first boot / reset: QR → Wi-Fi portal → pairing</text>
+      <rect x="1024" y="418" width="12" height="12" rx="6" fill="#0A1628"/><text x="1046" y="429"><tspan font-weight="700">Ambient</tspan> — on dock after 10 s; clock shifts a few px every minute (AMOLED)</text>
+    </g>
+    <text x="1024" y="474" font-weight="700" font-size="16">Gestures</text>
+    <g font-size="14" fill="#141A26">
+      <text x="1024" y="500">lift / tap — wakes on screen 1 (or the one that changed)</text>
+      <text x="1024" y="524">← → swipe — next screen · ↑ ↓ — Bluebox ↔ GitHub</text>
+      <text x="1024" y="548">tap a row — detail · from left edge — back</text>
+      <text x="1024" y="572">hold 1.5 s — the only action that changes anything (merge)</text>
+      <text x="1024" y="596">hold “Reply” — you speak; release — sent</text>
+      <text x="1024" y="620">tilt — scrub days on screen 6</text>
+    </g>
+  </svg>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1700,"height":780}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>
