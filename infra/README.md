@@ -30,6 +30,8 @@ az keyvault secret set --vault-name <keyVaultName> -n github-webhook-secret --va
 
 Bluebox and Dynatrace credentials are not set here; they arrive through pairing (per device).
 
+Pairing endpoints use App Service authentication with an Entra ID app registration: create one (single tenant, redirect URI `https://<functionsHostName>/.auth/login/aad/callback`, expose an API with id `api://<clientId>`) and pass its client id as `pairingClientId`. The GitHub webhook and the device's `pair/start` route are excluded from authentication; the webhook is HMAC-verified, `pair/start` needs the function key.
+
 IoT Hub F1 allows one free hub per subscription. If it is taken, deploy with `-p iotHubSku=S1`.
 
 `az bicep build --file infra/main.bicep` runs in CI; deployment is manual and never part of a workflow.

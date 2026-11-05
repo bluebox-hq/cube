@@ -5,13 +5,34 @@
   "description": "Desired properties of the IoT Hub device twin (`properties.desired.cube`). Written only by Cube.Functions, read by the simulator and the firmware. The device never computes any of this; it renders it. Ages are computed on the device from the ISO timestamps. Keep the serialized object under 8 KB.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["v", "updatedAt", "mode", "leds", "sources", "pickup", "investigations", "findings", "routines", "environment", "history", "github"],
+  "required": [
+    "v",
+    "updatedAt",
+    "mode",
+    "leds",
+    "sources",
+    "pickup",
+    "investigations",
+    "findings",
+    "routines",
+    "environment",
+    "history",
+    "github"
+  ],
   "properties": {
-    "v": { "const": 1, "description": "Contract version. Bump with a breaking change and an ADR." },
-    "updatedAt": { "$ref": "#/$defs/timestamp" },
+    "v": {
+      "const": 1,
+      "description": "Contract version. Bump with a breaking change and an ADR."
+    },
+    "updatedAt": {
+      "$ref": "#/$defs/timestamp"
+    },
     "mode": {
       "type": "string",
-      "enum": ["normal", "incident"],
+      "enum": [
+        "normal",
+        "incident"
+      ],
       "description": "`incident` overlays every screen with `incident`. Offline and paused are device-side states (see `reported`)."
     },
     "autoMergePaused": {
@@ -22,73 +43,179 @@
     "leds": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["front", "back", "left", "right"],
+      "required": [
+        "front",
+        "back",
+        "left",
+        "right"
+      ],
       "properties": {
-        "front": { "$ref": "#/$defs/led" },
-        "back": { "$ref": "#/$defs/led" },
-        "left": { "$ref": "#/$defs/led" },
-        "right": { "$ref": "#/$defs/led" }
+        "front": {
+          "$ref": "#/$defs/led"
+        },
+        "back": {
+          "$ref": "#/$defs/led"
+        },
+        "left": {
+          "$ref": "#/$defs/led"
+        },
+        "right": {
+          "$ref": "#/$defs/led"
+        }
       }
     },
     "sources": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["bluebox", "github", "dynatrace"],
+      "required": [
+        "bluebox",
+        "github",
+        "dynatrace"
+      ],
       "properties": {
-        "bluebox": { "$ref": "#/$defs/sourceStatus" },
-        "github": { "$ref": "#/$defs/sourceStatus" },
-        "dynatrace": { "$ref": "#/$defs/sourceStatus" },
-        "workspace": { "type": "string", "description": "Bluebox workspace name shown on the Pickup screen." }
+        "bluebox": {
+          "$ref": "#/$defs/sourceStatus"
+        },
+        "github": {
+          "$ref": "#/$defs/sourceStatus"
+        },
+        "dynatrace": {
+          "$ref": "#/$defs/sourceStatus"
+        },
+        "workspace": {
+          "type": "string",
+          "description": "Bluebox workspace name shown on the Pickup screen."
+        }
       }
     },
     "pickup": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["autonomy", "merged", "total", "reverted"],
+      "required": [
+        "autonomy",
+        "merged",
+        "total",
+        "reverted"
+      ],
       "properties": {
-        "autonomy": { "type": "number", "minimum": 0, "maximum": 1, "description": "merged without a human / total merged, last 30 days" },
-        "merged": { "type": "integer", "minimum": 0 },
-        "total": { "type": "integer", "minimum": 0 },
-        "reverted": { "type": "integer", "minimum": 0, "description": "Auto-merged PRs reverted or hot-fixed within 7 days (escape rate numerator)." },
+        "autonomy": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "merged without a human / total merged, last 30 days"
+        },
+        "merged": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "reverted": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Auto-merged PRs reverted or hot-fixed within 7 days (escape rate numerator)."
+        },
         "away": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["since", "findings", "reports", "prs"],
+          "required": [
+            "since",
+            "findings",
+            "reports",
+            "prs"
+          ],
           "properties": {
-            "since": { "$ref": "#/$defs/timestamp", "description": "Last time the cube was lifted or tapped." },
-            "findings": { "type": "integer", "minimum": 0 },
-            "reports": { "type": "integer", "minimum": 0 },
-            "prs": { "type": "integer", "minimum": 0 }
+            "since": {
+              "$ref": "#/$defs/timestamp",
+              "description": "Last time the cube was lifted or tapped."
+            },
+            "findings": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "reports": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "prs": {
+              "type": "integer",
+              "minimum": 0
+            }
           }
         }
       }
     },
     "investigations": {
       "oneOf": [
-        { "$ref": "#/$defs/unavailable" },
+        {
+          "$ref": "#/$defs/unavailable"
+        },
         {
           "type": "object",
           "additionalProperties": false,
-          "required": ["state", "total", "new", "items"],
+          "required": [
+            "state",
+            "total",
+            "new",
+            "items"
+          ],
           "properties": {
-            "state": { "const": "ok" },
-            "total": { "type": "integer", "minimum": 0 },
-            "new": { "type": "integer", "minimum": 0, "description": "Created since `pickup.away.since`." },
+            "state": {
+              "const": "ok"
+            },
+            "total": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "new": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Created since `pickup.away.since`."
+            },
             "items": {
               "type": "array",
               "maxItems": 6,
               "items": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["id", "title", "status", "updatedAt"],
+                "required": [
+                  "id",
+                  "title",
+                  "status",
+                  "updatedAt"
+                ],
                 "properties": {
-                  "id": { "type": "string" },
-                  "title": { "type": "string", "maxLength": 80 },
-                  "entity": { "type": "string", "maxLength": 60 },
-                  "status": { "type": "string", "enum": ["investigating", "resolved", "needs_you"] },
-                  "severity": { "$ref": "#/$defs/severity" },
-                  "updatedAt": { "$ref": "#/$defs/timestamp" },
-                  "isNew": { "type": "boolean", "default": false }
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "entity": {
+                    "type": "string",
+                    "maxLength": 60
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "investigating",
+                      "resolved",
+                      "needs_you"
+                    ]
+                  },
+                  "severity": {
+                    "$ref": "#/$defs/severity"
+                  },
+                  "updatedAt": {
+                    "$ref": "#/$defs/timestamp"
+                  },
+                  "isNew": {
+                    "type": "boolean",
+                    "default": false
+                  }
                 }
               }
             }
@@ -98,50 +225,112 @@
     },
     "findings": {
       "oneOf": [
-        { "$ref": "#/$defs/unavailable" },
+        {
+          "$ref": "#/$defs/unavailable"
+        },
         {
           "type": "object",
           "additionalProperties": false,
-          "required": ["state", "basis", "total", "new", "items"],
+          "required": [
+            "state",
+            "basis",
+            "total",
+            "new",
+            "items"
+          ],
           "properties": {
-            "state": { "const": "ok" },
+            "state": {
+              "const": "ok"
+            },
             "basis": {
               "type": "string",
-              "enum": ["dynatrace_problems", "investigations_by_severity"],
+              "enum": [
+                "dynatrace_problems",
+                "investigations_by_severity"
+              ],
               "description": "Tells the UI whether these are real findings or the MCP-only substitute."
             },
-            "total": { "type": "integer", "minimum": 0 },
-            "new": { "type": "integer", "minimum": 0 },
-            "autoInvestigations": { "type": "boolean" },
-            "featured": { "$ref": "#/$defs/finding" },
-            "items": { "type": "array", "maxItems": 4, "items": { "$ref": "#/$defs/finding" } }
+            "total": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "new": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "autoInvestigations": {
+              "type": "boolean"
+            },
+            "featured": {
+              "$ref": "#/$defs/finding"
+            },
+            "items": {
+              "type": "array",
+              "maxItems": 4,
+              "items": {
+                "$ref": "#/$defs/finding"
+              }
+            }
           }
         }
       ]
     },
     "routines": {
       "oneOf": [
-        { "$ref": "#/$defs/unavailable" },
+        {
+          "$ref": "#/$defs/unavailable"
+        },
         {
           "type": "object",
           "additionalProperties": false,
-          "required": ["state", "runs24h", "items"],
+          "required": [
+            "state",
+            "runs24h",
+            "items"
+          ],
           "properties": {
-            "state": { "const": "ok" },
-            "runs24h": { "type": "integer", "minimum": 0 },
+            "state": {
+              "const": "ok"
+            },
+            "runs24h": {
+              "type": "integer",
+              "minimum": 0
+            },
             "items": {
               "type": "array",
               "maxItems": 5,
               "items": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["name", "runs24h", "lastStatus"],
+                "required": [
+                  "name",
+                  "runs24h",
+                  "lastStatus"
+                ],
                 "properties": {
-                  "name": { "type": "string", "maxLength": 60 },
-                  "runs24h": { "type": "integer", "minimum": 0 },
-                  "lastStatus": { "type": "string", "enum": ["ok", "running", "failed", "scheduled"] },
-                  "lastAt": { "$ref": "#/$defs/timestamp" },
-                  "nextAt": { "$ref": "#/$defs/timestamp" }
+                  "name": {
+                    "type": "string",
+                    "maxLength": 60
+                  },
+                  "runs24h": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "lastStatus": {
+                    "type": "string",
+                    "enum": [
+                      "ok",
+                      "running",
+                      "failed",
+                      "scheduled"
+                    ]
+                  },
+                  "lastAt": {
+                    "$ref": "#/$defs/timestamp"
+                  },
+                  "nextAt": {
+                    "$ref": "#/$defs/timestamp"
+                  }
                 }
               }
             }
@@ -152,53 +341,108 @@
     "environment": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["attention", "traffic", "telemetry"],
+      "required": [
+        "attention",
+        "traffic",
+        "telemetry"
+      ],
       "properties": {
         "attention": {
           "oneOf": [
-            { "$ref": "#/$defs/unavailable" },
+            {
+              "$ref": "#/$defs/unavailable"
+            },
             {
               "type": "object",
               "additionalProperties": false,
-              "required": ["state", "basis", "services"],
+              "required": [
+                "state",
+                "basis",
+                "services"
+              ],
               "properties": {
-                "state": { "const": "ok" },
-                "basis": { "type": "string", "enum": ["dynatrace_entities", "bluebox_services"] },
-                "services": { "$ref": "#/$defs/ratio" },
-                "entities": { "$ref": "#/$defs/ratio" },
-                "kubernetes": { "type": "integer", "minimum": 0 }
+                "state": {
+                  "const": "ok"
+                },
+                "basis": {
+                  "type": "string",
+                  "enum": [
+                    "dynatrace_entities",
+                    "bluebox_services"
+                  ]
+                },
+                "services": {
+                  "$ref": "#/$defs/ratio"
+                },
+                "entities": {
+                  "$ref": "#/$defs/ratio"
+                },
+                "kubernetes": {
+                  "type": "integer",
+                  "minimum": 0
+                }
               }
             }
           ]
         },
         "traffic": {
           "oneOf": [
-            { "$ref": "#/$defs/unavailable" },
+            {
+              "$ref": "#/$defs/unavailable"
+            },
             {
               "type": "object",
               "additionalProperties": false,
-              "required": ["state", "requestsPerMin", "sparkline"],
+              "required": [
+                "state",
+                "requestsPerMin",
+                "sparkline"
+              ],
               "properties": {
-                "state": { "const": "ok" },
-                "requestsPerMin": { "type": "number", "minimum": 0 },
-                "sparkline": { "$ref": "#/$defs/sparkline" }
+                "state": {
+                  "const": "ok"
+                },
+                "requestsPerMin": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "sparkline": {
+                  "$ref": "#/$defs/sparkline"
+                }
               }
             }
           ]
         },
         "telemetry": {
           "oneOf": [
-            { "$ref": "#/$defs/unavailable" },
+            {
+              "$ref": "#/$defs/unavailable"
+            },
             {
               "type": "object",
               "additionalProperties": false,
-              "required": ["state", "eventsPerMin", "sparkline"],
+              "required": [
+                "state",
+                "eventsPerMin",
+                "sparkline"
+              ],
               "properties": {
-                "state": { "const": "ok" },
-                "eventsPerMin": { "type": "number", "minimum": 0 },
-                "lastEventAt": { "$ref": "#/$defs/timestamp" },
-                "sources": { "$ref": "#/$defs/ratio" },
-                "sparkline": { "$ref": "#/$defs/sparkline" }
+                "state": {
+                  "const": "ok"
+                },
+                "eventsPerMin": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "lastEventAt": {
+                  "$ref": "#/$defs/timestamp"
+                },
+                "sources": {
+                  "$ref": "#/$defs/ratio"
+                },
+                "sparkline": {
+                  "$ref": "#/$defs/sparkline"
+                }
               }
             }
           ]
@@ -208,21 +452,50 @@
     "history": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["days", "issuesOpened", "issuesClosed", "prsMerged", "prsOpen", "issuesPerDay", "prsPerDay"],
+      "required": [
+        "days",
+        "issuesOpened",
+        "issuesClosed",
+        "prsMerged",
+        "prsOpen",
+        "issuesPerDay",
+        "prsPerDay"
+      ],
       "properties": {
-        "days": { "const": 30 },
-        "issuesOpened": { "type": "integer", "minimum": 0 },
-        "issuesClosed": { "type": "integer", "minimum": 0 },
-        "prsMerged": { "type": "integer", "minimum": 0 },
-        "prsOpen": { "type": "integer", "minimum": 0 },
-        "issuesPerDay": { "$ref": "#/$defs/days30" },
-        "prsPerDay": { "$ref": "#/$defs/days30" }
+        "days": {
+          "const": 30
+        },
+        "issuesOpened": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "issuesClosed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "prsMerged": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "prsOpen": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "issuesPerDay": {
+          "$ref": "#/$defs/days30"
+        },
+        "prsPerDay": {
+          "$ref": "#/$defs/days30"
+        }
       }
     },
     "github": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["prs", "issues"],
+      "required": [
+        "prs",
+        "issues"
+      ],
       "properties": {
         "prs": {
           "type": "array",
@@ -230,26 +503,81 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["repo", "number", "title", "status", "sha", "updatedAt"],
+            "required": [
+              "repo",
+              "number",
+              "title",
+              "status",
+              "sha",
+              "updatedAt"
+            ],
             "properties": {
-              "repo": { "type": "string", "description": "owner/name" },
-              "number": { "type": "integer", "minimum": 1 },
-              "title": { "type": "string", "maxLength": 80 },
+              "repo": {
+                "type": "string",
+                "description": "owner/name"
+              },
+              "number": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "title": {
+                "type": "string",
+                "maxLength": 80
+              },
               "status": {
                 "type": "string",
-                "enum": ["ready", "running", "changes_requested", "review", "draft", "conflict"],
+                "enum": [
+                  "ready",
+                  "running",
+                  "changes_requested",
+                  "review",
+                  "draft",
+                  "conflict"
+                ],
                 "description": "`ready` = approvals met, checks green, mergeable_state clean. Only `ready` PRs can be merged from the cube."
               },
-              "sha": { "type": "string", "pattern": "^[0-9a-f]{7,40}$", "description": "Head SHA the device must send back with a hold event." },
-              "approvals": { "$ref": "#/$defs/ratio" },
-              "checks": { "$ref": "#/$defs/ratio" },
-              "additions": { "type": "integer", "minimum": 0 },
-              "deletions": { "type": "integer", "minimum": 0 },
-              "files": { "type": "integer", "minimum": 0 },
-              "risk": { "type": "string", "enum": ["low", "medium", "high"] },
-              "byBluebox": { "type": "boolean", "default": false },
-              "updatedAt": { "$ref": "#/$defs/timestamp" },
-              "isNew": { "type": "boolean", "default": false }
+              "sha": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{7,40}$",
+                "description": "Head SHA the device must send back with a hold event."
+              },
+              "approvals": {
+                "$ref": "#/$defs/ratio"
+              },
+              "checks": {
+                "$ref": "#/$defs/ratio"
+              },
+              "additions": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "deletions": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "files": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "risk": {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ]
+              },
+              "byBluebox": {
+                "type": "boolean",
+                "default": false
+              },
+              "updatedAt": {
+                "$ref": "#/$defs/timestamp"
+              },
+              "isNew": {
+                "type": "boolean",
+                "default": false
+              }
             }
           }
         },
@@ -259,16 +587,45 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["repo", "number", "title", "updatedAt"],
+            "required": [
+              "repo",
+              "number",
+              "title",
+              "updatedAt"
+            ],
             "properties": {
-              "repo": { "type": "string" },
-              "number": { "type": "integer", "minimum": 1 },
-              "title": { "type": "string", "maxLength": 80 },
-              "severity": { "$ref": "#/$defs/severity" },
-              "kind": { "type": "string", "enum": ["assigned", "review_requested"] },
-              "byBluebox": { "type": "boolean", "default": false },
-              "updatedAt": { "$ref": "#/$defs/timestamp" },
-              "isNew": { "type": "boolean", "default": false }
+              "repo": {
+                "type": "string"
+              },
+              "number": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "title": {
+                "type": "string",
+                "maxLength": 80
+              },
+              "severity": {
+                "$ref": "#/$defs/severity"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "assigned",
+                  "review_requested"
+                ]
+              },
+              "byBluebox": {
+                "type": "boolean",
+                "default": false
+              },
+              "updatedAt": {
+                "$ref": "#/$defs/timestamp"
+              },
+              "isNew": {
+                "type": "boolean",
+                "default": false
+              }
             }
           }
         }
@@ -278,68 +635,201 @@
       "type": "object",
       "description": "Present when `mode` is `incident`.",
       "additionalProperties": false,
-      "required": ["entity", "title", "since"],
+      "required": [
+        "entity",
+        "title",
+        "since"
+      ],
       "properties": {
-        "investigationId": { "type": "string" },
-        "entity": { "type": "string", "maxLength": 60 },
-        "title": { "type": "string", "maxLength": 60 },
-        "detail": { "type": "string", "maxLength": 140 },
-        "since": { "$ref": "#/$defs/timestamp" }
+        "investigationId": {
+          "type": "string"
+        },
+        "entity": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "detail": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "since": {
+          "$ref": "#/$defs/timestamp"
+        }
       }
     }
   },
   "$defs": {
-    "timestamp": { "type": "string", "format": "date-time" },
-    "severity": { "type": "string", "enum": ["low", "medium", "high", "critical"] },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "severity": {
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        "critical"
+      ]
+    },
     "ratio": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["n", "of"],
-      "properties": { "n": { "type": "integer", "minimum": 0 }, "of": { "type": "integer", "minimum": 0 } }
+      "required": [
+        "n",
+        "of"
+      ],
+      "properties": {
+        "n": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "of": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
     },
-    "sparkline": { "type": "array", "minItems": 12, "maxItems": 24, "items": { "type": "number", "minimum": 0 }, "description": "Normalised 0–1, oldest first." },
-    "days30": { "type": "array", "minItems": 30, "maxItems": 30, "items": { "type": "integer", "minimum": 0 }, "description": "Oldest first, last element is today." },
+    "sparkline": {
+      "type": "array",
+      "minItems": 12,
+      "maxItems": 24,
+      "items": {
+        "type": "number",
+        "minimum": 0
+      },
+      "description": "Normalised 0–1, oldest first."
+    },
+    "days30": {
+      "type": "array",
+      "minItems": 30,
+      "maxItems": 30,
+      "items": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "description": "Oldest first, last element is today."
+    },
     "led": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["color", "pattern"],
+      "required": [
+        "color",
+        "pattern"
+      ],
       "properties": {
-        "color": { "type": "string", "enum": ["blue", "white", "green", "amber", "red", "off"] },
-        "pattern": { "type": "string", "enum": ["solid", "breathe", "pulse", "spin"] }
+        "color": {
+          "type": "string",
+          "enum": [
+            "blue",
+            "white",
+            "green",
+            "amber",
+            "red",
+            "off"
+          ]
+        },
+        "pattern": {
+          "type": "string",
+          "enum": [
+            "solid",
+            "breathe",
+            "pulse",
+            "spin"
+          ]
+        }
       }
     },
     "sourceStatus": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["status"],
+      "required": [
+        "status"
+      ],
       "properties": {
-        "status": { "type": "string", "enum": ["ok", "not_connected", "error"] },
-        "lastOkAt": { "$ref": "#/$defs/timestamp" }
+        "status": {
+          "type": "string",
+          "enum": [
+            "ok",
+            "not_connected",
+            "error"
+          ]
+        },
+        "lastOkAt": {
+          "$ref": "#/$defs/timestamp"
+        }
       }
     },
     "unavailable": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["state", "reason"],
+      "required": [
+        "state",
+        "reason"
+      ],
       "properties": {
-        "state": { "const": "unavailable" },
-        "reason": { "type": "string", "enum": ["not_supported_by_source", "dynatrace_not_connected", "source_error"] },
-        "asOf": { "$ref": "#/$defs/timestamp" }
+        "state": {
+          "const": "unavailable"
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "not_supported_by_source",
+            "dynatrace_not_connected",
+            "source_error"
+          ]
+        },
+        "asOf": {
+          "$ref": "#/$defs/timestamp"
+        }
       }
     },
     "finding": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "title", "severity", "startedAt"],
+      "required": [
+        "id",
+        "title",
+        "severity",
+        "startedAt"
+      ],
       "properties": {
-        "id": { "type": "string" },
-        "title": { "type": "string", "maxLength": 120 },
-        "entity": { "type": "string", "maxLength": 60 },
-        "category": { "type": "string", "maxLength": 40 },
-        "severity": { "$ref": "#/$defs/severity" },
-        "status": { "type": "string", "enum": ["open", "investigating", "resolved"] },
-        "startedAt": { "$ref": "#/$defs/timestamp" },
-        "investigationId": { "type": "string" }
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "entity": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "severity": {
+          "$ref": "#/$defs/severity"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "open",
+            "investigating",
+            "resolved"
+          ]
+        },
+        "startedAt": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "investigationId": {
+          "type": "string"
+        }
       }
     },
     "reported": {
@@ -347,36 +837,309 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "firmware": { "type": "string" },
-        "battery": { "type": "number", "minimum": 0, "maximum": 1 },
-        "docked": { "type": "boolean" },
-        "orientation": { "type": "string", "enum": ["upright", "side", "upside_down"] },
-        "autoMergePaused": { "type": "boolean" },
-        "screen": { "type": "string", "description": "Screen id currently shown, for the simulator and diagnostics." }
+        "firmware": {
+          "type": "string"
+        },
+        "battery": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "docked": {
+          "type": "boolean"
+        },
+        "orientation": {
+          "type": "string",
+          "enum": [
+            "upright",
+            "side",
+            "upside_down"
+          ]
+        },
+        "autoMergePaused": {
+          "type": "boolean"
+        },
+        "screen": {
+          "type": "string",
+          "description": "Screen id currently shown, for the simulator and diagnostics."
+        }
       }
     },
     "events": {
-      "title": "Device-to-cloud events (telemetry messages), `type` discriminated",
+      "title": "Device-to-cloud messages (telemetry), `type` discriminated. Requests get a cloud-to-device reply with the same `requestId`.",
       "oneOf": [
-        { "type": "object", "required": ["type", "at"], "properties": { "type": { "const": "lift" }, "at": { "$ref": "#/$defs/timestamp" } } },
-        { "type": "object", "required": ["type", "at"], "properties": { "type": { "const": "put_down" }, "at": { "$ref": "#/$defs/timestamp" } } },
-        { "type": "object", "required": ["type", "at", "orientation"], "properties": { "type": { "const": "orientation" }, "at": { "$ref": "#/$defs/timestamp" }, "orientation": { "type": "string", "enum": ["upright", "side", "upside_down"] } } },
-        { "type": "object", "required": ["type", "at", "repo", "number", "sha", "token"], "properties": { "type": { "const": "hold_merge" }, "at": { "$ref": "#/$defs/timestamp" }, "repo": { "type": "string" }, "number": { "type": "integer" }, "sha": { "type": "string" }, "token": { "type": "string", "description": "One-time token from `issueHoldToken`, TTL 30 s." } } }
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "at"
+          ],
+          "properties": {
+            "type": {
+              "const": "lift"
+            },
+            "at": {
+              "$ref": "#/$defs/timestamp"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "at"
+          ],
+          "properties": {
+            "type": {
+              "const": "put_down"
+            },
+            "at": {
+              "$ref": "#/$defs/timestamp"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "at",
+            "orientation"
+          ],
+          "properties": {
+            "type": {
+              "const": "orientation"
+            },
+            "at": {
+              "$ref": "#/$defs/timestamp"
+            },
+            "orientation": {
+              "type": "string",
+              "enum": [
+                "upright",
+                "side",
+                "upside_down"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "at",
+            "repo",
+            "number",
+            "sha",
+            "token",
+            "requestId"
+          ],
+          "properties": {
+            "type": {
+              "const": "hold_merge"
+            },
+            "at": {
+              "$ref": "#/$defs/timestamp"
+            },
+            "repo": {
+              "type": "string"
+            },
+            "number": {
+              "type": "integer"
+            },
+            "sha": {
+              "type": "string"
+            },
+            "token": {
+              "type": "string",
+              "description": "One-time token from `issueHoldToken`, TTL 30 s."
+            },
+            "requestId": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "at",
+            "requestId",
+            "investigationId"
+          ],
+          "properties": {
+            "type": {
+              "const": "get_report"
+            },
+            "at": {
+              "$ref": "#/$defs/timestamp"
+            },
+            "requestId": {
+              "type": "string"
+            },
+            "investigationId": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "at",
+            "requestId",
+            "repo",
+            "number",
+            "sha"
+          ],
+          "properties": {
+            "type": {
+              "const": "issue_hold_token"
+            },
+            "at": {
+              "$ref": "#/$defs/timestamp"
+            },
+            "requestId": {
+              "type": "string"
+            },
+            "repo": {
+              "type": "string"
+            },
+            "number": {
+              "type": "integer"
+            },
+            "sha": {
+              "type": "string"
+            }
+          },
+          "description": "Sent when a hold starts. The reply carries a one-time token (TTL 30 s) that the device sends back in `hold_merge` when the hold completes."
+        }
       ]
     },
-    "methods": {
-      "title": "Direct methods (cloud ← device request, cloud responds)",
-      "type": "object",
-      "properties": {
-        "getReport": {
-          "description": "Request: {\"investigationId\": string}. Response: {\"title\", \"entity\", \"summary\", \"rootCause\", \"recommendation\", \"trackingIssue\": {\"repo\", \"number\", \"url\"} | null, \"truncated\": bool}. Each text field ≤ 600 characters.",
-          "type": "object"
+    "replies": {
+      "title": "Cloud-to-device messages, `type` discriminated, `requestId` matches the request",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "requestId"
+          ],
+          "properties": {
+            "type": {
+              "const": "report"
+            },
+            "requestId": {
+              "type": "string"
+            },
+            "investigationId": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "entity": {
+              "type": "string"
+            },
+            "summary": {
+              "type": "string",
+              "maxLength": 600
+            },
+            "rootCause": {
+              "type": "string",
+              "maxLength": 600
+            },
+            "recommendation": {
+              "type": "string",
+              "maxLength": 600
+            },
+            "trackingIssue": {
+              "type": "object",
+              "properties": {
+                "repo": {
+                  "type": "string"
+                },
+                "number": {
+                  "type": "integer"
+                },
+                "url": {
+                  "type": "string"
+                }
+              }
+            },
+            "truncated": {
+              "type": "boolean"
+            }
+          }
         },
-        "issueHoldToken": {
-          "description": "Request: {\"repo\", \"number\", \"sha\"}. Response: {\"token\", \"expiresAt\"} or {\"error\": \"not_ready\" | \"sha_mismatch\" | \"paused\"}. Called when the hold starts; the token is sent back in `hold_merge` when the hold completes.",
-          "type": "object"
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "requestId"
+          ],
+          "properties": {
+            "type": {
+              "const": "hold_token"
+            },
+            "requestId": {
+              "type": "string"
+            },
+            "token": {
+              "type": "string"
+            },
+            "expiresAt": {
+              "$ref": "#/$defs/timestamp"
+            },
+            "error": {
+              "type": "string",
+              "enum": [
+                "not_ready",
+                "sha_mismatch",
+                "paused",
+                "unknown_pr"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "requestId"
+          ],
+          "properties": {
+            "type": {
+              "const": "merge_result"
+            },
+            "requestId": {
+              "type": "string"
+            },
+            "merged": {
+              "type": "boolean"
+            },
+            "error": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "const": "error"
+            },
+            "requestId": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            }
+          }
         }
-      }
+      ]
     }
   }
 }

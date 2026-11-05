@@ -1,0 +1,4 @@
+# Plain ILogger calls are fine at this scale; LoggerMessage source generators are not worth the noise here.
+[*.cs]
+dotnet_diagnostic.CA1848.severity = none
+dotnet_diagnostic.CA1873.severity = none

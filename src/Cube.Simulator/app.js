@@ -196,11 +196,11 @@ function mergeScreen(p, progress) {
 }
 
 function reportScreen(inv) {
-  // In the firmware this comes from the getReport direct method; the simulator shows a placeholder.
+  // In the firmware this comes from the `report` reply to a `get_report` message; the simulator shows a placeholder.
   return `<div class="hdr" style="top:50px">${inv.status === 'resolved' ? pill('Resolved', 'green') : pill('Investigating', 'blue')}<span class="mono" style="letter-spacing:0;font-weight:500;color:var(--muted)">${esc(inv.entity ?? '')}</span></div>
     <div style="position:absolute;top:84px;left:73px;width:320px;text-align:center"><div style="font-size:23px;font-weight:700;line-height:1.15">${esc(inv.title)}</div><div style="font-size:14px;color:var(--muted);margin-top:4px">${esc(inv.id)} · ${age(inv.updatedAt)} ago</div></div>
     <div style="position:absolute;top:156px;left:78px;width:310px;display:flex;flex-direction:column;gap:8px;font-size:15px;line-height:20px">
-      <div><span class="label">ROOT CAUSE</span><br><span class="unavail">getReport("${esc(inv.id)}") → cloud</span></div>
+      <div><span class="label">ROOT CAUSE</span><br><span class="unavail">get_report("${esc(inv.id)}") → cloud</span></div>
       <div><span class="label">TRACKING ISSUE</span><br><span class="unavail">from report.trackingIssue</span></div></div>
     <div class="btns" style="top:326px"><button class="btn light" type="button">▶ Read aloud</button><button class="btn primary" type="button">● Reply</button></div>
     <div class="foot" style="bottom:46px">swipe from edge → back</div>`;
@@ -275,7 +275,7 @@ function tap() {
     if (item.status === 'ready') { state.detail = { kind: 'merge', pr: item, progress: 0 }; }
   } else if (BLUEBOX[state.index] === 'investigations') {
     state.detail = { kind: 'report', inv: item };
-    emit({ type: 'direct_method', method: 'getReport', investigationId: item.id });
+    emit({ type: 'get_report', requestId: crypto.randomUUID(), investigationId: item.id });
   }
   render();
 }
@@ -283,14 +283,14 @@ function tap() {
 function holdStart() {
   if (state.detail?.kind !== 'merge' || state.twin.autoMergePaused || state.onSide) return;
   const pr = state.detail.pr;
-  emit({ type: 'direct_method', method: 'issueHoldToken', repo: pr.repo, number: pr.number, sha: pr.sha });
+  emit({ type: 'issue_hold_token', requestId: crypto.randomUUID(), repo: pr.repo, number: pr.number, sha: pr.sha });
   const start = performance.now();
   state.hold = requestAnimationFrame(function step(now) {
     const progress = Math.min(1, (now - start) / HOLD_MS);
     state.detail.progress = progress;
     render();
     if (progress < 1) state.hold = requestAnimationFrame(step);
-    else { emit({ type: 'hold_merge', repo: pr.repo, number: pr.number, sha: pr.sha, token: 'sim-token' }); state.hold = null; }
+    else { emit({ type: 'hold_merge', requestId: crypto.randomUUID(), repo: pr.repo, number: pr.number, sha: pr.sha, token: 'sim-token' }); state.hold = null; }
   });
 }
 

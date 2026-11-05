@@ -1,0 +1,9 @@
+{
+  "investigations": [
+    { "investigation_id": "inv-0001", "title": "Error rate increase", "status": "running", "investigation_status": "investigating", "severity": "high", "signals_count": 3, "created_at": "2026-11-05T06:00:00Z", "updated_at": "2026-11-05T06:30:00Z", "entity_name": "checkout-service" },
+    { "investigation_id": "inv-0002", "title": "Failure rate increase", "status": "completed", "investigation_status": "resolved", "severity": "HIGH", "signals_count": 5, "created_at": "2026-11-05T05:00:00Z", "updated_at": "2026-11-05T07:00:00Z", "resolved_at": "2026-11-05T07:00:00Z", "entity_name": "cart-service", "unknown_future_field": { "x": 1 } },
+    { "investigation_id": "inv-0003", "title": "Weird state", "investigation_status": "something_new", "created_at": "2026-11-04T05:00:00Z" },
+    { "title": "no id, must be skipped" }
+  ],
+  "next_cursor": null
+}

@@ -1,0 +1,128 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Azure.Security.KeyVault.Secrets;
+using Cube.Functions.Functions;
+using Cube.Functions.Infrastructure;
+using Cube.Functions.Sources;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Azure.Functions.Worker;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace Cube.Functions.Pairing;
+
+/// <summary>
+/// Pairing (ADR 0002, screens "Step 2/3"). The device never sees a token:
+/// 1. A freshly provisioned cube reports in; the cloud puts a one-time code in its twin and the cube shows it.
+/// 2. On the phone, the owner signs in (App Service authentication, Entra ID) and posts the code,
+///    the GitHub App installation id, the Bluebox access token and workspace. Secrets go to Key Vault.
+/// 3. The cube's first state is written and the code is cleared.
+/// </summary>
+public sealed class PairingFunctions(DeviceStore store, TwinWriter twin, SecretClient secrets, SourceFactory sources, Refresh refresh, IOptions<PairingOptions> options, ILogger<PairingFunctions> log)
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    /// <summary>Called by the cube after DPS provisioning (anonymous; the cube proves itself by owning the device id in IoT Hub).</summary>
+    [Function("PairingStart")]
+    public async Task<IActionResult> Start([HttpTrigger(AuthorizationLevel.Function, "post", Route = "pair/start/{deviceId}")] HttpRequest request, string deviceId, CancellationToken ct)
+    {
+        await store.EnsureCreatedAsync(ct);
+        var device = await store.GetAsync(deviceId, ct) ?? new DeviceRecord { RowKey = deviceId };
+        if (device.IsPaired)
+        {
+            return new ConflictObjectResult(new { error = "already paired; hold BOOT for 10 s to reset" });
+        }
+
+        device.PairingCode = NewCode();
+        device.PairingCodeExpiresAt = DateTimeOffset.UtcNow + options.Value.CodeLifetime;
+        await store.UpsertAsync(device, ct);
+        await twin.WritePairingAsync(deviceId, device.PairingCode, device.PairingCodeExpiresAt, ct);
+        return new OkObjectResult(new { code = device.PairingCode, expiresAt = device.PairingCodeExpiresAt });
+    }
+
+    /// <summary>Called from the pairing page on the phone, behind App Service authentication.</summary>
+    [Function("PairingClaim")]
+    public async Task<IActionResult> Claim([HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = "pair/claim")] HttpRequest request, CancellationToken ct)
+    {
+        var principal = ClientPrincipal.From(request);
+        if (principal is null || (options.Value.TenantId.Length > 0 && !string.Equals(principal.TenantId, options.Value.TenantId, StringComparison.OrdinalIgnoreCase)))
+        {
+            return new UnauthorizedResult();
+        }
+
+        var claim = await JsonSerializer.DeserializeAsync<ClaimRequest>(request.Body, Json, ct);
+        if (claim is null || string.IsNullOrWhiteSpace(claim.Code) || string.IsNullOrWhiteSpace(claim.BlueboxToken) || claim.GitHubInstallationId <= 0)
+        {
+            return new BadRequestObjectResult(new { error = "code, blueboxToken and gitHubInstallationId are required" });
+        }
+
+        var device = await store.FindByPairingCodeAsync(claim.Code.Trim().ToUpperInvariant(), ct);
+        if (device is null || device.PairingCodeExpiresAt < DateTimeOffset.UtcNow)
+        {
+            return new NotFoundObjectResult(new { error = "unknown or expired code" });
+        }
+
+        // Verify the GitHub installation belongs to the signed-in user's login before trusting it.
+        var auth = await sources.GitHubAuthAsync(ct);
+        var gh = await auth.ForInstallationAsync(claim.GitHubInstallationId, ct);
+        var repos = await gh.GitHubApps.Installation.GetAllRepositoriesForCurrent();
+        if (repos.TotalCount == 0)
+        {
+            return new BadRequestObjectResult(new { error = "the GitHub App has no repositories on that installation" });
+        }
+
+        await secrets.SetSecretAsync(SecretNames.BlueboxToken(device.DeviceId), claim.BlueboxToken.Trim(), ct);
+        if (!string.IsNullOrWhiteSpace(claim.DynatraceUrl) && !string.IsNullOrWhiteSpace(claim.DynatraceCredential))
+        {
+            await secrets.SetSecretAsync(SecretNames.DynatraceUrl(device.DeviceId), claim.DynatraceUrl.Trim(), ct);
+            await secrets.SetSecretAsync(SecretNames.DynatraceCredential(device.DeviceId), claim.DynatraceCredential.Trim(), ct);
+            device.DynatraceConnected = true;
+        }
+
+        device.OwnerId = principal.ObjectId;
+        device.OwnerLogin = claim.GitHubLogin.Trim();
+        device.GitHubInstallationId = claim.GitHubInstallationId;
+        device.BlueboxWorkspaceId = claim.BlueboxWorkspaceId;
+        device.BlueboxWorkspaceName = claim.BlueboxWorkspaceName;
+        device.PairingCode = null;
+        device.PairingCodeExpiresAt = null;
+        device.AwaySince = DateTimeOffset.UtcNow;
+        await store.UpsertAsync(device, ct);
+        await twin.WritePairingAsync(device.DeviceId, null, null, ct);
+        await refresh.RunAsync(device, ct);
+
+        log.LogInformation("Paired {DeviceId} to {Owner}", device.DeviceId, device.OwnerLogin);
+        return new OkObjectResult(new { deviceId = device.DeviceId, dynatrace = device.DynatraceConnected });
+    }
+
+    /// <summary>6 characters from an unambiguous alphabet, shown as XXX-XXX on the cube.</summary>
+    public static string NewCode()
+    {
+        const string alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+        var bytes = RandomNumberGenerator.GetBytes(6);
+        var sb = new StringBuilder(7);
+        for (var i = 0; i < 6; i++)
+        {
+            if (i == 3)
+            {
+                sb.Append('-');
+            }
+
+            sb.Append(alphabet[bytes[i] % alphabet.Length]);
+        }
+
+        return sb.ToString();
+    }
+
+    public sealed record ClaimRequest(
+        string Code,
+        string BlueboxToken,
+        string? BlueboxWorkspaceId,
+        string? BlueboxWorkspaceName,
+        long GitHubInstallationId,
+        string GitHubLogin,
+        string? DynatraceUrl,
+        string? DynatraceCredential);
+}

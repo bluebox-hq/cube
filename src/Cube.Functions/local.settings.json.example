@@ -1,0 +1,13 @@
+{
+  "IsEncrypted": false,
+  "Values": {
+    "AzureWebJobsStorage": "UseDevelopmentStorage=true",
+    "FUNCTIONS_WORKER_RUNTIME": "dotnet-isolated",
+    "IotHub__HostName": "<hub>.azure-devices.net",
+    "IotHub__EventsConnection": "<event-hub-compatible connection string, local only>",
+    "KeyVault__Uri": "https://<vault>.vault.azure.net/",
+    "GitHub__AppId": "<app id>",
+    "Pairing__TenantId": "<tenant id>",
+    "Sources__BlueboxMcpUrl": "https://app.bluebox.ai/v1/mcp"
+  }
+}

@@ -26,7 +26,7 @@ Mapping of `investigation_status` to the cube: `open`, `investigating` → Inves
 
 `ask` / `get_ask_result` are never called for data. The voice relay may call `ask` for conversation, which counts against workspace usage.
 
-Report details are not stored in the twin. The device requests them with the `getReport` direct method (see `cube-state.schema.json`, `methods`).
+Report details are not stored in the twin. The device sends a `get_report` message and the cloud answers with a `report` cloud-to-device message carrying the same `requestId` (see `cube-state.schema.json`, `events` and `replies`). IoT Hub direct methods only go cloud → device, so every device-initiated request uses this message pair.
 
 ## Dynatrace (own environment, optional)
 

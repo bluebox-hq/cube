@@ -1,0 +1,15 @@
+{
+  "investigation_id": "inv-0001",
+  "title": "Error rate increase",
+  "investigation_status": "investigating",
+  "severity": "high",
+  "created_at": "2026-11-05T06:00:00Z",
+  "updated_at": "2026-11-05T06:30:00Z",
+  "entity_name": "checkout-service",
+  "report_sections": [
+    { "key": "summary", "markdown": "Guest checkouts return **HTTP 500** since the `v1.4.2` deploy." },
+    { "key": "root_cause", "markdown": "`applyDiscount()` reads `discountCode` from an undefined user.\n\nSee [trace](https://example.invalid/trace/1)." , "markdown_truncated": true },
+    { "key": "recommendation", "markdown": "Guard the call so a missing discountCode defaults to no discount." },
+    { "key": "tracking_issue", "markdown": "Filed as https://github.com/example/fabulous-app/issues/3 for the coding agent." }
+  ]
+}

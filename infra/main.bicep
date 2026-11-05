@@ -20,6 +20,9 @@ param gitHubAppId string = ''
 @description('Entra ID tenant that may sign in to the pairing page.')
 param pairingTenantId string = tenant().tenantId
 
+@description('App registration (client id) used by App Service authentication for the pairing page.')
+param pairingClientId string
+
 var suffix = toLower(uniqueString(resourceGroup().id))
 var storageName = toLower('${name}${suffix}')
 var tags = { project: 'bluebox-cube' }
@@ -144,6 +147,8 @@ resource functions 'Microsoft.Web/sites@2023-12-01' = {
         { name: 'AzureWebJobsStorage__accountName', value: storage.name }
         { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: insights.properties.ConnectionString }
         { name: 'IotHub__HostName', value: hub.properties.hostName }
+        { name: 'IotHub__EventsName', value: hub.properties.eventHubEndpoints.events.path }
+        { name: 'IotHub__Events__fullyQualifiedNamespace', value: '${split(hub.properties.eventHubEndpoints.events.endpoint, '/')[2]}' }
         { name: 'KeyVault__Uri', value: vault.properties.vaultUri }
         { name: 'GitHub__AppId', value: gitHubAppId }
         { name: 'Pairing__TenantId', value: pairingTenantId }
@@ -153,11 +158,33 @@ resource functions 'Microsoft.Web/sites@2023-12-01' = {
   }
 }
 
+// Pairing endpoints sit behind App Service authentication (Entra ID); the device and webhook routes are excluded.
+resource auth 'Microsoft.Web/sites/config@2023-12-01' = {
+  parent: functions
+  name: 'authsettingsV2'
+  properties: {
+    globalValidation: {
+      requireAuthentication: true
+      unauthenticatedClientAction: 'RedirectToLoginPage'
+      excludedPaths: ['/api/webhooks/github', '/api/pair/start/*']
+    }
+    identityProviders: {
+      azureActiveDirectory: {
+        enabled: true
+        registration: { openIdIssuer: 'https://login.microsoftonline.com/${pairingTenantId}/v2.0', clientId: pairingClientId }
+        validation: { allowedAudiences: ['api://${pairingClientId}'] }
+      }
+    }
+    login: { tokenStore: { enabled: true } }
+  }
+}
+
 // ---- RBAC for the Functions identity ------------------------------------------------------------
 
 var roles = {
   keyVaultSecretsUser: '4633458b-17de-408a-b874-0445c86b69e6'
   iotHubDataContributor: '4fc6c259-987e-4a07-842e-c05c0cba7bb3'
+  azureEventHubsDataReceiver: 'a638d3c7-ab3a-418d-83e6-5f17a39d4fde'
   storageBlobDataOwner: 'b7e6dc6d-f1e8-4753-8033-0f276bb0955b'
   storageTableDataContributor: '0a9a7e1f-b9d0-4cc4-a60d-0319b160aebd'
   storageQueueDataContributor: '974c5e8b-45b9-4653-ba55-5f855dd0fb88'
@@ -174,6 +201,12 @@ resource hubRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   name: guid(hub.id, functions.id, roles.iotHubDataContributor)
   scope: hub
   properties: { principalId: functions.identity.principalId, principalType: 'ServicePrincipal', roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.iotHubDataContributor) }
+}
+
+resource hubEventsRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(hub.id, functions.id, roles.azureEventHubsDataReceiver)
+  scope: hub
+  properties: { principalId: functions.identity.principalId, principalType: 'ServicePrincipal', roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.azureEventHubsDataReceiver) }
 }
 
 resource storageRoles 'Microsoft.Authorization/roleAssignments@2022-04-01' = [for role in [roles.storageBlobDataOwner, roles.storageTableDataContributor, roles.storageQueueDataContributor]: {

@@ -1,0 +1,5 @@
+{ "services": [
+  { "entity_id": "SERVICE-1", "service_name": "checkout-service", "environment": "prod", "health": "degraded", "problem_count": 1 },
+  { "entity_id": "SERVICE-2", "service_name": "cart-service", "environment": "prod", "health": "healthy", "problem_count": 0 },
+  { "entity_id": "SERVICE-3", "service_name": "mystery", "health": "???" }
+] }

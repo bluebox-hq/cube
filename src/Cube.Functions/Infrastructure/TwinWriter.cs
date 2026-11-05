@@ -1,0 +1,53 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Cube.Core.State;
+using Microsoft.Azure.Devices;
+using Microsoft.Azure.Devices.Shared;
+using Microsoft.Extensions.Logging;
+
+namespace Cube.Functions.Infrastructure;
+
+/// <summary>
+/// Writes <c>properties.desired.cube</c> and sends cloud-to-device replies.
+/// Patches only when the serialised state changed; IoT Hub F1 counts every patch.
+/// </summary>
+public sealed class TwinWriter(RegistryManager registry, ServiceClient service, DeviceStore store, ILogger<TwinWriter> log)
+{
+    public async Task<bool> WriteStateAsync(DeviceRecord device, CubeState state, CancellationToken ct)
+    {
+        var json = CubeStateJson.Serialize(state);
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json)));
+        if (hash == device.LastTwinHash)
+        {
+            return false;
+        }
+
+        var twin = await registry.GetTwinAsync(device.DeviceId, ct);
+        var patch = new Twin { ETag = twin.ETag };
+        patch.Properties.Desired["cube"] = JsonSerializer.Deserialize<JsonElement>(json);
+        await registry.UpdateTwinAsync(device.DeviceId, patch, twin.ETag, ct);
+
+        device.LastTwinHash = hash;
+        await store.UpsertAsync(device, ct);
+        log.LogInformation("Twin updated for {DeviceId} ({Bytes} bytes)", device.DeviceId, json.Length);
+        return true;
+    }
+
+    public async Task WritePairingAsync(string deviceId, string? code, DateTimeOffset? expiresAt, CancellationToken ct)
+    {
+        var twin = await registry.GetTwinAsync(deviceId, ct);
+        var patch = new Twin { ETag = twin.ETag };
+        patch.Properties.Desired["pairing"] = code is null ? null : new { code, expiresAt = expiresAt?.ToString("O") };
+        await registry.UpdateTwinAsync(deviceId, patch, twin.ETag, ct);
+    }
+
+    public async Task ReplyAsync(string deviceId, object reply, CancellationToken ct)
+    {
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(reply, ReplyJson);
+        using var message = new Message(bytes) { ContentType = "application/json", ContentEncoding = "utf-8", ExpiryTimeUtc = DateTime.UtcNow.AddMinutes(2) };
+        await service.SendAsync(deviceId, message);
+    }
+
+    private static readonly JsonSerializerOptions ReplyJson = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
+}
