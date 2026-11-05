@@ -21,6 +21,7 @@ main/
 
 ```sh
 cd firmware
+sh tools/seed-kconfig.sh   # once per clean checkout, see the comment inside
 idf.py set-target esp32s3
 idf.py build flash monitor
 ```
