@@ -1,0 +1,46 @@
+# Agent guide
+
+This file is for any coding agent (Claude Code, GitHub Copilot, Codex, …). Humans should read it too.
+
+## What this project is
+
+A desk cube that renders Bluebox and GitHub state pushed from Azure and sends gestures back. The cube is a thin client; all decisions happen in the cloud. See `README.md` and `docs/adr/`.
+
+## Layout
+
+| Path | Purpose |
+| --- | --- |
+| `contracts/` | JSON Schema for the device-twin state — the only contract between cloud and cube |
+| `src/Cube.Core` | State model and event → state projection, C#, unit-tested |
+| `src/Cube.Functions` | Azure Functions (.NET isolated): webhooks, twin updates, merge, pairing |
+| `src/Cube.Simulator` | Browser cube that reads the same twin; the first client of every feature |
+| `infra/` | Bicep for IoT Hub, DPS, Functions, Key Vault, Storage |
+| `firmware/` | ESP-IDF + LVGL for the Waveshare board |
+| `hardware/` | Enclosure, dock, print profiles |
+| `docs/design` | UX and device design, exported from the design project |
+| `docs/adr` | Architecture decision records |
+
+## Rules
+
+1. **Contract first.** Any new screen or field starts in `contracts/`, then the simulator, then the firmware.
+2. **Nothing on the device decides.** If you find yourself putting business logic in `firmware/`, stop and move it to `src/Cube.Core`.
+3. **Secrets stay in Azure.** The device holds Wi-Fi credentials and its own DPS key only.
+4. **Tests go with the code.** `Cube.Core` is pure and fully unit-tested; Functions are tested with recorded webhook payloads in `src/Cube.Functions.Tests/payloads/`.
+5. **Don't invent product behaviour.** Screen content, status names and colours come from `docs/design`. If the design doesn't cover something, ask.
+6. **English everywhere** — code, comments, docs, commits, UI strings.
+
+## Build and test
+
+```
+dotnet build && dotnet test            # cloud + core
+cd firmware && idf.py build            # firmware (ESP-IDF 5.x)
+```
+
+CI runs the same commands plus CodeQL. A PR is mergeable only when CI is green and one review approved.
+
+## Conventions
+
+- Conventional Commits; PR title = squash commit message.
+- C#: `dotnet format` clean, nullable enabled, no warnings.
+- Firmware: `clang-format` (file in `firmware/`), no business logic, no blocking calls in the LVGL task.
+- Docs: Markdown, one sentence per line is fine, no generated TOCs.

@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  hygiene:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: EditorConfig
+        uses: editorconfig-checker/action-editorconfig-checker@v2
+      - name: Secrets scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Markdown links
+        uses: lycheeverse/lychee-action@v2
+        with:
+          args: --no-progress --exclude-path node_modules './**/*.md'
+          fail: true
+
+  dotnet:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: sln
+        run: echo "present=$(ls *.sln 2>/dev/null | head -1)" >> "$GITHUB_OUTPUT"
+      - if: steps.sln.outputs.present != ''
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - if: steps.sln.outputs.present != ''
+        run: dotnet restore
+      - if: steps.sln.outputs.present != ''
+        run: dotnet format --verify-no-changes
+      - if: steps.sln.outputs.present != ''
+        run: dotnet build --no-restore -warnaserror
+      - if: steps.sln.outputs.present != ''
+        run: dotnet test --no-build --logger trx --results-directory TestResults
+      - if: steps.sln.outputs.present != '' && always()
+        uses: actions/upload-artifact@v4
+        with: { name: test-results, path: TestResults }
+
+  firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: fw
+        run: echo "present=$([ -f firmware/CMakeLists.txt ] && echo yes)" >> "$GITHUB_OUTPUT"
+      - if: steps.fw.outputs.present == 'yes'
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v5.4
+          target: esp32s3
+          path: firmware
+
+  infra:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: bicep
+        run: echo "present=$([ -f infra/main.bicep ] && echo yes)" >> "$GITHUB_OUTPUT"
+      - if: steps.bicep.outputs.present == 'yes'
+        uses: azure/bicep-build-action@v1
+        with: { bicepFilePath: infra/main.bicep }

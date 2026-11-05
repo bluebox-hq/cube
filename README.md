@@ -1,0 +1,40 @@
+# Bluebox Cube
+
+A 3D-printed desk cube that shows what [Bluebox](https://bluebox.dynatrace.com) and GitHub are doing right now — and lets you talk to the agent and merge a ready PR without opening a browser.
+
+- **Top:** 1.75" round AMOLED with investigations, findings, routines, PRs and issues.
+- **Sides:** backlit Bluebox logos — blue when the agent works alone, white while something runs, amber when it waits for you, red when a problem has nobody on it.
+- **Voice:** lift the cube, ask about an investigation, get the report read back (Azure AI Foundry Voice Live).
+- **Merge:** a green PR with approvals and passing checks merges when you hold the screen for 1.5 s. Put the cube on its side and auto-merge pauses.
+
+## How it works
+
+```
+GitHub / Bluebox / Dynatrace ──webhooks──▶ Azure Functions (C#) ──▶ IoT Hub device twin ──▶ cube
+                                                 ▲                                           │
+                                                 └──────── events: lift, hold, side ─────────┘
+```
+
+All logic lives in Azure. The cube only renders the state it receives and reports gestures. Secrets never reach the device — pairing happens on your phone against your own Azure stack.
+
+| Part | Where | Status |
+| --- | --- | --- |
+| Design (screens, device, wiring) | [`docs/design`](docs/design) | done |
+| Decisions | [`docs/adr`](docs/adr) | ongoing |
+| State contract (cloud ↔ cube) | `contracts/` | next |
+| Cloud: Functions, relay, infra (Bicep) | `src/`, `infra/` | next |
+| Browser simulator | `src/Cube.Simulator` | next |
+| Firmware (ESP-IDF + LVGL) | `firmware/` | after simulator |
+| Enclosure (Bambu Lab) | `hardware/` | after firmware |
+
+## Hardware
+
+Waveshare ESP32-S3-Touch-AMOLED-1.75 (display, touch, IMU, dual mic + AEC, codec, PMIC) · 4 × 8-LED WS2812B rings · 3.7 V Li-Po · pogo-pin dock. Wiring and the dock are in the design docs.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Security issues: [SECURITY.md](SECURITY.md).
+
+## License
+
+Code and documentation: [MIT](LICENSE). The Bluebox name and logo belong to Dynatrace and are used here with reference to the product; they are not covered by this license.

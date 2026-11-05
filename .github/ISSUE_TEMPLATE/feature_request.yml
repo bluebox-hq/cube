@@ -1,0 +1,27 @@
+name: Feature request
+description: A new screen, gesture, integration or behaviour
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What is hard or missing today, from the user's point of view.
+    validations: { required: true }
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What should happen. Reference a screen in docs/design if it exists.
+  - type: dropdown
+    id: layer
+    attributes:
+      label: Which layer does it touch?
+      multiple: true
+      options: [contract, cloud, simulator, firmware, hardware]
+  - type: checkboxes
+    id: adr
+    attributes:
+      label: Decision
+      options:
+        - label: This changes an existing decision and needs an ADR

@@ -1,0 +1,7 @@
+# Default owner for everything
+*               @pawel-siwek
+
+# Changes here affect cloud ↔ device compatibility
+/contracts/     @pawel-siwek
+/docs/adr/      @pawel-siwek
+/infra/         @pawel-siwek
