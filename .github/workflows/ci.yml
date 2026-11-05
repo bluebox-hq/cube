@@ -25,7 +25,7 @@ jobs:
         # read-only token on Dependabot PRs cannot reach.
         run: |
           docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.24.3 \
-            git /repo --no-banner --redact --config /repo/.gitleaks.toml
+            git /repo --no-banner --redact --verbose --config /repo/.gitleaks.toml
       - name: Markdown links
         uses: lycheeverse/lychee-action@v2
         with:
