@@ -26,6 +26,15 @@ idf.py set-target esp32s3
 idf.py build flash monitor
 ```
 
+Without ESP-IDF: every CI run on `main` uploads a `firmware` artifact (Actions → run → Artifacts). Unzip it and flash the merged image with esptool only:
+
+```sh
+pip install esptool
+esptool.py --chip esp32s3 --port <COMx or /dev/ttyACM0> --baud 921600 write_flash 0x0 merged-binary.bin
+```
+
+If the board does not enumerate, hold BOOT while plugging USB-C in (download mode) and try again. A serial monitor at 115200 baud shows the log.
+
 Managed components are resolved from the ESP Component Registry (`main/idf_component.yml`). CI builds with `espressif/esp-idf-ci-action` (`.github/workflows/ci.yml`). Format with `clang-format -i $(git ls-files 'firmware/**/*.[ch]')`.
 
 ## First boot
