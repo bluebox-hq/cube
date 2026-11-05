@@ -335,7 +335,7 @@ static void request_pairing_code(void)
     if (!cfg->pairing_url[0] || !s_wifi_up) {
         return;
     }
-    char url[256];
+    char url[400];
     const char *q = strchr(cfg->pairing_url, '?');
     if (q) {
         snprintf(url, sizeof(url), "%.*s/%s%s", (int)(q - cfg->pairing_url), cfg->pairing_url,
