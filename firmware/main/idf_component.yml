@@ -4,4 +4,5 @@ dependencies:
   waveshare/esp32_s3_touch_amoled_1_75: "^3.0.1"
   waveshare/qmi8658: "^2.0.2"
   espressif/led_strip: "^3.1.1"
-  lvgl/lvgl: "^9.3.0"
+  # 9.6 adds Kconfig-conditional dependencies the component manager cannot resolve on a clean build
+  lvgl/lvgl: "~9.3.0"
