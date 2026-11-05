@@ -1,0 +1,198 @@
+// Bluebox Cube — cloud side. One resource group, one deployment, no secrets in parameters.
+// Deploy: az deployment group create -g <rg> -f infra/main.bicep -p infra/main.bicepparam
+targetScope = 'resourceGroup'
+
+@description('Short name used as a prefix for every resource, 3–10 lowercase letters or digits.')
+@minLength(3)
+@maxLength(10)
+param name string = 'bbcube'
+
+@description('Azure region.')
+param location string = resourceGroup().location
+
+@description('IoT Hub SKU. F1 is free (one per subscription, 8 000 messages/day); use S1 if F1 is already taken.')
+@allowed(['F1', 'S1'])
+param iotHubSku string = 'F1'
+
+@description('GitHub App id, written to app settings. The private key goes to Key Vault after deployment.')
+param gitHubAppId string = ''
+
+@description('Entra ID tenant that may sign in to the pairing page.')
+param pairingTenantId string = tenant().tenantId
+
+var suffix = toLower(uniqueString(resourceGroup().id))
+var storageName = toLower('${name}${suffix}')
+var tags = { project: 'bluebox-cube' }
+
+// ---- observability ----------------------------------------------------------------------------
+
+resource logs 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
+  name: '${name}-logs'
+  location: location
+  tags: tags
+  properties: { sku: { name: 'PerGB2018' }, retentionInDays: 30, workspaceCapping: { dailyQuotaGb: 1 } }
+}
+
+resource insights 'Microsoft.Insights/components@2020-02-02' = {
+  name: '${name}-ai'
+  location: location
+  tags: tags
+  kind: 'web'
+  properties: { Application_Type: 'web', WorkspaceResourceId: logs.id, IngestionMode: 'LogAnalytics' }
+}
+
+// ---- device side ------------------------------------------------------------------------------
+
+resource hub 'Microsoft.Devices/IotHubs@2023-06-30' = {
+  name: '${name}-hub-${suffix}'
+  location: location
+  tags: tags
+  sku: { name: iotHubSku, capacity: 1 }
+  properties: {
+    minTlsVersion: '1.2'
+    disableLocalAuth: false // DPS linking still needs a shared access policy; the Functions use RBAC
+    eventHubEndpoints: { events: { retentionTimeInDays: 1, partitionCount: 2 } }
+    messagingEndpoints: { fileNotifications: { lockDurationAsIso8601: 'PT1M', ttlAsIso8601: 'PT1H', maxDeliveryCount: 10 } }
+    cloudToDevice: { maxDeliveryCount: 10, defaultTtlAsIso8601: 'PT1H', feedback: { lockDurationAsIso8601: 'PT1M', ttlAsIso8601: 'PT1H', maxDeliveryCount: 10 } }
+  }
+}
+
+resource dps 'Microsoft.Devices/provisioningServices@2022-12-12' = {
+  name: '${name}-dps-${suffix}'
+  location: location
+  tags: tags
+  sku: { name: 'S1', capacity: 1 }
+  properties: {
+    allocationPolicy: 'Hashed'
+    iotHubs: [
+      {
+        location: location
+        connectionString: 'HostName=${hub.properties.hostName};SharedAccessKeyName=iothubowner;SharedAccessKey=${hub.listKeys().value[0].primaryKey}'
+      }
+    ]
+  }
+}
+
+// ---- state and secrets ------------------------------------------------------------------------
+
+resource storage 'Microsoft.Storage/storageAccounts@2023-05-01' = {
+  name: storageName
+  location: location
+  tags: tags
+  sku: { name: 'Standard_LRS' }
+  kind: 'StorageV2'
+  properties: {
+    minimumTlsVersion: 'TLS1_2'
+    allowBlobPublicAccess: false
+    allowSharedKeyAccess: false
+    supportsHttpsTrafficOnly: true
+  }
+}
+
+resource deployContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = {
+  name: '${storage.name}/default/functions-deploy'
+}
+
+resource vault 'Microsoft.KeyVault/vaults@2023-07-01' = {
+  name: '${name}-kv-${suffix}'
+  location: location
+  tags: tags
+  properties: {
+    tenantId: tenant().tenantId
+    sku: { family: 'A', name: 'standard' }
+    enableRbacAuthorization: true
+    enableSoftDelete: true
+    softDeleteRetentionInDays: 7
+    publicNetworkAccess: 'Enabled'
+  }
+}
+
+// ---- functions --------------------------------------------------------------------------------
+
+resource plan 'Microsoft.Web/serverfarms@2023-12-01' = {
+  name: '${name}-plan'
+  location: location
+  tags: tags
+  kind: 'functionapp'
+  sku: { tier: 'FlexConsumption', name: 'FC1' }
+  properties: { reserved: true }
+}
+
+resource functions 'Microsoft.Web/sites@2023-12-01' = {
+  name: '${name}-func-${suffix}'
+  location: location
+  tags: tags
+  kind: 'functionapp,linux'
+  identity: { type: 'SystemAssigned' }
+  properties: {
+    serverFarmId: plan.id
+    httpsOnly: true
+    functionAppConfig: {
+      deployment: {
+        storage: {
+          type: 'blobContainer'
+          value: '${storage.properties.primaryEndpoints.blob}functions-deploy'
+          authentication: { type: 'SystemAssignedIdentity' }
+        }
+      }
+      runtime: { name: 'dotnet-isolated', version: '10.0' }
+      scaleAndConcurrency: { maximumInstanceCount: 40, instanceMemoryMB: 2048 }
+    }
+    siteConfig: {
+      minTlsVersion: '1.2'
+      appSettings: [
+        { name: 'AzureWebJobsStorage__accountName', value: storage.name }
+        { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: insights.properties.ConnectionString }
+        { name: 'IotHub__HostName', value: hub.properties.hostName }
+        { name: 'KeyVault__Uri', value: vault.properties.vaultUri }
+        { name: 'GitHub__AppId', value: gitHubAppId }
+        { name: 'Pairing__TenantId', value: pairingTenantId }
+        { name: 'Sources__BlueboxMcpUrl', value: 'https://app.bluebox.ai/v1/mcp' }
+      ]
+    }
+  }
+}
+
+// ---- RBAC for the Functions identity ------------------------------------------------------------
+
+var roles = {
+  keyVaultSecretsUser: '4633458b-17de-408a-b874-0445c86b69e6'
+  iotHubDataContributor: '4fc6c259-987e-4a07-842e-c05c0cba7bb3'
+  storageBlobDataOwner: 'b7e6dc6d-f1e8-4753-8033-0f276bb0955b'
+  storageTableDataContributor: '0a9a7e1f-b9d0-4cc4-a60d-0319b160aebd'
+  storageQueueDataContributor: '974c5e8b-45b9-4653-ba55-5f855dd0fb88'
+  monitoringMetricsPublisher: '3913510d-42f4-4e42-8a64-420c390055eb'
+}
+
+resource vaultRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(vault.id, functions.id, roles.keyVaultSecretsUser)
+  scope: vault
+  properties: { principalId: functions.identity.principalId, principalType: 'ServicePrincipal', roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.keyVaultSecretsUser) }
+}
+
+resource hubRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(hub.id, functions.id, roles.iotHubDataContributor)
+  scope: hub
+  properties: { principalId: functions.identity.principalId, principalType: 'ServicePrincipal', roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.iotHubDataContributor) }
+}
+
+resource storageRoles 'Microsoft.Authorization/roleAssignments@2022-04-01' = [for role in [roles.storageBlobDataOwner, roles.storageTableDataContributor, roles.storageQueueDataContributor]: {
+  name: guid(storage.id, functions.id, role)
+  scope: storage
+  properties: { principalId: functions.identity.principalId, principalType: 'ServicePrincipal', roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', role) }
+}]
+
+resource insightsRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(insights.id, functions.id, roles.monitoringMetricsPublisher)
+  scope: insights
+  properties: { principalId: functions.identity.principalId, principalType: 'ServicePrincipal', roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.monitoringMetricsPublisher) }
+}
+
+// ---- outputs ----------------------------------------------------------------------------------
+
+output functionsName string = functions.name
+output functionsHostName string = functions.properties.defaultHostName
+output iotHubHostName string = hub.properties.hostName
+output dpsIdScope string = dps.properties.idScope
+output keyVaultName string = vault.name
+output storageName string = storage.name

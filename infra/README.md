@@ -1,0 +1,35 @@
+# Infrastructure
+
+One resource group, one Bicep file, no secrets in parameters.
+
+| Resource | Why |
+| --- | --- |
+| IoT Hub (F1) | Device twin for the cube state, device-to-cloud events, direct methods |
+| Device Provisioning Service (S1) | Per-device identity; the cube holds only its DPS key |
+| Storage (StorageV2, no shared keys) | Functions host, Table for pairing codes and poll cursors |
+| Key Vault (RBAC) | Bluebox token, Dynatrace credential, GitHub App private key, webhook secret |
+| Functions (Flex Consumption, .NET 10 isolated) | Webhooks, timer polls, twin writer, direct methods, pairing |
+| Log Analytics + Application Insights | Logs and metrics, 1 GB/day cap |
+
+The Functions app has a system-assigned identity with Key Vault Secrets User, IoT Hub Data Contributor and Storage data roles. Nothing uses connection strings except the DPS ↔ hub link, which Azure requires.
+
+## Deploy
+
+```
+az group create -n bluebox-cube -l westeurope
+az deployment group create -g bluebox-cube -f infra/main.bicep -p infra/main.bicepparam
+```
+
+Then, once:
+
+```
+# secrets the Functions read at runtime (names are fixed, see src/Cube.Functions)
+az keyvault secret set --vault-name <keyVaultName> -n github-app-private-key -f github-app.pem
+az keyvault secret set --vault-name <keyVaultName> -n github-webhook-secret --value <random>
+```
+
+Bluebox and Dynatrace credentials are not set here; they arrive through pairing (per device).
+
+IoT Hub F1 allows one free hub per subscription. If it is taken, deploy with `-p iotHubSku=S1`.
+
+`az bicep build --file infra/main.bicep` runs in CI; deployment is manual and never part of a workflow.
