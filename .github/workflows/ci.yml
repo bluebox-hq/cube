@@ -28,6 +28,22 @@ jobs:
         with:
           args: --no-progress --exclude-path node_modules './**/*.md'
           fail: true
+      - name: Contract examples validate against schema
+        run: |
+          pip install -q jsonschema
+          python3 - <<'PY'
+          import json, glob, sys
+          from jsonschema import Draft202012Validator
+          schema = json.load(open('contracts/cube-state.schema.json'))
+          Draft202012Validator.check_schema(schema)
+          v = Draft202012Validator(schema)
+          bad = 0
+          for f in sorted(glob.glob('contracts/examples/*.json')):
+              errors = list(v.iter_errors(json.load(open(f))))
+              print(f, 'OK' if not errors else 'FAIL'); bad += len(errors)
+              for e in errors: print('  ', '/'.join(map(str, e.path)), e.message)
+          sys.exit(1 if bad else 0)
+          PY
 
   dotnet:
     runs-on: ubuntu-latest

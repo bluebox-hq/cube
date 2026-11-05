@@ -1,0 +1,79 @@
+# Data sources
+
+Per ADR 0005. Everything here is read by `src/Cube.Functions`; nothing here is reachable from the device.
+
+## Bluebox MCP
+
+| | |
+| --- | --- |
+| Endpoint | `https://app.bluebox.ai/v1/mcp`, MCP Streamable HTTP (JSON-RPC over HTTP) |
+| Docs | Bluebox user guide, "Connect a Coding Agent" |
+| Auth | `Authorization: Bearer <access token>` (Account → Access tokens); optional `X-Workspace-Id` |
+| Secret storage | Key Vault secret `bluebox-token-<deviceId>`; entered on the phone during pairing |
+| Poll | timer trigger every **60 s**; `list_services` every **5 min**; twin patched only on change |
+| Failure | HTTP 401/403 → `sources.bluebox = "not_connected"` and a pairing hint; other errors or timeouts (10 s) → `source_error`, last good state kept with its timestamp |
+
+Tools and the fields used:
+
+| Tool | Used for | Fields |
+| --- | --- | --- |
+| `list_investigations` | Investigations screen, Findings (MCP-only tier), 30-day history | `investigation_id`, `title`, `status`, `investigation_status`, `severity`, `signals_count`, `created_at`, `updated_at`, `resolved_at`; filters `since` (7 d for screens, 30 d for history), `investigation_status`; paged by `cursor` |
+| `get_investigation` | Report screen, voice context | header fields + `report_sections[]` keyed `summary`, `impact`, `root_cause`, `recommendation`, `evidence`, `tracking_issue`, `investigation_metadata` (markdown, may be `markdown_truncated`) |
+| `list_services` | Entities needing attention (MCP-only tier) | `entity_id`, `service_name`, `environment`, `health`, `problem_count`; filter `has_problems=true` |
+| `list_workspaces` | Workspace picker during pairing | ids and names |
+
+Mapping of `investigation_status` to the cube: `open`, `investigating` → Investigating · `resolved`, `completed` → Resolved · `escalated` → Needs you · `archived`, `cancelled` → not shown.
+
+`ask` / `get_ask_result` are never called for data. The voice relay may call `ask` for conversation, which counts against workspace usage.
+
+Report details are not stored in the twin. The device requests them with the `getReport` direct method (see `cube-state.schema.json`, `methods`).
+
+## Dynatrace (own environment, optional)
+
+| | |
+| --- | --- |
+| Applies when | the workspace's Dynatrace environment is the user's own and they can create a read credential |
+| Preferred auth | OAuth client (client credentials) or platform token; DQL via Grail. Scopes: `storage:events:read`, `storage:metrics:read`, `storage:spans:read`, `storage:buckets:read` |
+| Fallback auth | classic API token: `problems.read`, `metrics.read`, `entities.read` → Problems API v2, Metrics API v2, Entities API v2 |
+| Secret storage | Key Vault `dynatrace-url-<deviceId>`, `dynatrace-credential-<deviceId>` |
+| Poll | every **60 s** |
+| Failure | missing credential → every Dynatrace-backed section `unavailable` with `dynatrace_not_connected`; errors → `source_error` |
+
+Queries (DQL, preferred):
+
+| Section | Query (sketch) |
+| --- | --- |
+| Findings | `fetch dt.davis.problems \| filter status == "OPEN" \| sort severity desc, start desc \| limit 5` |
+| Requests/min | `timeseries requests = sum(dt.service.request.count), by:{} , interval: 1m, from: now()-1h` |
+| Telemetry events/min | `timeseries events = sum(dt.ingest.events), interval: 1m, from: now()-1h` (verify metric key) |
+| Entities needing attention | `fetch dt.entity.service`, `dt.entity.host`, `dt.entity.database` joined on open problems |
+
+Scope names, metric keys and token UI paths must be verified against current Dynatrace docs before implementation.
+
+## GitHub
+
+| | |
+| --- | --- |
+| Auth | GitHub App installed on the user's repositories; installation token per request |
+| Permissions | `issues: read`, `pull_requests: write` (merge), `checks: read`, `contents: read`, `metadata: read` |
+| Events (webhooks) | `issues`, `pull_request`, `pull_request_review`, `check_suite`, `workflow_run`, `push`; HMAC verified before parsing |
+| Reconcile | full re-read every **15 min** to heal missed webhooks |
+| Used for | PR list and state, Assigned to me, merge (ADR 0004), 30-day issue/PR history, "while you were away" counts |
+
+Issues and PRs "by Bluebox" are those created by the Bluebox GitHub App or bot account; the login is configured per deployment, not hard-coded.
+
+## Availability model
+
+Every section in the twin is either
+
+```json
+{ "state": "ok", ... }
+```
+
+or
+
+```json
+{ "state": "unavailable", "reason": "not_supported_by_source" | "dynatrace_not_connected" | "source_error", "asOf": "2026-11-05T14:00:00Z" }
+```
+
+`asOf` is the last successful read, when there was one. The device shows the reason in the screen's empty state; the simulator must render all three.

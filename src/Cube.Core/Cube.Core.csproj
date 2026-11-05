@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Cube.Core</RootNamespace>
+    <Description>State model and projection for the Bluebox Cube. Pure: no I/O, no Azure, no GitHub.</Description>
+  </PropertyGroup>
+</Project>

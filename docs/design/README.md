@@ -4,7 +4,7 @@ The source of truth is the design project (Claude Design, private). Exports here
 
 | File | What |
 | --- | --- |
-| `screens-v2.png` | All cube screens at 466×466: Bluebox carousel, GitHub, global states, first boot |
+| `screens-v2.png` | All cube screens at 466×466: boot, Bluebox carousel, GitHub, global states, first boot (Wi-Fi → pairing → optional Dynatrace) |
 | `flow.png` | Navigation map and gestures |
 | `wiring.png` | Electrical connections: header, LED rings, battery, dock |
 | `dock.png` | Pogo-pin dock: top view and section |
@@ -20,5 +20,6 @@ Matches the Bluebox app: background `#000020`, text `#EEF0F5`, muted `#8B90A0`, 
 - Tap a row for detail; hold 1.5 s is the only action that changes the world (merge).
 - Lift to wake, put down to sleep; cube on its side pauses auto-merge.
 - Voice: "Read aloud" plays the report, hold "Reply" to speak.
+- Sections backed by Bluebox or Dynatrace have an `unavailable` state (see `contracts/`); Routines shows it until Bluebox exposes routines.
 
 Changing anything above is a design change: update the design project first, re-export, then implement.

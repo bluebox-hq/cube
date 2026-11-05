@@ -1,0 +1,364 @@
+{
+  "v": 1,
+  "updatedAt": "2026-11-05T14:00:00Z",
+  "mode": "normal",
+  "autoMergePaused": false,
+  "leds": {
+    "front": {
+      "color": "white",
+      "pattern": "spin"
+    },
+    "back": {
+      "color": "green",
+      "pattern": "breathe"
+    },
+    "left": {
+      "color": "blue",
+      "pattern": "breathe"
+    },
+    "right": {
+      "color": "blue",
+      "pattern": "breathe"
+    }
+  },
+  "sources": {
+    "bluebox": {
+      "status": "ok",
+      "lastOkAt": "2026-11-05T14:00:00Z"
+    },
+    "github": {
+      "status": "ok",
+      "lastOkAt": "2026-11-05T14:00:00Z"
+    },
+    "dynatrace": {
+      "status": "ok",
+      "lastOkAt": "2026-11-05T14:00:00Z"
+    },
+    "workspace": "fabulous-app"
+  },
+  "pickup": {
+    "autonomy": 0.76,
+    "merged": 29,
+    "total": 38,
+    "reverted": 1,
+    "away": {
+      "since": "2026-11-05T12:00:00Z",
+      "findings": 2,
+      "reports": 3,
+      "prs": 1
+    }
+  },
+  "investigations": {
+    "state": "ok",
+    "total": 4,
+    "new": 4,
+    "items": [
+      {
+        "id": "inv-0001",
+        "title": "Error rate increase",
+        "entity": "checkout-service",
+        "status": "investigating",
+        "severity": "high",
+        "updatedAt": "2026-11-05T06:00:00Z",
+        "isNew": true
+      },
+      {
+        "id": "inv-0002",
+        "title": "Failure rate increase",
+        "entity": "cart-service",
+        "status": "resolved",
+        "severity": "high",
+        "updatedAt": "2026-11-05T07:00:00Z",
+        "isNew": true
+      },
+      {
+        "id": "inv-0003",
+        "title": "Latency spike",
+        "entity": "payments-api",
+        "status": "resolved",
+        "severity": "medium",
+        "updatedAt": "2026-11-05T04:00:00Z",
+        "isNew": true
+      },
+      {
+        "id": "inv-0004",
+        "title": "Slow dependency call",
+        "entity": "inventory-service",
+        "status": "resolved",
+        "severity": "low",
+        "updatedAt": "2026-11-04T14:00:00Z",
+        "isNew": true
+      }
+    ]
+  },
+  "findings": {
+    "state": "ok",
+    "basis": "dynatrace_problems",
+    "total": 7,
+    "new": 2,
+    "autoInvestigations": true,
+    "featured": {
+      "id": "P-1",
+      "title": "checkout-service: TypeError reading 'discountCode' at applyDiscount (v1.4.2)",
+      "entity": "checkout-service",
+      "category": "Error rate anomaly",
+      "severity": "high",
+      "status": "investigating",
+      "startedAt": "2026-11-03T14:00:00Z",
+      "investigationId": "inv-0001"
+    },
+    "items": [
+      {
+        "id": "P-2",
+        "title": "Failure rate increase",
+        "entity": "cart-service",
+        "category": "Error",
+        "severity": "high",
+        "status": "resolved",
+        "startedAt": "2026-11-05T07:00:00Z",
+        "investigationId": "inv-0002"
+      },
+      {
+        "id": "P-3",
+        "title": "Response time degradation",
+        "entity": "payments-api",
+        "category": "Slowdown",
+        "severity": "medium",
+        "status": "open",
+        "startedAt": "2026-11-05T04:00:00Z"
+      }
+    ]
+  },
+  "routines": {
+    "state": "unavailable",
+    "reason": "not_supported_by_source"
+  },
+  "environment": {
+    "attention": {
+      "state": "ok",
+      "basis": "dynatrace_entities",
+      "services": {
+        "n": 3,
+        "of": 17
+      },
+      "entities": {
+        "n": 3,
+        "of": 60
+      },
+      "kubernetes": 43
+    },
+    "traffic": {
+      "state": "ok",
+      "requestsPerMin": 1900,
+      "sparkline": [
+        0.5,
+        0.45,
+        0.5,
+        0.35,
+        0.48,
+        0.5,
+        0.55,
+        0.15,
+        0.3,
+        0.42,
+        0.4,
+        0.44,
+        0.48,
+        0.52,
+        0.55,
+        0.48,
+        0.2,
+        0.18
+      ]
+    },
+    "telemetry": {
+      "state": "ok",
+      "eventsPerMin": 4200,
+      "lastEventAt": "2026-11-05T14:00:00Z",
+      "sources": {
+        "n": 2,
+        "of": 2
+      },
+      "sparkline": [
+        0.5,
+        0.45,
+        0.5,
+        0.35,
+        0.48,
+        0.5,
+        0.55,
+        0.15,
+        0.3,
+        0.42,
+        0.4,
+        0.44,
+        0.48,
+        0.52,
+        0.55,
+        0.48,
+        0.2,
+        0.18
+      ]
+    }
+  },
+  "history": {
+    "days": 30,
+    "issuesOpened": 956,
+    "issuesClosed": 462,
+    "prsMerged": 24,
+    "prsOpen": 1,
+    "issuesPerDay": [
+      7,
+      8,
+      5,
+      6,
+      5,
+      7,
+      6,
+      5,
+      8,
+      6,
+      7,
+      5,
+      6,
+      9,
+      7,
+      6,
+      5,
+      8,
+      6,
+      7,
+      5,
+      6,
+      8,
+      7,
+      6,
+      5,
+      7,
+      9,
+      6,
+      8
+    ],
+    "prsPerDay": [
+      1,
+      0,
+      2,
+      0,
+      1,
+      3,
+      0,
+      1,
+      0,
+      2,
+      1,
+      0,
+      0,
+      1,
+      2,
+      0,
+      1,
+      1,
+      0,
+      2,
+      1,
+      0,
+      1,
+      2,
+      0,
+      1,
+      0,
+      1,
+      1,
+      1
+    ]
+  },
+  "github": {
+    "prs": [
+      {
+        "repo": "example/fabulous-app",
+        "number": 4,
+        "title": "Guard missing discountCode",
+        "status": "ready",
+        "sha": "a1f9c3e",
+        "approvals": {
+          "n": 2,
+          "of": 2
+        },
+        "checks": {
+          "n": 14,
+          "of": 14
+        },
+        "additions": 12,
+        "deletions": 2,
+        "files": 1,
+        "risk": "low",
+        "byBluebox": true,
+        "updatedAt": "2026-11-05T13:40:00Z",
+        "isNew": true
+      },
+      {
+        "repo": "example/fabulous-app",
+        "number": 5,
+        "title": "Bump express 4.21",
+        "status": "running",
+        "sha": "b2c4d6e",
+        "checks": {
+          "n": 9,
+          "of": 14
+        },
+        "updatedAt": "2026-11-05T13:50:00Z"
+      },
+      {
+        "repo": "example/fabulous-app",
+        "number": 2,
+        "title": "Cache discount rules",
+        "status": "changes_requested",
+        "sha": "c3d5e7f",
+        "updatedAt": "2026-11-04T09:00:00Z"
+      },
+      {
+        "repo": "example/fabulous-app",
+        "number": 6,
+        "title": "Retry on 429 in cart",
+        "status": "draft",
+        "sha": "d4e6f80",
+        "updatedAt": "2026-11-04T18:00:00Z"
+      },
+      {
+        "repo": "example/fabulous-app",
+        "number": 1,
+        "title": "Renovate: lodash 4.17.21",
+        "status": "review",
+        "sha": "e5f7091",
+        "updatedAt": "2026-11-03T08:00:00Z"
+      }
+    ],
+    "issues": [
+      {
+        "repo": "example/fabulous-app",
+        "number": 3,
+        "title": "applyDiscount() TypeError",
+        "severity": "high",
+        "kind": "assigned",
+        "byBluebox": true,
+        "updatedAt": "2026-11-03T14:00:00Z",
+        "isNew": true
+      },
+      {
+        "repo": "example/fabulous-app",
+        "number": 7,
+        "title": "ADR: discount rules ownership",
+        "kind": "review_requested",
+        "updatedAt": "2026-11-04T14:00:00Z"
+      },
+      {
+        "repo": "example/fabulous-app",
+        "number": 8,
+        "title": "Logs missing on 3 services",
+        "kind": "assigned",
+        "byBluebox": true,
+        "updatedAt": "2026-11-02T14:00:00Z"
+      }
+    ]
+  }
+}

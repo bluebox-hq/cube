@@ -1,0 +1,248 @@
+using System.Text.Json.Serialization;
+
+namespace Cube.Core.State;
+
+/// <summary>
+/// Root of <c>properties.desired.cube</c>. One-to-one with contracts/cube-state.schema.json;
+/// the contract test checks the serialised examples round-trip through this type.
+/// </summary>
+public sealed record CubeState
+{
+    public int V { get; init; } = 1;
+
+    public required DateTimeOffset UpdatedAt { get; init; }
+
+    public required CubeMode Mode { get; init; }
+
+    public bool AutoMergePaused { get; init; }
+
+    public required Leds Leds { get; init; }
+
+    public required Sources Sources { get; init; }
+
+    public required Pickup Pickup { get; init; }
+
+    public required Section<Investigations> Investigations { get; init; }
+
+    public required Section<Findings> Findings { get; init; }
+
+    public required Section<Routines> Routines { get; init; }
+
+    public required Environment Environment { get; init; }
+
+    public required History History { get; init; }
+
+    [JsonPropertyName("github")]
+    public required GitHub GitHub { get; init; }
+
+    public Incident? Incident { get; init; }
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<CubeMode>))]
+public enum CubeMode
+{
+    [JsonStringEnumMemberName("normal")] Normal,
+    [JsonStringEnumMemberName("incident")] Incident,
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<LedColor>))]
+public enum LedColor
+{
+    [JsonStringEnumMemberName("blue")] Blue,
+    [JsonStringEnumMemberName("white")] White,
+    [JsonStringEnumMemberName("green")] Green,
+    [JsonStringEnumMemberName("amber")] Amber,
+    [JsonStringEnumMemberName("red")] Red,
+    [JsonStringEnumMemberName("off")] Off,
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<LedPattern>))]
+public enum LedPattern
+{
+    [JsonStringEnumMemberName("solid")] Solid,
+    [JsonStringEnumMemberName("breathe")] Breathe,
+    [JsonStringEnumMemberName("pulse")] Pulse,
+    [JsonStringEnumMemberName("spin")] Spin,
+}
+
+public sealed record Led(LedColor Color, LedPattern Pattern);
+
+public sealed record Leds(Led Front, Led Back, Led Left, Led Right);
+
+[JsonConverter(typeof(JsonStringEnumConverter<SourceStatusKind>))]
+public enum SourceStatusKind
+{
+    [JsonStringEnumMemberName("ok")] Ok,
+    [JsonStringEnumMemberName("not_connected")] NotConnected,
+    [JsonStringEnumMemberName("error")] Error,
+}
+
+public sealed record SourceStatus(SourceStatusKind Status, DateTimeOffset? LastOkAt = null);
+
+public sealed record Sources(
+    SourceStatus Bluebox,
+    [property: JsonPropertyName("github")] SourceStatus GitHub,
+    SourceStatus Dynatrace,
+    string? Workspace = null);
+
+public sealed record Away(DateTimeOffset Since, int Findings, int Reports, int Prs);
+
+public sealed record Pickup(double Autonomy, int Merged, int Total, int Reverted, Away? Away = null);
+
+[JsonConverter(typeof(JsonStringEnumConverter<Severity>))]
+public enum Severity
+{
+    [JsonStringEnumMemberName("low")] Low,
+    [JsonStringEnumMemberName("medium")] Medium,
+    [JsonStringEnumMemberName("high")] High,
+    [JsonStringEnumMemberName("critical")] Critical,
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<InvestigationStatus>))]
+public enum InvestigationStatus
+{
+    [JsonStringEnumMemberName("investigating")] Investigating,
+    [JsonStringEnumMemberName("resolved")] Resolved,
+    [JsonStringEnumMemberName("needs_you")] NeedsYou,
+}
+
+public sealed record InvestigationItem(
+    string Id,
+    string Title,
+    InvestigationStatus Status,
+    DateTimeOffset UpdatedAt,
+    string? Entity = null,
+    Severity? Severity = null,
+    bool IsNew = false);
+
+public sealed record Investigations(int Total, int New, IReadOnlyList<InvestigationItem> Items);
+
+[JsonConverter(typeof(JsonStringEnumConverter<FindingsBasis>))]
+public enum FindingsBasis
+{
+    [JsonStringEnumMemberName("dynatrace_problems")] DynatraceProblems,
+    [JsonStringEnumMemberName("investigations_by_severity")] InvestigationsBySeverity,
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<FindingStatus>))]
+public enum FindingStatus
+{
+    [JsonStringEnumMemberName("open")] Open,
+    [JsonStringEnumMemberName("investigating")] Investigating,
+    [JsonStringEnumMemberName("resolved")] Resolved,
+}
+
+public sealed record Finding(
+    string Id,
+    string Title,
+    Severity Severity,
+    DateTimeOffset StartedAt,
+    string? Entity = null,
+    string? Category = null,
+    FindingStatus? Status = null,
+    string? InvestigationId = null);
+
+public sealed record Findings(
+    FindingsBasis Basis,
+    int Total,
+    int New,
+    IReadOnlyList<Finding> Items,
+    Finding? Featured = null,
+    bool? AutoInvestigations = null);
+
+[JsonConverter(typeof(JsonStringEnumConverter<RoutineStatus>))]
+public enum RoutineStatus
+{
+    [JsonStringEnumMemberName("ok")] Ok,
+    [JsonStringEnumMemberName("running")] Running,
+    [JsonStringEnumMemberName("failed")] Failed,
+    [JsonStringEnumMemberName("scheduled")] Scheduled,
+}
+
+public sealed record RoutineItem(string Name, int Runs24h, RoutineStatus LastStatus, DateTimeOffset? LastAt = null, DateTimeOffset? NextAt = null);
+
+public sealed record Routines(int Runs24h, IReadOnlyList<RoutineItem> Items);
+
+public sealed record Ratio(int N, int Of);
+
+[JsonConverter(typeof(JsonStringEnumConverter<AttentionBasis>))]
+public enum AttentionBasis
+{
+    [JsonStringEnumMemberName("dynatrace_entities")] DynatraceEntities,
+    [JsonStringEnumMemberName("bluebox_services")] BlueboxServices,
+}
+
+public sealed record Attention(AttentionBasis Basis, Ratio Services, Ratio? Entities = null, int? Kubernetes = null);
+
+public sealed record Traffic(double RequestsPerMin, IReadOnlyList<double> Sparkline);
+
+public sealed record Telemetry(double EventsPerMin, IReadOnlyList<double> Sparkline, DateTimeOffset? LastEventAt = null, Ratio? Sources = null);
+
+public sealed record Environment(Section<Attention> Attention, Section<Traffic> Traffic, Section<Telemetry> Telemetry);
+
+public sealed record History(
+    int IssuesOpened,
+    int IssuesClosed,
+    int PrsMerged,
+    int PrsOpen,
+    IReadOnlyList<int> IssuesPerDay,
+    IReadOnlyList<int> PrsPerDay)
+{
+    public int Days { get; init; } = 30;
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<PullRequestStatus>))]
+public enum PullRequestStatus
+{
+    [JsonStringEnumMemberName("ready")] Ready,
+    [JsonStringEnumMemberName("running")] Running,
+    [JsonStringEnumMemberName("changes_requested")] ChangesRequested,
+    [JsonStringEnumMemberName("review")] Review,
+    [JsonStringEnumMemberName("draft")] Draft,
+    [JsonStringEnumMemberName("conflict")] Conflict,
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<Risk>))]
+public enum Risk
+{
+    [JsonStringEnumMemberName("low")] Low,
+    [JsonStringEnumMemberName("medium")] Medium,
+    [JsonStringEnumMemberName("high")] High,
+}
+
+public sealed record PullRequest(
+    string Repo,
+    int Number,
+    string Title,
+    PullRequestStatus Status,
+    string Sha,
+    DateTimeOffset UpdatedAt,
+    Ratio? Approvals = null,
+    Ratio? Checks = null,
+    int? Additions = null,
+    int? Deletions = null,
+    int? Files = null,
+    Risk? Risk = null,
+    bool ByBluebox = false,
+    bool IsNew = false);
+
+[JsonConverter(typeof(JsonStringEnumConverter<IssueKind>))]
+public enum IssueKind
+{
+    [JsonStringEnumMemberName("assigned")] Assigned,
+    [JsonStringEnumMemberName("review_requested")] ReviewRequested,
+}
+
+public sealed record Issue(
+    string Repo,
+    int Number,
+    string Title,
+    DateTimeOffset UpdatedAt,
+    Severity? Severity = null,
+    IssueKind? Kind = null,
+    bool ByBluebox = false,
+    bool IsNew = false);
+
+public sealed record GitHub(IReadOnlyList<PullRequest> Prs, IReadOnlyList<Issue> Issues);
+
+public sealed record Incident(string Entity, string Title, DateTimeOffset Since, string? Detail = null, string? InvestigationId = null);
