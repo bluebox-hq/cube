@@ -87,9 +87,14 @@ jobs:
       - id: fw
         run: echo "present=$([ -f firmware/CMakeLists.txt ] && echo yes)" >> "$GITHUB_OUTPUT"
       - if: steps.fw.outputs.present == 'yes'
+        name: clang-format
+        run: |
+          pipx install clang-format
+          clang-format --dry-run -Werror $(git ls-files 'firmware/**/*.c' 'firmware/**/*.h')
+      - if: steps.fw.outputs.present == 'yes'
         uses: espressif/esp-idf-ci-action@v1
         with:
-          esp_idf_version: v5.4
+          esp_idf_version: v5.5
           target: esp32s3
           path: firmware
 

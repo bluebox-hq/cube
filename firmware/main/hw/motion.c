@@ -1,0 +1,125 @@
+#include "hw/motion.h"
+
+#include <math.h>
+
+#include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "qmi8658.h"
+
+static const char *TAG = "motion";
+
+#define SAMPLE_MS 20
+#define LIFT_G 0.40f // |a| - 1 g beyond this counts as movement
+#define LIFT_HOLD_MS 100 // movement must last this long to be a lift
+#define STILL_MS 2000 // stillness before put_down
+#define ORIENT_SETTLE_MS 600 // new face must hold this long
+
+static qmi8658_dev_t s_dev;
+static motion_cb_t s_cb;
+static volatile motion_orientation_t s_orientation = MOTION_UPRIGHT;
+static volatile bool s_lifted;
+
+static motion_orientation_t classify(float z_g)
+{
+    if (z_g > 0.7f) {
+        return MOTION_UPRIGHT;
+    }
+    if (z_g < -0.7f) {
+        return MOTION_UPSIDE_DOWN;
+    }
+    return MOTION_SIDE;
+}
+
+static void emit(motion_event_type_t type, motion_orientation_t o)
+{
+    if (s_cb) {
+        motion_event_t ev = {.type = type, .orientation = o};
+        s_cb(&ev);
+    }
+}
+
+static void motion_task(void *arg)
+{
+    (void)arg;
+    int moving_ms = 0, still_ms = 0, candidate_ms = 0;
+    motion_orientation_t candidate = s_orientation;
+    TickType_t last = xTaskGetTickCount();
+    for (;;) {
+        float x, y, z;
+        if (qmi8658_read_accel(&s_dev, &x, &y, &z) == ESP_OK) {
+            float gx = x / 1000.f, gy = y / 1000.f, gz = z / 1000.f;
+            float mag = sqrtf(gx * gx + gy * gy + gz * gz);
+            bool moving = fabsf(mag - 1.f) > LIFT_G;
+
+            if (moving) {
+                moving_ms += SAMPLE_MS;
+                still_ms = 0;
+                if (!s_lifted && moving_ms >= LIFT_HOLD_MS) {
+                    s_lifted = true;
+                    ESP_LOGI(TAG, "lift");
+                    emit(MOTION_EVENT_LIFT, s_orientation);
+                }
+            } else {
+                moving_ms = 0;
+                still_ms += SAMPLE_MS;
+                if (s_lifted && still_ms >= STILL_MS) {
+                    s_lifted = false;
+                    ESP_LOGI(TAG, "put down");
+                    emit(MOTION_EVENT_PUT_DOWN, s_orientation);
+                }
+                motion_orientation_t o = classify(gz);
+                if (o != candidate) {
+                    candidate = o;
+                    candidate_ms = 0;
+                } else {
+                    candidate_ms += SAMPLE_MS;
+                    if (o != s_orientation && candidate_ms >= ORIENT_SETTLE_MS) {
+                        s_orientation = o;
+                        ESP_LOGI(TAG, "orientation %s", motion_orientation_name(o));
+                        emit(MOTION_EVENT_ORIENTATION, o);
+                    }
+                }
+            }
+        }
+        vTaskDelayUntil(&last, pdMS_TO_TICKS(SAMPLE_MS));
+    }
+}
+
+bool motion_init(i2c_master_bus_handle_t bus, motion_cb_t cb)
+{
+    s_cb = cb;
+    if (qmi8658_init(&s_dev, bus, QMI8658_ADDRESS_HIGH) != ESP_OK &&
+        qmi8658_init(&s_dev, bus, QMI8658_ADDRESS_LOW) != ESP_OK) {
+        ESP_LOGW(TAG, "IMU not found; lift and orientation disabled");
+        return false;
+    }
+    qmi8658_set_accel_range(&s_dev, QMI8658_ACCEL_RANGE_4G);
+    qmi8658_set_accel_odr(&s_dev, QMI8658_ACCEL_ODR_125HZ);
+    qmi8658_set_accel_unit_mg(&s_dev, true);
+    qmi8658_enable_accel(&s_dev, true);
+    xTaskCreate(motion_task, "motion", 3072, NULL, 4, NULL);
+    return true;
+}
+
+motion_orientation_t motion_orientation(void)
+{
+    return s_orientation;
+}
+
+bool motion_is_lifted(void)
+{
+    return s_lifted;
+}
+
+const char *motion_orientation_name(motion_orientation_t o)
+{
+    switch (o) {
+    case MOTION_SIDE:
+        return "side";
+    case MOTION_UPSIDE_DOWN:
+        return "upside_down";
+    default:
+        return "upright";
+    }
+}

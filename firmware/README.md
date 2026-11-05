@@ -1,0 +1,47 @@
+# Firmware
+
+ESP-IDF 5.5 + LVGL 9 on the Waveshare ESP32-S3-Touch-AMOLED-1.75, through the vendor BSP. The firmware renders `properties.desired.cube` from the IoT Hub twin and reports gestures; it decides nothing (AGENTS.md, rule 2).
+
+```
+main/
+  main.c           app_main, event loop, cloud ↔ UI glue
+  app_config.*     NVS: Wi-Fi, DPS identity, assigned hub
+  cube_state.*     twin → struct (tolerant cJSON parser, contracts/cube-state.schema.json v1)
+  net/wifi.*       station / access point, SNTP
+  net/portal.*     setup page on the cube's own network (Wi-Fi + enrollment key)
+  net/sas.*        shared access signatures (HMAC-SHA256)
+  net/dps.*        Device Provisioning Service, symmetric-key individual enrollment
+  net/iothub.*     MQTT 3.1.1 over TLS: twin GET/PATCH, reported, D2C events, C2D replies
+  hw/leds.*        4 × 8 WS2812B on GPIO16, patterns from the twin, ≤ 30 % brightness
+  hw/motion.*      QMI8658: lift, put_down, orientation
+  ui/              theme, logo (triangle canvas), widgets, screens, navigation
+```
+
+## Build
+
+```sh
+cd firmware
+idf.py set-target esp32s3
+idf.py build flash monitor
+```
+
+Managed components are resolved from the ESP Component Registry (`main/idf_component.yml`). CI builds with `espressif/esp-idf-ci-action` (`.github/workflows/ci.yml`). Format with `clang-format -i $(git ls-files 'firmware/**/*.[ch]')`.
+
+## First boot
+
+1. No Wi-Fi saved → the cube opens `Bluebox-Cube-XXXX` and shows a QR code; the page at `http://192.168.4.1/` takes the SSID, password, DPS ID scope, registration id and the enrollment key (individual enrollment, symmetric key). Nothing else is ever typed into the device.
+2. Wi-Fi → SNTP → DPS → IoT Hub. The assigned hub is cached in NVS.
+3. Empty twin → pairing screen with the code the cloud writes to `desired.pairing`. The optional `pairingUrl` from the enrollment payload is shown as a QR code and used to request a code.
+4. First `desired.cube` → greeting, then the live screens.
+
+Holding BOOT for 5 s erases Wi-Fi and identity.
+
+## Navigation
+
+Swipe left/right within a context, up/down between Bluebox and GitHub, any swipe leaves a detail screen. Tap an investigation for its report (`get_report` → `report`), tap a PR for the merge screen; on a ready PR, hold 1.5 s (`issue_hold_token` → `hold_token` → `hold_merge` → `merge_result`). Cube on its side pauses auto-merge (reported property) and dims the UI.
+
+## Not yet
+
+- Voice (Read aloud / Reply / Ask): buttons present, relay comes with the next phase.
+- Battery level and dock detection (AXP2101): `reported.docked` is always true, LEDs always enabled.
+- Routines: rendered as unavailable until the contract carries them (ADR 0005, L1).

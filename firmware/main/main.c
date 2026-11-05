@@ -1,0 +1,695 @@
+// Bluebox Cube firmware entry point. The device renders the IoT Hub twin and
+// reports gestures; every decision is made in the cloud (see AGENTS.md).
+#include <stdio.h>
+#include <string.h>
+#include <time.h>
+
+#include "bsp/esp32_s3_touch_amoled_1_75.h"
+#include "cJSON.h"
+#include "driver/gpio.h"
+#include "esp_crt_bundle.h"
+#include "esp_http_client.h"
+#include "esp_log.h"
+#include "esp_mac.h"
+#include "esp_system.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/event_groups.h"
+#include "freertos/queue.h"
+#include "freertos/task.h"
+
+#include "app_config.h"
+#include "cube_state.h"
+#include "hw/leds.h"
+#include "hw/motion.h"
+#include "net/dps.h"
+#include "net/iothub.h"
+#include "net/portal.h"
+#include "net/wifi.h"
+#include "ui/ui.h"
+
+static const char *TAG = "cube";
+
+#define FIRMWARE_VERSION "0.1.0"
+#define BOOT_BUTTON GPIO_NUM_0
+#define OFFLINE_GRACE_S 20
+#define PAIRED_SPLASH_MS 4000
+
+typedef enum {
+    EV_WIFI,
+    EV_HUB,
+    EV_TWIN_EMPTY, // twin without `cube` and without `pairing`: ask the cloud for a pairing code
+    EV_STATE, // s_pending_state is ready
+    EV_PAIRING,
+    EV_REPORT,
+    EV_HOLD_TOKEN,
+    EV_MERGE_RESULT,
+    EV_GET_REPORT,
+    EV_HOLD_START,
+    EV_HOLD_COMPLETE,
+    EV_HOLD_CANCEL,
+    EV_SCREEN,
+    EV_MOTION,
+    EV_TICK
+} ev_type_t;
+
+typedef struct {
+    ev_type_t type;
+    union {
+        bool flag;
+        char text[CS_SHORT];
+        cs_pr_t pr;
+        motion_event_t motion;
+        struct {
+            char code[16];
+            time_t expires_at;
+        } pairing;
+        struct {
+            char request_id[CS_SHORT];
+            char token[96];
+            char error[CS_SHORT];
+        } hold_token;
+        struct {
+            bool merged;
+            char error[CS_TEXT];
+        } merge;
+    };
+} ev_t;
+
+static QueueHandle_t s_queue;
+static EventGroupHandle_t s_net_bits;
+#define BIT_WIFI_UP BIT0
+
+static cube_state_t s_pending_state; // written by the MQTT task, consumed by main under s_state_lock
+static cube_report_t s_pending_report;
+static SemaphoreHandle_t s_state_lock;
+
+static cube_state_t s_state;
+static bool s_have_state;
+static ui_phase_t s_phase = UI_PHASE_BOOT;
+static bool s_wifi_up, s_hub_up;
+static int s_offline_s;
+static char s_ap_ssid[32];
+
+static struct {
+    bool active;
+    cs_pr_t pr;
+    char request_id[CS_SHORT];
+    char token[96];
+    bool token_ready;
+    bool complete_requested;
+    int counter;
+} s_hold;
+
+static int s_request_counter;
+
+static void post(const ev_t *ev)
+{
+    if (s_queue) {
+        xQueueSend(s_queue, ev, 0);
+    }
+}
+
+static void post_type(ev_type_t type)
+{
+    ev_t ev = {.type = type};
+    post(&ev);
+}
+
+static void iso_now(char *buf, size_t cap)
+{
+    time_t now = time(NULL);
+    struct tm tm;
+    gmtime_r(&now, &tm);
+    strftime(buf, cap, "%Y-%m-%dT%H:%M:%SZ", &tm);
+}
+
+static void next_request_id(char *buf, size_t cap)
+{
+    snprintf(buf, cap, "r%ld-%d", (long)time(NULL), ++s_request_counter);
+}
+
+// ------------------------------------------------------------------ cloud callbacks (MQTT task)
+
+static void on_hub_connected(bool connected)
+{
+    ev_t ev = {.type = EV_HUB, .flag = connected};
+    post(&ev);
+}
+
+static void on_desired(const cJSON *desired)
+{
+    const cJSON *cube = cJSON_GetObjectItemCaseSensitive(desired, "cube");
+    const cJSON *pairing = cJSON_GetObjectItemCaseSensitive(desired, "pairing");
+    bool is_full_twin = cJSON_HasObjectItem(desired, "$version") && !cube && !pairing;
+
+    if (cJSON_IsObject(cube)) {
+        xSemaphoreTake(s_state_lock, portMAX_DELAY);
+        bool ok = cube_state_parse_obj(cube, &s_pending_state);
+        xSemaphoreGive(s_state_lock);
+        if (ok) {
+            post_type(EV_STATE);
+        } else {
+            ESP_LOGW(TAG, "twin `cube` rejected (version?)");
+        }
+    }
+    if (cJSON_IsObject(pairing)) {
+        ev_t ev = {.type = EV_PAIRING};
+        const cJSON *code = cJSON_GetObjectItemCaseSensitive(pairing, "code");
+        const cJSON *exp = cJSON_GetObjectItemCaseSensitive(pairing, "expiresAt");
+        if (cJSON_IsString(code)) {
+            strlcpy(ev.pairing.code, code->valuestring, sizeof(ev.pairing.code));
+        }
+        if (cJSON_IsString(exp)) {
+            ev.pairing.expires_at = cube_state_parse_time(exp->valuestring);
+        }
+        post(&ev);
+    } else if (is_full_twin) {
+        post_type(EV_TWIN_EMPTY);
+    }
+}
+
+static void on_message(const cJSON *msg)
+{
+    const cJSON *type = cJSON_GetObjectItemCaseSensitive(msg, "type");
+    if (!cJSON_IsString(type)) {
+        return;
+    }
+    const cJSON *rid = cJSON_GetObjectItemCaseSensitive(msg, "requestId");
+    const char *request_id = cJSON_IsString(rid) ? rid->valuestring : "";
+
+    if (!strcmp(type->valuestring, "report")) {
+        xSemaphoreTake(s_state_lock, portMAX_DELAY);
+        bool ok = cube_report_parse_obj(msg, &s_pending_report);
+        xSemaphoreGive(s_state_lock);
+        if (ok) {
+            post_type(EV_REPORT);
+        }
+    } else if (!strcmp(type->valuestring, "hold_token")) {
+        ev_t ev = {.type = EV_HOLD_TOKEN};
+        strlcpy(ev.hold_token.request_id, request_id, sizeof(ev.hold_token.request_id));
+        const cJSON *tok = cJSON_GetObjectItemCaseSensitive(msg, "token");
+        const cJSON *err = cJSON_GetObjectItemCaseSensitive(msg, "error");
+        if (cJSON_IsString(tok)) {
+            strlcpy(ev.hold_token.token, tok->valuestring, sizeof(ev.hold_token.token));
+        }
+        if (cJSON_IsString(err)) {
+            strlcpy(ev.hold_token.error, err->valuestring, sizeof(ev.hold_token.error));
+        }
+        post(&ev);
+    } else if (!strcmp(type->valuestring, "merge_result")) {
+        ev_t ev = {.type = EV_MERGE_RESULT};
+        ev.merge.merged = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(msg, "merged"));
+        const cJSON *err = cJSON_GetObjectItemCaseSensitive(msg, "error");
+        if (cJSON_IsString(err)) {
+            strlcpy(ev.merge.error, err->valuestring, sizeof(ev.merge.error));
+        }
+        post(&ev);
+    } else if (!strcmp(type->valuestring, "error")) {
+        const cJSON *m = cJSON_GetObjectItemCaseSensitive(msg, "message");
+        ESP_LOGW(TAG, "cloud error: %s", cJSON_IsString(m) ? m->valuestring : "?");
+        ev_t ev = {.type = EV_MERGE_RESULT, .merge.merged = false};
+        strlcpy(ev.merge.error, cJSON_IsString(m) ? m->valuestring : "cloud error", sizeof(ev.merge.error));
+        post(&ev);
+    }
+}
+
+// ------------------------------------------------------------------ UI handlers (LVGL task)
+
+static void ui_get_report(const char *investigation_id)
+{
+    ev_t ev = {.type = EV_GET_REPORT};
+    strlcpy(ev.text, investigation_id, sizeof(ev.text));
+    post(&ev);
+}
+
+static void ui_hold_start(const cs_pr_t *pr)
+{
+    ev_t ev = {.type = EV_HOLD_START, .pr = *pr};
+    post(&ev);
+}
+
+static void ui_hold_complete(const cs_pr_t *pr)
+{
+    ev_t ev = {.type = EV_HOLD_COMPLETE, .pr = *pr};
+    post(&ev);
+}
+
+static void ui_hold_cancel(void)
+{
+    post_type(EV_HOLD_CANCEL);
+}
+
+static void ui_screen_changed(const char *id)
+{
+    ev_t ev = {.type = EV_SCREEN};
+    strlcpy(ev.text, id, sizeof(ev.text));
+    post(&ev);
+}
+
+static void on_motion(const motion_event_t *m)
+{
+    ev_t ev = {.type = EV_MOTION, .motion = *m};
+    post(&ev);
+}
+
+static void on_wifi(bool connected)
+{
+    ev_t ev = {.type = EV_WIFI, .flag = connected};
+    post(&ev);
+    if (connected) {
+        xEventGroupSetBits(s_net_bits, BIT_WIFI_UP);
+    } else {
+        xEventGroupClearBits(s_net_bits, BIT_WIFI_UP);
+    }
+}
+
+// ------------------------------------------------------------------ outgoing messages
+
+static void send_event(cJSON *obj)
+{
+    char at[32];
+    iso_now(at, sizeof(at));
+    cJSON_AddStringToObject(obj, "at", at);
+    char *json = cJSON_PrintUnformatted(obj);
+    cJSON_Delete(obj);
+    if (json) {
+        if (!iothub_send_event(json)) {
+            ESP_LOGW(TAG, "event not sent (offline)");
+        }
+        cJSON_free(json);
+    }
+}
+
+static void send_simple(const char *type)
+{
+    cJSON *o = cJSON_CreateObject();
+    cJSON_AddStringToObject(o, "type", type);
+    send_event(o);
+}
+
+static void report_properties(void)
+{
+    cJSON *o = cJSON_CreateObject();
+    cJSON_AddStringToObject(o, "firmware", FIRMWARE_VERSION);
+    cJSON_AddBoolToObject(o, "docked", true);
+    cJSON_AddStringToObject(o, "orientation", motion_orientation_name(motion_orientation()));
+    cJSON_AddBoolToObject(o, "autoMergePaused", motion_orientation() == MOTION_SIDE);
+    cJSON_AddStringToObject(o, "screen", ui_screen_id());
+    char *json = cJSON_PrintUnformatted(o);
+    cJSON_Delete(o);
+    if (json) {
+        iothub_report(json);
+        cJSON_free(json);
+    }
+}
+
+static void send_hold_merge(void)
+{
+    cJSON *o = cJSON_CreateObject();
+    cJSON_AddStringToObject(o, "type", "hold_merge");
+    cJSON_AddStringToObject(o, "requestId", s_hold.request_id);
+    cJSON_AddStringToObject(o, "repo", s_hold.pr.repo);
+    cJSON_AddNumberToObject(o, "number", s_hold.pr.number);
+    cJSON_AddStringToObject(o, "sha", s_hold.pr.sha);
+    cJSON_AddStringToObject(o, "token", s_hold.token);
+    send_event(o);
+    s_hold.complete_requested = false;
+    s_hold.token_ready = false;
+}
+
+static int ready_pr_count(void)
+{
+    int n = 0;
+    for (int i = 0; s_have_state && i < s_state.github.pr_count; i++) {
+        n += strcmp(s_state.github.prs[i].status, "ready") == 0;
+    }
+    return n;
+}
+
+// Asks the cloud for a pairing code when the twin is still empty. The URL comes
+// from the DPS enrollment payload (or the portal) and is optional.
+static void request_pairing_code(void)
+{
+    const app_config_t *cfg = app_config_get();
+    if (!cfg->pairing_url[0] || !s_wifi_up) {
+        return;
+    }
+    char url[256];
+    const char *q = strchr(cfg->pairing_url, '?');
+    if (q) {
+        snprintf(url, sizeof(url), "%.*s/%s%s", (int)(q - cfg->pairing_url), cfg->pairing_url,
+            cfg->registration_id, q);
+    } else {
+        snprintf(url, sizeof(url), "%s/%s", cfg->pairing_url, cfg->registration_id);
+    }
+    esp_http_client_config_t hc = {.url = url,
+        .method = HTTP_METHOD_POST,
+        .timeout_ms = 10000,
+        .crt_bundle_attach = esp_crt_bundle_attach};
+    esp_http_client_handle_t c = esp_http_client_init(&hc);
+    if (!c) {
+        return;
+    }
+    esp_http_client_set_header(c, "Content-Length", "0");
+    esp_err_t err = esp_http_client_perform(c);
+    ESP_LOGI(TAG, "pairing start -> %s %d", esp_err_to_name(err), esp_http_client_get_status_code(c));
+    esp_http_client_cleanup(c);
+}
+
+// ------------------------------------------------------------------ network task
+
+static void net_task(void *arg)
+{
+    (void)arg;
+    const app_config_t *cfg = app_config_get();
+    xEventGroupWaitBits(s_net_bits, BIT_WIFI_UP, pdFALSE, pdTRUE, portMAX_DELAY);
+
+    ui_set_status("setting the clock…");
+    while (!wifi_sync_time(15000)) {
+        xEventGroupWaitBits(s_net_bits, BIT_WIFI_UP, pdFALSE, pdTRUE, portMAX_DELAY);
+    }
+
+    char hub[128];
+    strlcpy(hub, cfg->assigned_hub, sizeof(hub));
+    while (!hub[0]) {
+        ui_set_status("registering with Azure…");
+        dps_result_t r;
+        char err[96];
+        if (dps_register(cfg->dps_id_scope, cfg->registration_id, cfg->device_key, &r, err, sizeof(err))) {
+            app_config_set_assigned_hub(r.assigned_hub);
+            if (r.pairing_url[0]) {
+                app_config_set_pairing_url(r.pairing_url);
+            }
+            strlcpy(hub, r.assigned_hub, sizeof(hub));
+        } else {
+            ESP_LOGE(TAG, "DPS: %s", err);
+            char line[128];
+            snprintf(line, sizeof(line), "%s · retrying", err);
+            ui_set_status(line);
+            vTaskDelay(pdMS_TO_TICKS(30000));
+            xEventGroupWaitBits(s_net_bits, BIT_WIFI_UP, pdFALSE, pdTRUE, portMAX_DELAY);
+        }
+    }
+
+    ui_set_status("connecting to IoT Hub…");
+    ui_set_identity(cfg->wifi_ssid, cfg->registration_id);
+    const iothub_callbacks_t cb = {
+        .on_connected = on_hub_connected, .on_desired = on_desired, .on_message = on_message};
+    if (!iothub_start(hub, cfg->registration_id, cfg->device_key, &cb)) {
+        ui_set_status("IoT Hub client failed · restart the cube");
+    }
+    vTaskDelete(NULL);
+}
+
+// Holding BOOT for 5 s wipes Wi-Fi and identity (the cube must be re-paired).
+static void reset_button_task(void *arg)
+{
+    (void)arg;
+    gpio_config_t io = {
+        .pin_bit_mask = 1ULL << BOOT_BUTTON, .mode = GPIO_MODE_INPUT, .pull_up_en = GPIO_PULLUP_ENABLE};
+    gpio_config(&io);
+    int held_ms = 0;
+    for (;;) {
+        vTaskDelay(pdMS_TO_TICKS(100));
+        if (gpio_get_level(BOOT_BUTTON) == 0) {
+            held_ms += 100;
+            if (held_ms >= 5000) {
+                ESP_LOGW(TAG, "factory reset");
+                app_config_erase();
+                esp_restart();
+            }
+        } else {
+            held_ms = 0;
+        }
+    }
+}
+
+static void tick_task(void *arg)
+{
+    (void)arg;
+    for (;;) {
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        post_type(EV_TICK);
+    }
+}
+
+// ------------------------------------------------------------------ main loop
+
+static void set_phase(ui_phase_t phase)
+{
+    s_phase = phase;
+    ui_set_phase(phase);
+}
+
+static void apply_state(void)
+{
+    ui_set_state(&s_state);
+    if (s_phase == UI_PHASE_LIVE) {
+        if (s_state.incident_mode) {
+            leds_all(CS_LED_RED, CS_PAT_BREATHE);
+        } else {
+            leds_apply(s_state.leds);
+        }
+    }
+    ui_set_paused(motion_orientation() == MOTION_SIDE, ready_pr_count());
+}
+
+static void handle(const ev_t *ev)
+{
+    static int paired_splash_s = -1;
+    switch (ev->type) {
+    case EV_WIFI:
+        s_wifi_up = ev->flag;
+        if (s_wifi_up) {
+            ui_set_status("connected to Wi-Fi");
+        }
+        break;
+    case EV_HUB:
+        s_hub_up = ev->flag;
+        if (s_hub_up) {
+            s_offline_s = 0;
+            ui_set_offline(false);
+            ui_set_status("waiting for the first state…");
+            report_properties();
+        }
+        break;
+    case EV_TWIN_EMPTY:
+        if (!s_have_state) {
+            set_phase(UI_PHASE_PAIRING);
+            ui_set_pairing_info(app_config_get()->pairing_url, "", 0);
+            leds_all(CS_LED_BLUE, CS_PAT_BREATHE);
+            request_pairing_code();
+        }
+        break;
+    case EV_PAIRING:
+        if (!s_have_state) {
+            int left = (int)(ev->pairing.expires_at - time(NULL));
+            set_phase(UI_PHASE_PAIRING);
+            ui_set_pairing_info(app_config_get()->pairing_url, ev->pairing.code, left > 0 ? left : 0);
+            leds_all(CS_LED_BLUE, CS_PAT_BREATHE);
+        }
+        break;
+    case EV_STATE:
+        xSemaphoreTake(s_state_lock, portMAX_DELAY);
+        s_state = s_pending_state;
+        xSemaphoreGive(s_state_lock);
+        if (!s_have_state) {
+            s_have_state = true;
+            if (s_phase == UI_PHASE_PAIRING) {
+                set_phase(UI_PHASE_PAIRED); // greeting, then live after the splash
+                paired_splash_s = PAIRED_SPLASH_MS / 1000;
+            } else if (s_phase != UI_PHASE_LIVE) {
+                set_phase(UI_PHASE_LIVE);
+            }
+        }
+        apply_state();
+        break;
+    case EV_REPORT:
+        xSemaphoreTake(s_state_lock, portMAX_DELAY);
+        ui_show_report(&s_pending_report);
+        xSemaphoreGive(s_state_lock);
+        break;
+    case EV_GET_REPORT: {
+        cJSON *o = cJSON_CreateObject();
+        char rid[CS_SHORT];
+        next_request_id(rid, sizeof(rid));
+        cJSON_AddStringToObject(o, "type", "get_report");
+        cJSON_AddStringToObject(o, "requestId", rid);
+        cJSON_AddStringToObject(o, "investigationId", ev->text);
+        send_event(o);
+        break;
+    }
+    case EV_HOLD_START: {
+        memset(&s_hold, 0, sizeof(s_hold));
+        s_hold.active = true;
+        s_hold.pr = ev->pr;
+        next_request_id(s_hold.request_id, sizeof(s_hold.request_id));
+        cJSON *o = cJSON_CreateObject();
+        cJSON_AddStringToObject(o, "type", "issue_hold_token");
+        cJSON_AddStringToObject(o, "requestId", s_hold.request_id);
+        cJSON_AddStringToObject(o, "repo", ev->pr.repo);
+        cJSON_AddNumberToObject(o, "number", ev->pr.number);
+        cJSON_AddStringToObject(o, "sha", ev->pr.sha);
+        send_event(o);
+        break;
+    }
+    case EV_HOLD_TOKEN:
+        if (!s_hold.active || strcmp(ev->hold_token.request_id, s_hold.request_id) != 0) {
+            break;
+        }
+        if (ev->hold_token.error[0]) {
+            s_hold.active = false;
+            const char *why = ev->hold_token.error;
+            const char *text = "unknown pull request";
+            if (!strcmp(why, "paused")) {
+                text = "auto-merge is paused";
+            } else if (!strcmp(why, "sha_mismatch")) {
+                text = "the PR changed — look again";
+            } else if (!strcmp(why, "not_ready")) {
+                text = "not ready any more";
+            }
+            ui_hold_result(false, text);
+            break;
+        }
+        strlcpy(s_hold.token, ev->hold_token.token, sizeof(s_hold.token));
+        s_hold.token_ready = true;
+        if (s_hold.complete_requested) {
+            send_hold_merge();
+        }
+        break;
+    case EV_HOLD_COMPLETE:
+        if (!s_hold.active) {
+            break;
+        }
+        if (s_hold.token_ready) {
+            send_hold_merge();
+        } else {
+            s_hold.complete_requested = true; // merge as soon as the token lands
+        }
+        break;
+    case EV_HOLD_CANCEL:
+        s_hold.active = false;
+        break;
+    case EV_MERGE_RESULT:
+        s_hold.active = false;
+        ui_hold_result(ev->merge.merged, ev->merge.error);
+        if (ev->merge.merged) {
+            leds_all(CS_LED_GREEN, CS_PAT_PULSE);
+        }
+        break;
+    case EV_SCREEN:
+        if (s_hub_up) {
+            report_properties();
+        }
+        break;
+    case EV_MOTION:
+        switch (ev->motion.type) {
+        case MOTION_EVENT_LIFT:
+            send_simple("lift");
+            break;
+        case MOTION_EVENT_PUT_DOWN:
+            send_simple("put_down");
+            break;
+        case MOTION_EVENT_ORIENTATION: {
+            cJSON *o = cJSON_CreateObject();
+            cJSON_AddStringToObject(o, "type", "orientation");
+            cJSON_AddStringToObject(o, "orientation", motion_orientation_name(ev->motion.orientation));
+            send_event(o);
+            report_properties();
+            ui_set_paused(ev->motion.orientation == MOTION_SIDE, ready_pr_count());
+            if (ev->motion.orientation == MOTION_SIDE) {
+                leds_all(CS_LED_AMBER, CS_PAT_BREATHE);
+            } else if (s_have_state) {
+                apply_state();
+            }
+            break;
+        }
+        }
+        break;
+    case EV_TICK:
+        if (paired_splash_s > 0 && --paired_splash_s == 0) {
+            set_phase(UI_PHASE_LIVE);
+            apply_state();
+            paired_splash_s = -1;
+        }
+        if (s_phase == UI_PHASE_LIVE) {
+            if (!s_wifi_up || !s_hub_up) {
+                if (++s_offline_s == OFFLINE_GRACE_S) {
+                    ui_set_offline(true);
+                    leds_all(CS_LED_OFF, CS_PAT_SOLID);
+                }
+            } else if (s_offline_s) {
+                s_offline_s = 0;
+                ui_set_offline(false);
+                apply_state();
+            }
+        }
+        break;
+    }
+}
+
+static void ap_name(char *out, size_t cap)
+{
+    uint8_t mac[6] = {0};
+    esp_read_mac(mac, ESP_MAC_WIFI_SOFTAP);
+    snprintf(out, cap, "Bluebox-Cube-%02X%02X", mac[4], mac[5]);
+}
+
+void app_main(void)
+{
+    ESP_LOGI(TAG, "Bluebox Cube %s", FIRMWARE_VERSION);
+    s_queue = xQueueCreate(16, sizeof(ev_t));
+    s_net_bits = xEventGroupCreate();
+    s_state_lock = xSemaphoreCreateMutex();
+
+    ESP_ERROR_CHECK(app_config_init());
+    ESP_ERROR_CHECK(bsp_i2c_init());
+    bsp_display_start();
+    bsp_display_brightness_set(80);
+
+    const ui_handlers_t handlers = {
+        .on_get_report = ui_get_report,
+        .on_hold_start = ui_hold_start,
+        .on_hold_complete = ui_hold_complete,
+        .on_hold_cancel = ui_hold_cancel,
+        .on_screen = ui_screen_changed,
+    };
+    ui_init(&handlers);
+    leds_init();
+    leds_all(CS_LED_BLUE, CS_PAT_SPIN);
+    motion_init(bsp_i2c_get_handle(), on_motion);
+    xTaskCreate(reset_button_task, "reset", 2048, NULL, 2, NULL);
+
+    ESP_ERROR_CHECK(wifi_init(on_wifi));
+    vTaskDelay(pdMS_TO_TICKS(2400)); // let the boot animation finish
+
+    if (!app_config_has_wifi() || !app_config_has_identity()) {
+        ap_name(s_ap_ssid, sizeof(s_ap_ssid));
+        wifi_start_ap(s_ap_ssid);
+        portal_start();
+        ui_set_setup_info(s_ap_ssid);
+        set_phase(UI_PHASE_SETUP_WIFI);
+        leds_all(CS_LED_WHITE, CS_PAT_BREATHE);
+        // The portal restarts the device once the form is saved.
+        for (;;) {
+            vTaskDelay(portMAX_DELAY);
+        }
+    }
+
+    const app_config_t *cfg = app_config_get();
+    char line[96];
+    snprintf(line, sizeof(line), "joining %s…", cfg->wifi_ssid);
+    set_phase(UI_PHASE_CONNECTING);
+    ui_set_status(line);
+    ui_set_identity(cfg->wifi_ssid, cfg->registration_id);
+    wifi_connect(cfg->wifi_ssid, cfg->wifi_pass);
+    xTaskCreate(net_task, "net", 8192, NULL, 5, NULL);
+    xTaskCreate(tick_task, "tick", 2048, NULL, 1, NULL);
+
+    ev_t ev;
+    for (;;) {
+        if (xQueueReceive(s_queue, &ev, portMAX_DELAY) == pdTRUE) {
+            handle(&ev);
+        }
+    }
+}

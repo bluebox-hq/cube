@@ -1,0 +1,31 @@
+idf_component_register(
+    SRCS
+        "main.c"
+        "app_config.c"
+        "cube_state.c"
+        "net/wifi.c"
+        "net/portal.c"
+        "net/sas.c"
+        "net/dps.c"
+        "net/iothub.c"
+        "hw/leds.c"
+        "hw/motion.c"
+        "ui/theme.c"
+        "ui/logo.c"
+        "ui/widgets.c"
+        "ui/screens.c"
+        "ui/ui.c"
+    INCLUDE_DIRS "."
+    REQUIRES
+        nvs_flash
+        esp_wifi
+        esp_netif
+        esp_event
+        esp_http_client
+        esp_http_server
+        esp-tls
+        mqtt
+        mbedtls
+        json
+        esp_timer
+        driver)

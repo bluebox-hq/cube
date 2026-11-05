@@ -1,0 +1,138 @@
+#include "app_config.h"
+
+#include <string.h>
+
+#include "esp_log.h"
+#include "nvs.h"
+#include "nvs_flash.h"
+
+static const char *TAG = "cfg";
+static const char *NS = "cube";
+
+static app_config_t s_cfg;
+
+static void load_str(nvs_handle_t h, const char *key, char *dst, size_t cap)
+{
+    size_t len = cap;
+    if (nvs_get_str(h, key, dst, &len) != ESP_OK) {
+        dst[0] = '\0';
+    }
+}
+
+static esp_err_t save_str(const char *key, const char *value)
+{
+    nvs_handle_t h;
+    esp_err_t err = nvs_open(NS, NVS_READWRITE, &h);
+    if (err != ESP_OK) {
+        return err;
+    }
+    err = nvs_set_str(h, key, value);
+    if (err == ESP_OK) {
+        err = nvs_commit(h);
+    }
+    nvs_close(h);
+    return err;
+}
+
+static void copy(char *dst, size_t cap, const char *src)
+{
+    strlcpy(dst, src ? src : "", cap);
+}
+
+esp_err_t app_config_init(void)
+{
+    esp_err_t err = nvs_flash_init();
+    if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+        ESP_ERROR_CHECK(nvs_flash_erase());
+        err = nvs_flash_init();
+    }
+    if (err != ESP_OK) {
+        return err;
+    }
+    nvs_handle_t h;
+    if (nvs_open(NS, NVS_READONLY, &h) != ESP_OK) {
+        memset(&s_cfg, 0, sizeof(s_cfg));
+        return ESP_OK;
+    }
+    load_str(h, "ssid", s_cfg.wifi_ssid, sizeof(s_cfg.wifi_ssid));
+    load_str(h, "pass", s_cfg.wifi_pass, sizeof(s_cfg.wifi_pass));
+    load_str(h, "scope", s_cfg.dps_id_scope, sizeof(s_cfg.dps_id_scope));
+    load_str(h, "regid", s_cfg.registration_id, sizeof(s_cfg.registration_id));
+    load_str(h, "key", s_cfg.device_key, sizeof(s_cfg.device_key));
+    load_str(h, "hub", s_cfg.assigned_hub, sizeof(s_cfg.assigned_hub));
+    load_str(h, "pair", s_cfg.pairing_url, sizeof(s_cfg.pairing_url));
+    nvs_close(h);
+    ESP_LOGI(TAG, "wifi=%s identity=%s hub=%s", app_config_has_wifi() ? "yes" : "no",
+        app_config_has_identity() ? "yes" : "no", s_cfg.assigned_hub[0] ? s_cfg.assigned_hub : "-");
+    return ESP_OK;
+}
+
+const app_config_t *app_config_get(void)
+{
+    return &s_cfg;
+}
+
+bool app_config_has_wifi(void)
+{
+    return s_cfg.wifi_ssid[0] != '\0';
+}
+
+bool app_config_has_identity(void)
+{
+    return s_cfg.dps_id_scope[0] && s_cfg.registration_id[0] && s_cfg.device_key[0];
+}
+
+esp_err_t app_config_set_wifi(const char *ssid, const char *pass)
+{
+    copy(s_cfg.wifi_ssid, sizeof(s_cfg.wifi_ssid), ssid);
+    copy(s_cfg.wifi_pass, sizeof(s_cfg.wifi_pass), pass);
+    esp_err_t err = save_str("ssid", s_cfg.wifi_ssid);
+    return err == ESP_OK ? save_str("pass", s_cfg.wifi_pass) : err;
+}
+
+esp_err_t app_config_set_identity(const char *id_scope, const char *registration_id, const char *device_key)
+{
+    copy(s_cfg.dps_id_scope, sizeof(s_cfg.dps_id_scope), id_scope);
+    copy(s_cfg.registration_id, sizeof(s_cfg.registration_id), registration_id);
+    copy(s_cfg.device_key, sizeof(s_cfg.device_key), device_key);
+    s_cfg.assigned_hub[0] = '\0';
+    esp_err_t err = save_str("scope", s_cfg.dps_id_scope);
+    if (err == ESP_OK) {
+        err = save_str("regid", s_cfg.registration_id);
+    }
+    if (err == ESP_OK) {
+        err = save_str("key", s_cfg.device_key);
+    }
+    if (err == ESP_OK) {
+        err = save_str("hub", "");
+    }
+    return err;
+}
+
+esp_err_t app_config_set_assigned_hub(const char *hub)
+{
+    copy(s_cfg.assigned_hub, sizeof(s_cfg.assigned_hub), hub);
+    return save_str("hub", s_cfg.assigned_hub);
+}
+
+esp_err_t app_config_set_pairing_url(const char *url)
+{
+    copy(s_cfg.pairing_url, sizeof(s_cfg.pairing_url), url);
+    return save_str("pair", s_cfg.pairing_url);
+}
+
+esp_err_t app_config_erase(void)
+{
+    nvs_handle_t h;
+    esp_err_t err = nvs_open(NS, NVS_READWRITE, &h);
+    if (err != ESP_OK) {
+        return err;
+    }
+    err = nvs_erase_all(h);
+    if (err == ESP_OK) {
+        err = nvs_commit(h);
+    }
+    nvs_close(h);
+    memset(&s_cfg, 0, sizeof(s_cfg));
+    return err;
+}

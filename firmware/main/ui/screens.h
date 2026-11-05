@@ -1,0 +1,43 @@
+// Screen builders. Each returns a full-size root created on `parent`; ui.c owns
+// navigation and lifetime. Row clicks deliver the item index as user data.
+#pragma once
+
+#include <time.h>
+
+#include "cube_state.h"
+#include "lvgl.h"
+
+typedef struct {
+    lv_obj_t *root;
+    lv_obj_t *ring; // progress arc on the merge screen
+    lv_obj_t *status; // status label on connecting / paired screens
+    lv_obj_t *code; // pairing code label
+    lv_obj_t *footer;
+} screen_t;
+
+screen_t screen_boot(lv_obj_t *parent);
+screen_t screen_setup_wifi(lv_obj_t *parent, const char *ap_ssid);
+screen_t screen_connecting(lv_obj_t *parent, const char *status);
+screen_t screen_pairing(lv_obj_t *parent, const char *url, const char *code, int seconds_left);
+screen_t screen_paired(
+    lv_obj_t *parent, const cube_state_t *state, const char *wifi_ssid, const char *device_id);
+
+screen_t screen_pickup(lv_obj_t *parent, const cube_state_t *s, time_t now, int dots_on);
+screen_t screen_investigations(lv_obj_t *parent, const cube_state_t *s, time_t now, lv_event_cb_t on_row);
+screen_t screen_routines(lv_obj_t *parent, const cube_state_t *s);
+screen_t screen_findings(lv_obj_t *parent, const cube_state_t *s, time_t now);
+screen_t screen_environment(lv_obj_t *parent, const cube_state_t *s, time_t now);
+screen_t screen_history(lv_obj_t *parent, const cube_state_t *s);
+screen_t screen_prs(lv_obj_t *parent, const cube_state_t *s, lv_event_cb_t on_row);
+screen_t screen_merge(lv_obj_t *parent, const cs_pr_t *pr, bool paused);
+screen_t screen_issues(lv_obj_t *parent, const cube_state_t *s, time_t now);
+
+screen_t screen_report_loading(lv_obj_t *parent, const cs_investigation_t *inv);
+screen_t screen_report(lv_obj_t *parent, const cube_report_t *r, lv_event_cb_t on_button);
+screen_t screen_message(
+    lv_obj_t *parent, const char *symbol, uint32_t color, const char *title, const char *text);
+
+// Overlays (device-side states and the incident mode).
+screen_t screen_incident(lv_obj_t *parent, const cube_state_t *s, lv_event_cb_t on_button);
+screen_t screen_paused(lv_obj_t *parent, int prs_waiting);
+screen_t screen_offline(lv_obj_t *parent, time_t last_update, time_t now, const char *ssid);

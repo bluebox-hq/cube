@@ -1,0 +1,44 @@
+// Screen state machine. Every function here takes the LVGL lock itself and may
+// be called from any task. Handlers run inside the LVGL task and must not block.
+#pragma once
+
+#include <stdbool.h>
+
+#include "cube_state.h"
+
+typedef enum {
+    UI_PHASE_BOOT, // X0 logo animation
+    UI_PHASE_SETUP_WIFI, // X4 QR to join the cube's network
+    UI_PHASE_CONNECTING, // joining Wi-Fi / provisioning
+    UI_PHASE_PAIRING, // X6 code for the phone
+    UI_PHASE_PAIRED, // X7 greeting, waits for the first twin
+    UI_PHASE_LIVE // rendering the twin
+} ui_phase_t;
+
+typedef struct {
+    void (*on_get_report)(const char *investigation_id);
+    // A hold started on a ready PR: the cloud should issue a hold token.
+    void (*on_hold_start)(const cs_pr_t *pr);
+    // The hold completed (1.5 s): merge with the token received earlier.
+    void (*on_hold_complete)(const cs_pr_t *pr);
+    void (*on_hold_cancel)(void);
+    void (*on_screen)(const char *screen_id);
+    void (*on_factory_reset)(void);
+} ui_handlers_t;
+
+void ui_init(const ui_handlers_t *handlers);
+void ui_set_phase(ui_phase_t phase);
+// Text under the phase screens: SSID for setup, pairing URL and code, device name, status lines.
+void ui_set_setup_info(const char *ap_ssid);
+void ui_set_pairing_info(const char *url, const char *code, int seconds_left);
+void ui_set_status(const char *line); // short status on connecting/paired screens
+void ui_set_identity(const char *wifi_ssid, const char *device_id);
+void ui_set_state(const cube_state_t *state);
+void ui_show_report(const cube_report_t *report);
+void ui_hold_result(bool merged, const char *message);
+// Device-side overlays.
+void ui_set_offline(bool offline);
+void ui_set_paused(bool paused, int prs_waiting);
+void ui_set_docked(bool docked, int battery_pct);
+// Returns the current screen id for `reported.screen`.
+const char *ui_screen_id(void);

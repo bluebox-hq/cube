@@ -21,10 +21,11 @@ All logic lives in Azure. The cube only renders the state it receives and report
 | --- | --- | --- |
 | Design (screens, device, wiring) | [`docs/design`](docs/design) | done |
 | Decisions | [`docs/adr`](docs/adr) | ongoing |
-| State contract (cloud ↔ cube) | `contracts/` | next |
-| Cloud: Functions, relay, infra (Bicep) | `src/`, `infra/` | next |
-| Browser simulator | `src/Cube.Simulator` | next |
-| Firmware (ESP-IDF + LVGL) | `firmware/` | after simulator |
+| State contract (cloud ↔ cube) | `contracts/` | v1 |
+| Cloud: Functions, infra (Bicep) | `src/`, `infra/` | built, not deployed |
+| Browser simulator | `src/Cube.Simulator` | done |
+| Firmware (ESP-IDF + LVGL) | [`firmware/`](firmware) | first build, untested on the board |
+| Voice relay (Voice Live) | — | next |
 | Enclosure (Bambu Lab) | `hardware/` | after firmware |
 
 ## Hardware
