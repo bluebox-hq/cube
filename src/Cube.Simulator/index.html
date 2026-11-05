@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bluebox Cube simulator</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main>
+  <section class="device">
+    <div class="windows" aria-label="LED windows">
+      <span class="win" data-face="left"></span>
+      <div id="screen" class="screen" role="application" aria-label="Cube screen" tabindex="0"></div>
+      <span class="win" data-face="right"></span>
+    </div>
+    <div class="windows-row">
+      <span class="win" data-face="front" title="front"></span>
+      <span class="win" data-face="back" title="back"></span>
+    </div>
+    <p class="hint">← → screens · ↑ ↓ context · Enter = tap · hold mouse 1.5 s on a green PR = merge · Esc = back</p>
+  </section>
+
+  <aside class="panel">
+    <h1>Bluebox Cube <span>simulator</span></h1>
+    <label>Twin example
+      <select id="twin"></select>
+    </label>
+    <label>Device
+      <span class="row">
+        <button id="lift" type="button">Lift</button>
+        <button id="putdown" type="button">Put down</button>
+        <button id="side" type="button">On its side</button>
+        <button id="offline" type="button">Offline</button>
+      </span>
+    </label>
+    <label>Events sent to the cloud
+      <pre id="events" aria-live="polite"></pre>
+    </label>
+    <label>Twin (editable, applies on blur)
+      <textarea id="json" spellcheck="false"></textarea>
+    </label>
+    <p class="small">Reads <code>contracts/examples/*.json</code>. Serve the repository root, e.g. <code>python3 -m http.server</code>, and open <code>/src/Cube.Simulator/</code>.</p>
+  </aside>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
