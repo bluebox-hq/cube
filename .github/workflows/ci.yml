@@ -17,6 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
       - name: EditorConfig
         uses: editorconfig-checker/action-editorconfig-checker@v2
       - name: Secrets scan
@@ -97,5 +98,4 @@ jobs:
       - id: bicep
         run: echo "present=$([ -f infra/main.bicep ] && echo yes)" >> "$GITHUB_OUTPUT"
       - if: steps.bicep.outputs.present == 'yes'
-        uses: azure/bicep-build-action@v1
-        with: { bicepFilePath: infra/main.bicep }
+        run: az bicep build --file infra/main.bicep --stdout > /dev/null
