@@ -61,4 +61,13 @@ public sealed class SecurityTests
         Assert.Equal(new ClientPrincipal("oid-1", "tid-1", "Paweł"), principal);
         Assert.Null(ClientPrincipal.Parse("""{"claims":[]}"""));
     }
+
+    [Fact]
+    public void Pairing_page_prefills_only_a_well_formed_code()
+    {
+        Assert.Contains("value=\"ABC-DEF\"", PairingPage.Render("abc-def"), StringComparison.Ordinal);
+        Assert.Contains("value=\"\"", PairingPage.Render("<script>alert(1)</script>"), StringComparison.Ordinal);
+        Assert.DoesNotContain("<script>alert", PairingPage.Render("\"><script>alert(1)</script>"), StringComparison.Ordinal);
+        Assert.Contains("value=\"\"", PairingPage.Render(null), StringComparison.Ordinal);
+    }
 }

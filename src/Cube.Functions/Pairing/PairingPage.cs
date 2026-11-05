@@ -1,0 +1,89 @@
+using System.Net;
+using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Azure.Functions.Worker;
+
+namespace Cube.Functions.Pairing;
+
+/// <summary>
+/// The page the cube's QR code opens on the phone (step 2/3). Served behind App Service
+/// authentication, so only a signed-in owner reaches it; it posts to <c>PairingClaim</c>
+/// from the same origin. Secrets typed here go straight to the claim and never into a URL.
+/// </summary>
+public sealed partial class PairingPage
+{
+    [Function("PairingPage")]
+    public static IActionResult Get([HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "pair")] HttpRequest request)
+    {
+        var code = request.Query["code"].ToString();
+        return new ContentResult { Content = Render(code), ContentType = "text/html; charset=utf-8", StatusCode = 200 };
+    }
+
+    /// <summary>Only a well-formed pairing code is pre-filled; anything else is dropped, never echoed.</summary>
+    public static string Render(string? code)
+    {
+        var safeCode = code is not null && CodePattern().IsMatch(code) ? code.ToUpperInvariant() : string.Empty;
+        return Template.Replace("{{code}}", WebUtility.HtmlEncode(safeCode), StringComparison.Ordinal);
+    }
+
+    [GeneratedRegex("^[A-Za-z0-9]{3}-?[A-Za-z0-9]{3}$")]
+    private static partial Regex CodePattern();
+
+    private const string Template = """
+        <!doctype html>
+        <html lang="en">
+        <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>Pair your cube</title>
+        <style>
+        body{margin:0;padding:24px;background:#000020;color:#EEF0F5;font-family:Inter,system-ui,sans-serif}
+        h1{font-size:22px;margin:0 0 4px}p{color:#8B90A0;font-size:14px;line-height:1.4}
+        label{display:block;margin:14px 0 4px;color:#8B90A0;font-size:13px;letter-spacing:.06em;text-transform:uppercase}
+        input{width:100%;box-sizing:border-box;padding:12px;border:1px solid #1E2236;border-radius:10px;background:#12152A;color:#EEF0F5;font-size:16px}
+        input.code{font-family:ui-monospace,monospace;letter-spacing:.12em;text-transform:uppercase}
+        button{margin-top:22px;width:100%;padding:14px;border:0;border-radius:29px;background:#1F4FD6;color:#fff;font-size:17px;font-weight:600}
+        button:disabled{opacity:.5}
+        .ok{color:#6EE7A0}.err{color:#FF7A7A}
+        details{margin-top:18px;color:#8B90A0;font-size:14px}summary{cursor:pointer}
+        </style>
+        </head>
+        <body>
+        <h1>Pair your cube</h1>
+        <p>Step 2 of 3. The token is stored in your own Key Vault; the cube never sees it.</p>
+        <form id="f">
+          <label for="code">Code on the cube</label>
+          <input id="code" class="code" value="{{code}}" placeholder="XXX-XXX" maxlength="7" autocomplete="off" required>
+          <label for="token">Bluebox access token</label>
+          <input id="token" type="password" autocomplete="off" required>
+          <label for="login">Your GitHub login</label>
+          <input id="login" autocomplete="username" required>
+          <label for="inst">GitHub App installation id</label>
+          <input id="inst" inputmode="numeric" pattern="[0-9]+" required>
+          <details><summary>Bluebox workspace (optional)</summary>
+            <label for="wsid">Workspace id</label><input id="wsid">
+            <label for="wsname">Workspace name</label><input id="wsname">
+          </details>
+          <button id="go">Pair</button>
+          <p id="out"></p>
+        </form>
+        <script>
+        const f=document.getElementById('f'),out=document.getElementById('out'),go=document.getElementById('go');
+        f.addEventListener('submit',async e=>{
+          e.preventDefault();go.disabled=true;out.className='';out.textContent='Pairing…';
+          const v=id=>document.getElementById(id).value.trim();
+          const body={code:v('code').toUpperCase(),blueboxToken:v('token'),gitHubLogin:v('login'),gitHubInstallationId:Number(v('inst'))};
+          if(v('wsid'))body.blueboxWorkspaceId=v('wsid');if(v('wsname'))body.blueboxWorkspaceName=v('wsname');
+          try{
+            const r=await fetch('/api/pair/claim',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+            const j=await r.json().catch(()=>({}));
+            if(r.ok){out.className='ok';out.textContent='Paired '+j.deviceId+'. Look at the cube.';f.reset();}
+            else{out.className='err';out.textContent=j.error||('HTTP '+r.status);go.disabled=false;}
+          }catch(err){out.className='err';out.textContent=String(err);go.disabled=false;}
+        });
+        </script>
+        </body>
+        </html>
+        """;
+}

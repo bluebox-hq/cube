@@ -34,6 +34,8 @@ static const char PAGE[] =
     "<label>DPS ID scope</label><input name=scope maxlength=15 placeholder='0ne00XXXXXX' required>"
     "<label>Device id (registration id)</label><input name=regid maxlength=120 required>"
     "<label>Enrollment key (base64)</label><input name=key type=password maxlength=120 required>"
+    "<label>Pairing start URL (optional, with function key)</label><input name=pair maxlength=250 "
+    "placeholder='https://&lt;functions&gt;/api/pair/start?code=&lt;key&gt;'>"
     "<button>Save and restart</button></form></body></html>";
 
 static const char DONE[] =
@@ -120,7 +122,7 @@ static void restart_task(void *arg)
 
 static esp_err_t save_post(httpd_req_t *req)
 {
-    char body[768];
+    char body[1200];
     int total = 0;
     while (total < req->content_len && total < (int)sizeof(body) - 1) {
         int n = httpd_req_recv(req, body + total, sizeof(body) - 1 - total);
@@ -131,18 +133,20 @@ static esp_err_t save_post(httpd_req_t *req)
     }
     body[total] = '\0';
 
-    char ssid[33], pass[65], scope[16], regid[APP_CFG_STR], key[APP_CFG_STR];
+    char ssid[33], pass[65], scope[16], regid[APP_CFG_STR], key[APP_CFG_STR], pair[256];
     form_value(body, "ssid", ssid, sizeof(ssid));
     form_value(body, "pass", pass, sizeof(pass));
     form_value(body, "scope", scope, sizeof(scope));
     form_value(body, "regid", regid, sizeof(regid));
     form_value(body, "key", key, sizeof(key));
+    form_value(body, "pair", pair, sizeof(pair));
     if (!ssid[0] || !scope[0] || !regid[0] || !key[0]) {
         httpd_resp_set_status(req, "400 Bad Request");
         return httpd_resp_send(req, "missing fields", HTTPD_RESP_USE_STRLEN);
     }
     app_config_set_wifi(ssid, pass);
     app_config_set_identity(scope, regid, key);
+    app_config_set_pairing_url(pair);
     ESP_LOGI(TAG, "saved wifi=%s regid=%s", ssid, regid);
 
     httpd_resp_set_type(req, "text/html");

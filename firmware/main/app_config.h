@@ -16,7 +16,7 @@ typedef struct {
     char registration_id[APP_CFG_STR]; // device id in IoT Hub
     char device_key[APP_CFG_STR]; // base64 symmetric key of the individual enrollment
     char assigned_hub[APP_CFG_STR]; // cached DPS result, e.g. "bbcube.azure-devices.net"
-    char pairing_url[256]; // shown as QR on the pairing screen (set by DPS payload or portal)
+    char pairing_url[256]; // PairingStart URL incl. function key, from the portal or the DPS payload
 } app_config_t;
 
 esp_err_t app_config_init(void);

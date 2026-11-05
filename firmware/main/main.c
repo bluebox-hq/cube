@@ -327,6 +327,20 @@ static int ready_pr_count(void)
     return n;
 }
 
+// The page the phone opens: the origin of the pairing start URL plus /api/pair.
+// The function key stays in the start URL, which only the cube uses.
+static void pairing_page_url(char *out, size_t cap)
+{
+    const char *base = app_config_get()->pairing_url;
+    const char *host = strstr(base, "://");
+    const char *path = host ? strchr(host + 3, '/') : NULL;
+    if (!host || !path) {
+        out[0] = '\0';
+        return;
+    }
+    snprintf(out, cap, "%.*s/api/pair", (int)(path - base), base);
+}
+
 // Asks the cloud for a pairing code when the twin is still empty. The URL comes
 // from the DPS enrollment payload (or the portal) and is optional.
 static void request_pairing_code(void)
@@ -477,7 +491,9 @@ static void handle(const ev_t *ev)
     case EV_TWIN_EMPTY:
         if (!s_have_state) {
             set_phase(UI_PHASE_PAIRING);
-            ui_set_pairing_info(app_config_get()->pairing_url, "", 0);
+            char page[160];
+            pairing_page_url(page, sizeof(page));
+            ui_set_pairing_info(page, "", 0);
             leds_all(CS_LED_BLUE, CS_PAT_BREATHE);
             request_pairing_code();
         }
@@ -486,7 +502,9 @@ static void handle(const ev_t *ev)
         if (!s_have_state) {
             int left = (int)(ev->pairing.expires_at - time(NULL));
             set_phase(UI_PHASE_PAIRING);
-            ui_set_pairing_info(app_config_get()->pairing_url, ev->pairing.code, left > 0 ? left : 0);
+            char page[160];
+            pairing_page_url(page, sizeof(page));
+            ui_set_pairing_info(page, ev->pairing.code, left > 0 ? left : 0);
             leds_all(CS_LED_BLUE, CS_PAT_BREATHE);
         }
         break;
