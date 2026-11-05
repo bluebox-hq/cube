@@ -4,8 +4,9 @@
 set -euo pipefail
 REPO="${1:-pawel-siwek/bluebox-cube}"
 
-echo "▸ repository settings"
+echo "▸ repository settings (private until the data-source question in docs/HANDOFF.md is answered)"
 gh api -X PATCH "repos/$REPO" \
+  -F private=true \
   -F allow_squash_merge=true -F allow_merge_commit=false -F allow_rebase_merge=false \
   -F squash_merge_commit_title=PR_TITLE -F squash_merge_commit_message=PR_BODY \
   -F delete_branch_on_merge=true -F has_discussions=true -F allow_update_branch=true >/dev/null
