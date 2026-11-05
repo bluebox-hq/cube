@@ -1,0 +1,8 @@
+[extend]
+useDefault = true
+
+# Azure built-in role definition ids are public GUIDs, not secrets.
+[[allowlists]]
+description = "Azure role definition GUIDs in Bicep"
+paths = ['''infra/.*\.bicep$''']
+regexes = ['''[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}''']
