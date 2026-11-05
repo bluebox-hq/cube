@@ -192,15 +192,9 @@ az iot dps enrollment show -g <rg> --dps-name <dps-name> --enrollment-id <device
 
 The firmware signs `<idScope>/registrations/<registrationId>` with the enrollment key directly (`net/dps.c`, `net/sas.c`), then uses the same key as the device key against the assigned hub (`net/iothub.c`); that is exactly what an individual symmetric-key enrollment gives. Use lowercase letters, digits and dashes, under 120 characters (the setup portal's `maxlength`, `firmware/main/net/portal.c`). An initial twin is not needed: the firmware treats a twin without `desired.cube` and `desired.pairing` as empty (`main.c`, `on_desired`) and ignores other keys.
 
-**`pairingUrl`.** `dps.c` reads `registrationState.payload.pairingUrl` and `main.c` then POSTs to `<pairingUrl-without-query>/<registrationId>?<query>`, so the intended value is `https://<functions-host>/api/pair/start?code=<pairingstart-function-key>` (`PairingStart` is `AuthorizationLevel.Function`, `PairingFunctions.cs`). Three things stand in the way, decide before relying on it:
+**Pairing start URL.** The cube asks for its code by POSTing to `<pairing-start-url-without-query>/<registrationId>?<query>` (`main.c`), so the value is `https://<functions-host>/api/pair/start?code=<pairingstart-function-key>` (`PairingStart` is `AuthorizationLevel.Function`, decided). The cube takes it from the setup portal field "Pairing start URL" or from a DPS `registrationState.payload.pairingUrl`, which only a custom allocation policy webhook can return **(verify)** — for the first cube type it into the portal. The phone page is derived from it: the cube's QR encodes `https://<functions-host>/api/pair?code=XXX-XXX` (`PairingPage.cs`, behind Easy Auth, no key in it). Without the URL the cube shows "waiting for a code…" and the owner triggers the code from a laptop (step 8).
 
-- In DPS, `registrationState.payload` is returned only by a **custom allocation policy webhook**; an enrollment has no static response payload **(verify)**. Without that webhook the cube never gets a URL.
-- `pairing_url` is 128 bytes (`net/dps.h`, `app_config.h`); host + `/api/pair/start?code=` + a 56-character function key is about 128, so it is likely truncated. Relaxing `PairingStart` to `Anonymous` (anyone knowing a device id could then write a code into that device's twin, nothing else) shortens it to ~70.
-- The pairing screen's QR encodes `<pairingUrl>&code=<XXX-XXX>` (`ui/screens.c`), i.e. it would point the phone at the device endpoint, not at a pairing page. The setup portal has no field for the URL despite the comment in `app_config.h`.
-
-For the first cube skip `pairingUrl`; the owner triggers the code from a laptop (step 8).
-
-Setup portal on the cube (`firmware/README.md`, `portal.c`): join Wi-Fi `Bluebox-Cube-XXXX`, open `http://192.168.4.1/`, enter Wi-Fi name, Wi-Fi password, **DPS ID scope**, **Device id (registration id)** = `<device-id>`, **Enrollment key (base64)** = the primary key.
+Setup portal on the cube (`firmware/README.md`, `portal.c`): join Wi-Fi `Bluebox-Cube-XXXX`, open `http://192.168.4.1/`, enter Wi-Fi name, Wi-Fi password, **DPS ID scope**, **Device id (registration id)** = `<device-id>`, **Enrollment key (base64)** = the primary key, **Pairing start URL** = the URL above (optional).
 
 ## 8. Pairing walkthrough
 
@@ -215,20 +209,14 @@ curl -sS -X POST "https://<functions-host>/api/pair/start/<device-id>?code=<pair
 
 The code lives 10 minutes (`PairingOptions.CodeLifetime`). `409 already paired` means the Table row is paired already; hold BOOT for 5 s to reset the cube.
 
-**There is no pairing web page in the repository yet.** `PairingClaim` is `POST /api/pair/claim` behind Easy Auth and expects JSON (`PairingFunctions.ClaimRequest`): `code`, `blueboxToken`, `gitHubInstallationId`, `gitHubLogin` required; `blueboxWorkspaceId`, `blueboxWorkspaceName`, `dynatraceUrl`, `dynatraceCredential` optional (Dynatrace is a stub, `SourceFactory.DynatraceAsync` returns null, so leave them out). Minimal path with a browser session:
+**The pairing page.** Scan the QR on the cube (or open `https://<functions-host>/api/pair?code=XXX-XXX`), sign in with an account from `<tenant-id>` (Easy Auth), fill in the Bluebox token, your GitHub login, the GitHub App installation id and optionally the workspace; the page posts `PairingFunctions.ClaimRequest` to `/api/pair/claim` from the same origin (`PairingPage.cs`). Dynatrace fields are not on the page (the tier is a stub, `SourceFactory.DynatraceAsync` returns null). Expect "Paired <device-id>": the Function verifies the installation has repositories, stores the token in Key Vault, clears `desired.pairing`, runs one refresh and writes `desired.cube`; the cube shows the greeting, then the live screens.
 
-1. Open `https://<functions-host>/.auth/login/aad` on the laptop, sign in with an account from `<tenant-id>`; `https://<functions-host>/.auth/me` should show your claims.
-2. On that `/.auth/me` tab, open the developer console and run (same origin, so the `AppServiceAuthSession` cookie is sent):
+Without a phone, the same claim from a laptop: sign in at `https://<functions-host>/.auth/login/aad`, then on the `/.auth/me` tab run in the console:
 
 ```js
 await (await fetch('/api/pair/claim', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ code: 'ABC-DEF', blueboxToken: '<bluebox-token>', blueboxWorkspaceId: '<workspace-id>',
-    blueboxWorkspaceName: '<workspace-name>', gitHubInstallationId: <installation-id>, gitHubLogin: '<github-login>' }) })).json()
+  body: JSON.stringify({ code: 'ABC-DEF', blueboxToken: '<bluebox-token>', gitHubInstallationId: <installation-id>, gitHubLogin: '<github-login>' }) })).json()
 ```
-
-   curl alternative: copy the `AppServiceAuthSession` cookie from the browser and send it as `-H "Cookie: AppServiceAuthSession=<value>"` with the same JSON body. A bearer token from `az account get-access-token --resource api://<pairing-client-id>` would need Azure CLI pre-authorised on the app registration **(verify)**.
-
-3. Expect `{"deviceId":"<device-id>","dynatrace":false}`. The Function verifies the installation has repositories, stores the token in Key Vault, clears `desired.pairing`, runs one refresh and writes `desired.cube`; the cube shows the greeting, then the live screens.
 
 Where the inputs come from:
 
@@ -236,7 +224,6 @@ Where the inputs come from:
 - **Workspace**: id and name from the MCP tool `list_workspaces` (`contracts/sources.md`); the id becomes the `X-Workspace-Id` header (`SourceFactory.cs`). Optional.
 - **GitHub installation id** and **login**: step 3; the login is used for "Assigned to me" and review requests (`GitHubAppSource.cs`) and in the merge comment (`DeviceEvents.cs`).
 
-Smallest proper replacement for the console trick: one more HTTP function, `GET /api/pair` behind Easy Auth, returning a static HTML form that posts the JSON above to `/api/pair/claim` from the same origin; the QR on the cube should then point there with `?code=XXX-XXX` pre-filled (that is what `ui/screens.c` already encodes).
 
 ## 9. Verification checklist
 
