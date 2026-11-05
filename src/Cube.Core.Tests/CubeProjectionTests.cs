@@ -1,0 +1,157 @@
+using Cube.Core.Projection;
+using Cube.Core.Sources;
+using Cube.Core.State;
+
+namespace Cube.Core.Tests;
+
+public sealed class CubeProjectionTests
+{
+    [Fact]
+    public void Mcp_only_tier_marks_dynatrace_backed_sections_unavailable()
+    {
+        var state = CubeProjection.Project(Fixtures.Inputs());
+
+        Assert.Equal(SourceStatusKind.NotConnected, state.Sources.Dynatrace.Status);
+        var traffic = Assert.IsType<Section<Traffic>.NotAvailable>(state.Environment.Traffic);
+        Assert.Equal(UnavailableReason.DynatraceNotConnected, traffic.Reason);
+        var attention = Assert.IsType<Section<Attention>.Available>(state.Environment.Attention);
+        Assert.Equal(AttentionBasis.BlueboxServices, attention.Value.Basis);
+        Assert.Equal(new Ratio(1, 2), attention.Value.Services);
+    }
+
+    [Fact]
+    public void Routines_are_always_unavailable_until_bluebox_exposes_them()
+    {
+        var state = CubeProjection.Project(Fixtures.Inputs(dynatrace: SourceResult.Ok(Fixtures.Dynatrace(), Fixtures.Now)));
+
+        var routines = Assert.IsType<Section<Routines>.NotAvailable>(state.Routines);
+        Assert.Equal(UnavailableReason.NotSupportedBySource, routines.Reason);
+    }
+
+    [Fact]
+    public void Findings_use_dynatrace_problems_when_connected_and_investigations_otherwise()
+    {
+        var mcpOnly = CubeProjection.Project(Fixtures.Inputs());
+        var withDynatrace = CubeProjection.Project(Fixtures.Inputs(dynatrace: SourceResult.Ok(Fixtures.Dynatrace(), Fixtures.Now)));
+
+        Assert.Equal(FindingsBasis.InvestigationsBySeverity, Assert.IsType<Section<Findings>.Available>(mcpOnly.Findings).Value.Basis);
+        var dt = Assert.IsType<Section<Findings>.Available>(withDynatrace.Findings).Value;
+        Assert.Equal(FindingsBasis.DynatraceProblems, dt.Basis);
+        Assert.Equal("P-1", dt.Featured?.Id);
+    }
+
+    [Fact]
+    public void Escalated_investigation_turns_the_cube_into_incident_mode_with_red_leds()
+    {
+        var inputs = Fixtures.Inputs(bluebox: SourceResult.Ok(Fixtures.Bluebox(Fixtures.Investigation(status: BlueboxInvestigationStatus.Escalated)), Fixtures.Now));
+
+        var state = CubeProjection.Project(inputs);
+
+        Assert.Equal(CubeMode.Incident, state.Mode);
+        Assert.NotNull(state.Incident);
+        Assert.Equal("inv-1", state.Incident!.InvestigationId);
+        Assert.All(new[] { state.Leds.Front, state.Leds.Back, state.Leds.Left, state.Leds.Right }, led => Assert.Equal(LedColor.Red, led.Color));
+    }
+
+    [Fact]
+    public void Archived_and_cancelled_investigations_are_not_shown()
+    {
+        var inputs = Fixtures.Inputs(bluebox: SourceResult.Ok(Fixtures.Bluebox(
+            Fixtures.Investigation("a", BlueboxInvestigationStatus.Archived),
+            Fixtures.Investigation("b", BlueboxInvestigationStatus.Cancelled),
+            Fixtures.Investigation("c", BlueboxInvestigationStatus.Resolved)), Fixtures.Now));
+
+        var inv = Assert.IsType<Section<Investigations>.Available>(CubeProjection.Project(inputs).Investigations).Value;
+
+        Assert.Equal(1, inv.Total);
+        Assert.Equal("c", Assert.Single(inv.Items).Id);
+        Assert.Equal(InvestigationStatus.Resolved, inv.Items[0].Status);
+    }
+
+    [Fact]
+    public void Bluebox_poll_failure_keeps_last_value_but_reports_error_and_dark_front_window()
+    {
+        var last = Fixtures.Bluebox(Fixtures.Investigation());
+        var inputs = Fixtures.Inputs(bluebox: SourceResult.Failed(Fixtures.Now.AddMinutes(-10), last));
+
+        var state = CubeProjection.Project(inputs);
+
+        Assert.Equal(SourceStatusKind.Error, state.Sources.Bluebox.Status);
+        Assert.Equal(Fixtures.Now.AddMinutes(-10), state.Sources.Bluebox.LastOkAt);
+        Assert.IsType<Section<Investigations>.Available>(state.Investigations);
+        Assert.Equal(LedColor.Off, state.Leds.Front.Color);
+    }
+
+    [Fact]
+    public void Bluebox_poll_failure_without_last_value_marks_sections_source_error()
+    {
+        var state = CubeProjection.Project(Fixtures.Inputs(bluebox: SourceResult.Failed<BlueboxSnapshot>(Fixtures.Now.AddMinutes(-10))));
+
+        var inv = Assert.IsType<Section<Investigations>.NotAvailable>(state.Investigations);
+        Assert.Equal(UnavailableReason.SourceError, inv.Reason);
+        Assert.Equal(Fixtures.Now.AddMinutes(-10), inv.AsOf);
+    }
+
+    [Fact]
+    public void Ready_pr_lights_the_github_window_green_and_sorts_first()
+    {
+        var inputs = Fixtures.Inputs(github: SourceResult.Ok(Fixtures.GitHub(
+            Fixtures.Pr(5, GitHubPullRequestStatus.Running, Fixtures.Now),
+            Fixtures.Pr(4, GitHubPullRequestStatus.Ready, Fixtures.Now.AddHours(-3))), Fixtures.Now));
+
+        var state = CubeProjection.Project(inputs);
+
+        Assert.Equal(LedColor.Green, state.Leds.Back.Color);
+        Assert.Equal(4, state.GitHub.Prs[0].Number);
+        Assert.Equal(PullRequestStatus.Ready, state.GitHub.Prs[0].Status);
+    }
+
+    [Fact]
+    public void Paused_device_forces_amber_github_window_and_echoes_the_flag()
+    {
+        var state = CubeProjection.Project(Fixtures.Inputs(paused: true));
+
+        Assert.True(state.AutoMergePaused);
+        Assert.Equal(new Led(LedColor.Amber, LedPattern.Solid), state.Leds.Back);
+    }
+
+    [Fact]
+    public void Pickup_autonomy_is_auto_merged_over_merged_and_away_counts_what_is_new()
+    {
+        var inputs = Fixtures.Inputs(
+            bluebox: SourceResult.Ok(Fixtures.Bluebox(
+                Fixtures.Investigation("new", BlueboxInvestigationStatus.Resolved, createdAt: Fixtures.Now.AddMinutes(-30)),
+                Fixtures.Investigation("old", BlueboxInvestigationStatus.Resolved, createdAt: Fixtures.Now.AddDays(-1))), Fixtures.Now),
+            github: SourceResult.Ok(Fixtures.GitHub(Fixtures.Pr(4, GitHubPullRequestStatus.Ready, Fixtures.Now.AddMinutes(-5))), Fixtures.Now));
+
+        var pickup = CubeProjection.Project(inputs).Pickup;
+
+        Assert.Equal(0.76, pickup.Autonomy);
+        Assert.Equal(29, pickup.Merged);
+        Assert.Equal(1, pickup.Reverted);
+        Assert.Equal(1, pickup.Away!.Reports);
+        Assert.Equal(1, pickup.Away.Prs);
+    }
+
+    [Fact]
+    public void Sparkline_is_normalised_to_a_fixed_length()
+    {
+        var line = CubeProjection.Sparkline(Enumerable.Range(1, 60).Select(i => (double)i).ToList());
+
+        Assert.Equal(18, line.Count);
+        Assert.Equal(1, line.Max());
+        Assert.True(line.SequenceEqual(line.OrderBy(x => x)));
+    }
+
+    [Fact]
+    public void Projected_state_round_trips_through_the_contract_json()
+    {
+        var state = CubeProjection.Project(Fixtures.Inputs(dynatrace: SourceResult.Ok(Fixtures.Dynatrace(), Fixtures.Now)));
+
+        var json = CubeStateJson.Serialize(state);
+        var back = CubeStateJson.Deserialize(json);
+
+        Assert.Equal(json, CubeStateJson.Serialize(back));
+        Assert.InRange(json.Length, 1, 8 * 1024);
+    }
+}
