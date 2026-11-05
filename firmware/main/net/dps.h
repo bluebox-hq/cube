@@ -6,7 +6,7 @@
 typedef struct {
     char assigned_hub[128];
     char device_id[128];
-    char pairing_url[128]; // optional, from the enrollment's custom payload `pairingUrl`
+    char pairing_url[256]; // optional, from the enrollment's custom payload `pairingUrl`
 } dps_result_t;
 
 // Registers the device with Azure Device Provisioning Service using the

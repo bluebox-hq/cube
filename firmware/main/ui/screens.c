@@ -171,7 +171,7 @@ screen_t screen_pairing(lv_obj_t *parent, const char *url, const char *code, int
         lv_qrcode_set_size(qr, 160);
         lv_qrcode_set_dark_color(qr, C(C_BG));
         lv_qrcode_set_light_color(qr, C(C_TEXT));
-        char payload[200];
+        char payload[320];
         snprintf(
             payload, sizeof(payload), "%s%scode=%s", url, strchr(url, '?') ? "&" : "?", code ? code : "");
         lv_qrcode_update(qr, payload, (uint32_t)strlen(payload));

@@ -32,7 +32,7 @@ public sealed class PairingFunctions(DeviceStore store, TwinWriter twin, SecretC
         var device = await store.GetAsync(deviceId, ct) ?? new DeviceRecord { RowKey = deviceId };
         if (device.IsPaired)
         {
-            return new ConflictObjectResult(new { error = "already paired; hold BOOT for 10 s to reset" });
+            return new ConflictObjectResult(new { error = "already paired; hold BOOT for 5 s to reset" });
         }
 
         device.PairingCode = NewCode();

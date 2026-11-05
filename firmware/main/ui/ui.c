@@ -38,7 +38,7 @@ static int s_paused_prs;
 static char s_ap_ssid[40] = "Bluebox-Cube";
 static char s_wifi_ssid[40];
 static char s_device_id[64];
-static char s_pair_url[128], s_pair_code[16];
+static char s_pair_url[256], s_pair_code[16];
 static int s_pair_seconds;
 static char s_status[96];
 
