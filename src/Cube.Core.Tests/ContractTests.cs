@@ -1,7 +1,7 @@
-using Xunit;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Cube.Core.State;
+using Xunit;
 
 namespace Cube.Core.Tests;
 

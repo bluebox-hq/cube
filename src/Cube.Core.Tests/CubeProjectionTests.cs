@@ -1,7 +1,7 @@
-using Xunit;
 using Cube.Core.Projection;
 using Cube.Core.Sources;
 using Cube.Core.State;
+using Xunit;
 
 namespace Cube.Core.Tests;
 
