@@ -24,6 +24,8 @@ jobs:
         uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: "false" # read-only token on Dependabot PRs
+          GITLEAKS_ENABLE_SUMMARY: "true"
       - name: Markdown links
         uses: lycheeverse/lychee-action@v2
         with:
