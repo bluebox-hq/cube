@@ -6,7 +6,7 @@ Units: mm. "Drawing" = Waveshare's dimension drawing for the ESP32-S3-Touch-AMOL
 
 ## Requirements (agreed with the owner)
 
-1. **Cube 90 × 90 × 90**, printed on a **Bambu Lab A1** (AMS). Body in navy PLA, walls 2.4 (6 perimeters at 0.42).
+1. **Cube 80 × 80 × 80**, with the outer edges and corners **rounded R 4**. Printed on a **Bambu Lab A1** (AMS). Body in navy PLA, walls 2.4 (6 perimeters at 0.42). Inside: 75.2. The battery (68 × 55) sets the minimum.
 2. **Two halves of three walls each**, no lid:
    - **A** = top + front + left;
    - **B** = bottom + back + right.
@@ -53,7 +53,7 @@ Screws: 3 × **M2 × 5** from inside through the enclosure tabs into the standof
 | Outer / inner diameter | **Ø 32 / Ø 16** |
 | Height (seller) | 5 (PCB about 1.6 plus LEDs; verify) |
 | Supply | 5 V, 18 mA per LED (seller); firmware caps brightness at 30 % |
-| Enclosure | pocket Ø 32.3 (light press fit), 2.2 deep, Ø 16 wire hole behind it; chamber 13.5 deep, white lining 0.8 |
+| Enclosure | pocket Ø 32.3 (light press fit), 2.2 deep, Ø 16 wire hole behind it; light chamber **10 deep** (below about 8 the single LEDs show through), 44 wide, body colour; logo 48 high |
 
 ### Battery: Akyga Li-Pol 3500 mAh 1S 3.7 V
 
@@ -89,7 +89,7 @@ Screws: 3 × **M2 × 5** from inside through the enclosure tabs into the standof
 | Board orientation | USB-C up, PWR/BOOT down (34° either side of vertical) |
 | USB-C cable slot | 14 × 7.2 through the top face, 5.0–12.2 behind the front face |
 | Switch pin slots | 2.6 wide, 5.0–11.0 behind the front face, radial, out through the bottom |
-| Joining | bosses Ø 8 on A at (−38, −38), (38, −34), (−38, 32), pilot Ø 2.5 for 3 mm screws, ribbed to A's walls; pins Ø 3 from B |
+| Joining | bosses Ø 8 on A at (−33.5, −33.5), (33.5, −33.5), (−33.5, 33.5), pilot Ø 2.5 for 3 mm screws, ribbed to A's walls; pins Ø 3 from B at (0, 36.4), (36.4, 0), (31.5, 31.5) |
 | Cable clips | C clips for 2.2 wire (r 1.1) and the USB-C lead (r 2.0), sunk 0.6 into the wall |
 | Logos | printed **in place** from a second AMS filament: `half-X-logo-clear.stl` fills each window exactly (no clearance), the counter of the "b" is body colour |
 

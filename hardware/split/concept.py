@@ -7,7 +7,7 @@ import types
 import numpy as np
 
 HW = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-src = open(os.path.join(HW, "export.py")).read().replace("LOGO_Z = 47.0", "LOGO_Z = 44.0").replace("RING_ID = 20.0", "RING_ID = 16.0").replace("RING_POCKET_CLEAR = 0.6", "RING_POCKET_CLEAR = 0.3").replace("INLAY_CLEAR = 0.2 ", "INLAY_CLEAR = 0.0 ")
+src = open(os.path.join(HW, "export.py")).read().replace("CUBE = 90.0", "CUBE = 80.0").replace("LOGO_Z = 47.0", "LOGO_Z = 39.5").replace("LOGO_H = 56.0", "LOGO_H = 48.0").replace("CH_DEPTH = 13.5", "CH_DEPTH = 10.0").replace("CH_W = 50.0", "CH_W = 44.0").replace("RING_ID = 20.0", "RING_ID = 16.0").replace("RING_POCKET_CLEAR = 0.6", "RING_POCKET_CLEAR = 0.3").replace("INLAY_CLEAR = 0.2 ", "INLAY_CLEAR = 0.0 ")
 ex = types.ModuleType("ex")
 ex.__file__ = os.path.join(HW, "export.py")
 sys.modules["ex"] = ex
@@ -17,6 +17,8 @@ from manifold3d import Manifold  # noqa: E402
 box, cyl_z, cyl_x, rot_z = ex.box, ex.cyl_z, ex.cyl_x, ex.rot_z
 CUBE, HALF, INNER, WALL, EPS = ex.CUBE, ex.HALF, ex.INNER, ex.WALL, ex.EPS
 OUT = os.path.dirname(os.path.abspath(__file__))
+
+EDGE_R = 4.0                     # outer edges and corners rounded
 
 # ---- board: Waveshare dimension drawing (ESP32-S3-Touch-AMOLED-1.75) -------------
 GLASS_D = 48.96                  # cover glass, outer
@@ -42,8 +44,8 @@ BAT_L, BAT_W, BAT_T = 68.0, 55.0, 6.7          # Akyga 3500 mAh 1S
 SOCK_W, SOCK_H, SOCK_Z = 9.4, 3.6, 8.0
 SOCK_EARS = 25.0                 # M3 ear pitch (verify on the cable you buy)
 # joint
-JOIN_SCREWS = [(-38.0, -38.0), (38.0, -34.0), (-38.0, 32.0)]   # bosses on A, screws from the bottom
-PINS = [(0.0, 41.4), (41.4, 0.0), (36.0, 36.0)]                # B's back/right walls -> A's top plate
+JOIN_SCREWS = [(-33.5, -33.5), (33.5, -33.5), (-33.5, 33.5)]   # bosses on A, screws from the bottom; clear of battery and pin slots
+PINS = [(0.0, 36.4), (36.4, 0.0), (31.5, 31.5)]                # B's back/right walls -> A's top plate
 
 C = np.array([0.0, 0.0, HALF])
 
@@ -83,7 +85,10 @@ def clip_c(x, y, z, axis, r_in, gap_deg=70, length=6.0):
 
 
 def build():
-    shell = box(-HALF, HALF, -HALF, HALF, 0, CUBE) - box(-INNER, INNER, -INNER, INNER, WALL, CUBE - WALL)
+    corners = [Manifold.sphere(EDGE_R, 48).translate([sx * (HALF - EDGE_R), sy * (HALF - EDGE_R), z])
+               for sx in (-1, 1) for sy in (-1, 1) for z in (EDGE_R, CUBE - EDGE_R)]
+    outer = Manifold.batch_hull(corners)
+    shell = outer - box(-INNER, INNER, -INNER, INNER, WALL, CUBE - WALL)
     blk, cut, skin, air = ex.chamber_parts()
     wc = ex.window_cuts()
 
@@ -204,14 +209,14 @@ def build():
         parts[piece]["add"].append(c)
 
     # A: along the front-left vertical inner corner and under the top plate
-    wall_clip("A", -INNER, -INNER + 8, 30, 0, 1.1)
-    wall_clip("A", -INNER, -INNER + 8, 55, 0, 1.1)
-    wall_clip("A", -INNER + 8, -INNER, 42, 90, 1.1)
+    wall_clip("A", -INNER, -INNER + 8, 26, 0, 1.1)
+    wall_clip("A", -INNER, -INNER + 8, 50, 0, 1.1)
+    wall_clip("A", -INNER + 8, -INNER, 38, 90, 1.1)
     # B: along the back-bottom edge for the USB-C extension and the battery lead
     for x in (-24, 24):
         parts["B"]["add"].append(rot_z(clip_c(0, 0, 0, "z", 2.0)[0], 0).rotate([90, 0, 0])
                                  .translate([x, INNER, WALL + 2.0 + 1.4]))
-    wall_clip("B", INNER, INNER - 8, 30, 180, 1.1)
+    wall_clip("B", INNER, INNER - 8, 26, 180, 1.1)
 
     out = {}
     for p, d in parts.items():
