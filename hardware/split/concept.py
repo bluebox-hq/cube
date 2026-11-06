@@ -46,6 +46,12 @@ SWITCH_DEPTH = (5.0, 11.0)       # behind the glass front; a slot, so the exact 
 PIN_W = 2.6                      # paper clip / SIM tool
 USB_DEPTH = (5.0, 12.2)          # plug overmould around the receptacle (centre about 8.6 behind the glass)
 USB_W = 14.0
+# Two TS12-050 tact switches (12.0 x 12.0, H 5.0, travel 0.3) under the TOP face, wired in parallel to the
+# board's PWR and BOOT. The top face has a flexure pad over each (U-cut, hinge towards the back); a nub
+# under the pad rests on the switch. Each switch slides into a channel from the -x side, legs down.
+BUTTONS = [(-16.0, 8.0), (16.0, 8.0)]       # (x, y) on the top face: PWR left, BOOT right
+SW, SW_H = 12.0, 5.0
+PAD, PAD_GAP, PAD_T, NUB_D, NUB_L = 10.0, 0.6, 1.2, 5.0, 2.0
 STANDOFFS = [(0.0, 20.50), (13.75, -14.70), (-13.75, -14.70)]
 # battery: Akyga Li-Pol 3500 mAh 1S, 68 x 55 x 6.7 mm
 BAT_L, BAT_W, BAT_T = 68.0, 55.0, 6.7          # Akyga 3500 mAh 1S
@@ -194,6 +200,27 @@ def build():
     parts["A"]["add"] += [to_front(m) for m in scr_add]
     parts["A"]["cut"] += [to_front(m) for m in scr_cut]
     parts["B"]["cut"] += [to_front(m) for m in pin_cuts]
+
+    # --- TS12 buttons in the top face (part A)
+    top_in = CUBE - WALL
+    for bx, by in BUTTONS:
+        h = PAD / 2
+        u = box(bx - h - PAD_GAP, bx + h + PAD_GAP, by - h - PAD_GAP, by + h, top_in - 1, CUBE + 1)
+        u = u - box(bx - h, bx + h, by - h, by + h + 1, top_in - 2, CUBE + 2)          # hinge stays at +y
+        parts["A"]["cut"].append(u)
+        parts["A"]["cut"].append(box(bx - h, bx + h, by - h, by + h, top_in - 1, CUBE - PAD_T))   # thin pad
+        pad_under = CUBE - PAD_T
+        nub_bot = pad_under - NUB_L
+        parts["A"]["after"].append(cyl_z(NUB_D, nub_bot, pad_under + EPS, bx, by))
+        sw_bot = nub_bot - 0.1 - SW_H                       # switch body bottom; actuator top 0.1 under the nub
+        c0, c1 = SW / 2 + 0.15, SW / 2 + 0.15 + 1.6        # channel half-width, outer
+        z0 = sw_bot - 1.2
+        for sy in (-1, 1):
+            ya, yb = sorted((by + sy * c0, by + sy * c1))
+            parts["A"]["add"].append(box(bx - c1, bx + c1, ya, yb, z0, top_in + EPS))           # side wall
+            ya, yb = sorted((by + sy * 5.0, by + sy * (c0 + EPS)))
+            parts["A"]["add"].append(box(bx - c1, bx + c1, ya, yb, z0, sw_bot))                 # rail
+        parts["A"]["add"].append(box(bx + c0, bx + c1, by - c1, by + c1, z0, top_in + EPS))                       # end stop at +x
 
     # --- battery tray on the floor of B: four corner guides, a strap slot each side
     def sbox(x0, x1, y0, y1, z0, z1):

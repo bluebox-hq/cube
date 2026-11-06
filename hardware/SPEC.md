@@ -12,7 +12,7 @@ Units: mm. "Drawing" = Waveshare's dimension drawing for the ESP32-S3-Touch-AMOL
    - **B** = bottom + back + right.
    They are joined by 3 screws from the bottom (bosses on A) and 3 locating pins (B into A's top plate).
 3. **Display on the FRONT wall.** It is inserted from outside, with the glass flush with the wall. It is held by the board's own M2 standoffs, screwed from inside, so it does not wobble.
-4. **Board access**:
+4. **Board access** (plus two real buttons on the top face, see TS12 below):
    - the board's USB-C takes a cable through a slot in the **top face** (flashing);
    - the on-board **PWR** and **BOOT** switches are reachable with a paper clip through slots in the bottom face. Both cannot be on the top, because the switches sit 146° from the USB-C around the rim.
 5. **Logos (Bluebox "b")** on the left, right and back walls, printed **in place with the AMS** in **transparent filament**; no separate inserts. Behind each is a **WS2812B ring** in a light chamber. The top is plain. Faces are smooth except for the logos.
@@ -76,9 +76,14 @@ Screws: 3 × **M2 × 5** from inside through the enclosure tabs into the standof
 | Enclosure | hole **Ø 12.2** (12 + 0.2 for FDM shrinkage) in the back wall at x = 27.5, z = 16.5: the flange stays on the flat face, clear of the back logo, and the body is clear of the battery. Test coupon: `python3 hardware/split/socket_test.py`, holes 12.0 / 12.2 / 12.4 (1, 2, 3 notches) in a 2.4 and a 1.2 wall | |
 | Note | may not power from a USB-C → USB-C charger if it lacks the 5.1 kΩ CC resistors; a USB-A → USB-C cable always works | |
 
-### Tact switch TS12-050 (TYP-63), 5 pcs, owned
+### Tact switch TS12-050 (TYP-63), 5 pcs, owned: 2 used (PWR, BOOT)
 
-12.0 × 12.0, H 5.0, THT, travel 0.3 ± 0.15, force 160 ± 50 gf, 12 V / 50 mA, 80 000 cycles. **Not used yet.** An alternative to the paper-clip slots: mount them in a wall, wired in parallel to the on-board PWR/BOOT (solder two wires to each SMD switch).
+| Item | Value | Source |
+|---|---|---|
+| Body | **12.0 × 12.0**, height **5.0** (with actuator), THT | seller |
+| Travel / force | 0.3 ± 0.15 / 160 ± 50 gf, return ≥ 40 gf; 12 V / 50 mA; 80 000 cycles | seller |
+| Wiring | each in **parallel** to the board's own switch: two wires soldered to the pads of the on-board PWR / BOOT (each shorts its line to GND) | schematic |
+| Enclosure | under the **top face**, at x = −16 (PWR) and x = +16 (BOOT), y = +8. The top face has a **flexure pad** 10 × 10 over each switch: a 0.6 U-cut, hinged towards the back, thinned to 1.2, with a Ø 5 × 2.0 nub resting 0.1 above the actuator. The switch slides into a channel from the −x side, legs down (legs at ±x, wires out between the rails); 12.3 wide (0.15 play), a stop at +x, rails 1.15 wide under the body, body bottom 5.0 below the actuator top. A dab of hot glue keeps it from sliding back out. The paper-clip slots in the bottom stay as a fallback. |
 
 ### Owned, not used
 
