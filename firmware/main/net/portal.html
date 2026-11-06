@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bluebox Cube setup</title>
+<style>
+body{font-family:system-ui,-apple-system,sans-serif;background:#000020;color:#EEF0F5;margin:0;padding:24px;max-width:520px}
+h1{font-size:22px;margin:0 0 6px}
+p{color:#8B90A0;font-size:14px;line-height:1.4;margin:6px 0}
+label{display:block;margin:16px 0 6px;color:#8B90A0;font-size:13px;letter-spacing:.04em;text-transform:uppercase}
+input,select{width:100%;box-sizing:border-box;padding:12px;border:1px solid #1E2236;border-radius:10px;background:#12152A;color:#EEF0F5;font-size:17px}
+button{margin-top:24px;width:100%;padding:15px;border:0;border-radius:29px;background:#1F4FD6;color:#fff;font-size:17px;font-weight:600}
+.card{margin-top:18px;padding:12px 14px;border:1px solid #1E2236;border-radius:12px;background:#12152A;font-size:15px}
+.ok{color:#6EE7A0}.warn{color:#F5C451}
+details{margin-top:18px;color:#8B90A0;font-size:14px}summary{cursor:pointer;padding:6px 0}
+.row{display:flex;gap:8px}.row select{flex:1}.row button{margin:0;width:auto;padding:0 16px;border-radius:10px;background:#12152A;border:1px solid #1E2236}
+</style>
+</head>
+<body>
+<h1>Bluebox Cube</h1>
+<p>Step 1 of 3 &middot; pick your Wi-Fi. Bluebox and GitHub tokens are never entered here.</p>
+
+<form id="f" method="post" action="/save">
+  <label for="net">Wi-Fi network</label>
+  <div class="row">
+    <select id="net"><option value="">Scanning&hellip;</option></select>
+    <button type="button" id="rescan" aria-label="Scan again">&#8635;</button>
+  </div>
+  <input id="other" placeholder="Network name" maxlength="32" style="display:none;margin-top:8px" autocomplete="off">
+  <label for="pass">Wi-Fi password</label>
+  <input id="pass" name="pass" type="password" maxlength="64" autocomplete="current-password">
+
+  <div class="card" id="idcard"></div>
+  <details id="manual">
+    <summary>Enter the device identity by hand</summary>
+    <label for="scope">DPS ID scope</label><input id="scope" name="scope" maxlength="15" placeholder="0ne00XXXXXX" autocomplete="off">
+    <label for="regid">Device id</label><input id="regid" name="regid" maxlength="120" autocomplete="off">
+    <label for="key">Enrollment key</label><input id="key" name="key" type="password" maxlength="120" autocomplete="off">
+    <label for="pair">Pairing start URL (optional)</label><input id="pair" name="pair" maxlength="250" autocomplete="off">
+  </details>
+  <input type="hidden" id="ssid" name="ssid">
+  <button id="go">Save and restart</button>
+  <p id="err" class="warn"></p>
+</form>
+
+<script>
+const $ = id => document.getElementById(id);
+// Identity from the setup QR: http://192.168.4.1/#s=<scope>&d=<device>&k=<key>&p=<pairing url>
+// The fragment never leaves the phone.
+const h = new URLSearchParams(location.hash.slice(1));
+if (h.get('s') && h.get('d') && h.get('k')) {
+  $('scope').value = h.get('s'); $('regid').value = h.get('d'); $('key').value = h.get('k'); $('pair').value = h.get('p') || '';
+  history.replaceState(null, '', '/');
+}
+function idState() {
+  const ok = $('scope').value && $('regid').value && $('key').value;
+  $('idcard').innerHTML = ok
+    ? '<span class="ok">&#10003; Device identity loaded</span> &middot; ' + $('regid').value.replace(/[<>&]/g, '')
+    : '<span class="warn">No device identity yet.</span> Scan the setup QR from your Azure setup with this phone’s camera, or enter it below.';
+  return ok;
+}
+idState();
+['scope','regid','key'].forEach(i => $(i).addEventListener('input', idState));
+
+async function scan() {
+  const sel = $('net');
+  sel.innerHTML = '<option value="">Scanning&hellip;</option>';
+  try {
+    const list = await (await fetch('/scan' + (scan.n++ ? '?r=1' : ''))).json();
+    sel.innerHTML = '';
+    for (const n of list) {
+      const o = document.createElement('option');
+      o.value = n.ssid; o.textContent = n.ssid + (n.open ? ' (open)' : '') + '  ' + (n.rssi > -60 ? '●●●' : n.rssi > -72 ? '●●○' : '●○○');
+      sel.appendChild(o);
+    }
+  } catch (e) { sel.innerHTML = ''; }
+  const o = document.createElement('option'); o.value = '__other'; o.textContent = 'Other network…'; sel.appendChild(o);
+  sel.dispatchEvent(new Event('change'));
+}
+scan.n = 0;
+$('net').addEventListener('change', () => { $('other').style.display = $('net').value === '__other' ? 'block' : 'none'; });
+$('rescan').addEventListener('click', scan);
+scan();
+
+$('f').addEventListener('submit', e => {
+  const ssid = $('net').value === '__other' ? $('other').value.trim() : $('net').value;
+  $('ssid').value = ssid;
+  if (!ssid) { e.preventDefault(); $('err').textContent = 'Pick a Wi-Fi network.'; return; }
+  if (!idState()) { e.preventDefault(); $('manual').open = true; $('err').textContent = 'The device identity is missing.'; }
+});
+</script>
+</body>
+</html>

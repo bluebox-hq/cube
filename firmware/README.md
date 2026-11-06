@@ -39,7 +39,7 @@ Managed components are resolved from the ESP Component Registry (`main/idf_compo
 
 ## First boot
 
-1. No Wi-Fi saved → the cube opens `Bluebox-Cube-XXXX` and shows a QR code; the page at `http://192.168.4.1/` takes the SSID, password, DPS ID scope, registration id and the enrollment key (individual enrollment, symmetric key). Nothing else is ever typed into the device.
+1. No Wi-Fi saved → the cube opens `Bluebox-Cube-XXXX` and shows a QR code to join it. The setup page (`net/portal.html`, served at `http://192.168.4.1/`) lists the networks the cube scanned; pick one and type its password. The device identity (DPS ID scope, registration id, enrollment key, pairing start URL) comes from the setup QR printed by `scripts/cube-setup-qr.sh`, scanned with the same phone, or can be typed by hand.
 2. Wi-Fi → SNTP → DPS → IoT Hub. The assigned hub is cached in NVS.
 3. Empty twin → pairing screen with the code the cloud writes to `desired.pairing`. The optional `pairingUrl` from the enrollment payload is shown as a QR code and used to request a code.
 4. First `desired.cube` → greeting, then the live screens.

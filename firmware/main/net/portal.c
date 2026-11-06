@@ -10,6 +10,7 @@
 #include "lwip/sockets.h"
 
 #include "app_config.h"
+#include "net/wifi.h"
 
 static const char *TAG = "portal";
 
@@ -17,26 +18,10 @@ static httpd_handle_t s_httpd;
 static TaskHandle_t s_dns_task;
 static int s_dns_sock = -1;
 
-static const char PAGE[] =
-    "<!doctype html><html><head><meta charset=utf-8><meta name=viewport content='width=device-width'>"
-    "<title>Bluebox Cube setup</title><style>body{font-family:system-ui;background:#000020;color:#EEF0F5;"
-    "margin:0;padding:24px}h1{font-size:20px}label{display:block;margin:14px 0 "
-    "4px;color:#8B90A0;font-size:13px}"
-    "input{width:100%;box-sizing:border-box;padding:10px;border:1px solid #1E2236;border-radius:8px;"
-    "background:#12152A;color:#EEF0F5;font-size:16px}button{margin-top:20px;width:100%;padding:12px;border:0;"
-    "border-radius:8px;background:#2E7BFF;color:#fff;font-size:16px}p{color:#8B90A0;font-size:13px}</style></"
-    "head>"
-    "<body><h1>Bluebox Cube</h1><p>Step 1 of 3 &middot; Wi-Fi and device identity. Tokens for Bluebox or "
-    "GitHub "
-    "are never entered here; they stay in your Azure stack.</p><form method=post action=/save>"
-    "<label>Wi-Fi name (SSID)</label><input name=ssid maxlength=32 required>"
-    "<label>Wi-Fi password</label><input name=pass type=password maxlength=64>"
-    "<label>DPS ID scope</label><input name=scope maxlength=15 placeholder='0ne00XXXXXX' required>"
-    "<label>Device id (registration id)</label><input name=regid maxlength=120 required>"
-    "<label>Enrollment key (base64)</label><input name=key type=password maxlength=120 required>"
-    "<label>Pairing start URL (optional, with function key)</label><input name=pair maxlength=250 "
-    "placeholder='https://&lt;functions&gt;/api/pair/start?code=&lt;key&gt;'>"
-    "<button>Save and restart</button></form></body></html>";
+// net/portal.html, embedded by main/CMakeLists.txt (EMBED_TXTFILES, NUL terminated).
+extern const char PAGE[] asm("_binary_portal_html_start");
+
+static char s_scan[2048] = "[]";
 
 static const char DONE[] =
     "<!doctype html><html><head><meta charset=utf-8><style>body{font-family:system-ui;"
@@ -103,6 +88,17 @@ static esp_err_t root_get(httpd_req_t *req)
 {
     httpd_resp_set_type(req, "text/html");
     return httpd_resp_send(req, PAGE, HTTPD_RESP_USE_STRLEN);
+}
+
+static esp_err_t scan_get(httpd_req_t *req)
+{
+    char q[16];
+    if (httpd_req_get_url_query_str(req, q, sizeof(q)) == ESP_OK && strstr(q, "r=1")) {
+        wifi_scan(s_scan, sizeof(s_scan));
+    }
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    return httpd_resp_send(req, s_scan, HTTPD_RESP_USE_STRLEN);
 }
 
 static esp_err_t any_get(httpd_req_t *req)
@@ -206,6 +202,7 @@ static void dns_task(void *arg)
 
 esp_err_t portal_start(void)
 {
+    wifi_scan(s_scan, sizeof(s_scan)); // once, before a phone joins: scanning hops channels
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.uri_match_fn = httpd_uri_match_wildcard;
     cfg.lru_purge_enable = true;
@@ -215,9 +212,11 @@ esp_err_t portal_start(void)
     }
     const httpd_uri_t root = {.uri = "/", .method = HTTP_GET, .handler = root_get};
     const httpd_uri_t save = {.uri = "/save", .method = HTTP_POST, .handler = save_post};
+    const httpd_uri_t scan = {.uri = "/scan", .method = HTTP_GET, .handler = scan_get};
     const httpd_uri_t any = {.uri = "/*", .method = HTTP_GET, .handler = any_get};
     httpd_register_uri_handler(s_httpd, &root);
     httpd_register_uri_handler(s_httpd, &save);
+    httpd_register_uri_handler(s_httpd, &scan);
     httpd_register_uri_handler(s_httpd, &any);
 
     s_dns_sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);

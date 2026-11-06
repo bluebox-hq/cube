@@ -16,6 +16,9 @@ esp_err_t wifi_connect(const char *ssid, const char *pass);
 // page is served over plain HTTP on the local link only.
 esp_err_t wifi_start_ap(const char *ssid);
 
+// Scans nearby networks (blocking, ~2 s) and writes a JSON array
+// [{"ssid":..,"rssi":..,"open":..}] strongest first. Returns the count.
+int wifi_scan(char *out, int cap);
 bool wifi_is_connected(void);
 void wifi_stop(void);
 

@@ -18,6 +18,7 @@ idf_component_register(
         "ui/ui.c"
     INCLUDE_DIRS "."
     EMBED_TXTFILES
+        "net/portal.html"
         "../../contracts/examples/tier-mcp-dynatrace.json"
         "../../contracts/examples/incident.json"
         "../../contracts/examples/tier-mcp-only.json"

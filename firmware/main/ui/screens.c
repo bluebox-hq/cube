@@ -136,7 +136,8 @@ screen_t screen_setup_wifi(lv_obj_t *parent, const char *ap_ssid, lv_event_cb_t 
 
     theme_center(s.root, "Scan with your phone camera", F_18, C_TEXT, 278);
     char line[160];
-    snprintf(line, sizeof(line), "your phone joins %s\nand opens a page — pick home Wi-Fi", ap_ssid);
+    snprintf(
+        line, sizeof(line), "joins %s, opens the setup page\nthen scan the setup QR from Azure", ap_ssid);
     theme_paragraph(s.root, line, F_14, C_MUTED, 306, 320);
     lv_obj_t *demo =
         theme_button(s.root, LV_SYMBOL_PLAY "  Try demo", C_SURFACE, C_TEXT, (SCREEN_W - 200) / 2, 352, 200);

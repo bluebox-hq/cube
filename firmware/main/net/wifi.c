@@ -1,6 +1,10 @@
 #include "net/wifi.h"
 
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+
+#include "cJSON.h"
 
 #include "esp_event.h"
 #include "esp_log.h"
@@ -25,7 +29,9 @@ static void on_wifi(void *arg, esp_event_base_t base, int32_t id, void *data)
     if (base == WIFI_EVENT) {
         switch (id) {
         case WIFI_EVENT_STA_START:
-            esp_wifi_connect();
+            if (s_want_sta) {
+                esp_wifi_connect();
+            }
             break;
         case WIFI_EVENT_STA_DISCONNECTED:
             if (s_connected) {
@@ -94,11 +100,56 @@ esp_err_t wifi_start_ap(const char *ssid)
     wc.ap.max_connection = 2;
     wc.ap.authmode = WIFI_AUTH_OPEN;
     s_want_sta = false;
-    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_AP));
+    // AP + STA so the setup page can list nearby networks.
+    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_APSTA));
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_AP, &wc));
     ESP_ERROR_CHECK(esp_wifi_start());
     ESP_LOGI(TAG, "setup network %s", ssid);
     return ESP_OK;
+}
+
+static int by_rssi(const void *a, const void *b)
+{
+    return ((const wifi_ap_record_t *)b)->rssi - ((const wifi_ap_record_t *)a)->rssi;
+}
+
+int wifi_scan(char *out, int cap)
+{
+    uint16_t n = 24;
+    static wifi_ap_record_t recs[24];
+    wifi_scan_config_t sc = {.show_hidden = false};
+    if (esp_wifi_scan_start(&sc, true) != ESP_OK || esp_wifi_scan_get_ap_records(&n, recs) != ESP_OK) {
+        snprintf(out, cap, "[]");
+        return 0;
+    }
+    qsort(recs, n, sizeof(recs[0]), by_rssi);
+    cJSON *arr = cJSON_CreateArray();
+    int count = 0;
+    for (int i = 0; i < n; i++) {
+        const char *ssid = (const char *)recs[i].ssid;
+        if (!ssid[0]) {
+            continue;
+        }
+        bool dup = false;
+        for (int j = 0; j < i && !dup; j++) {
+            dup = strcmp(ssid, (const char *)recs[j].ssid) == 0;
+        }
+        if (dup) {
+            continue;
+        }
+        cJSON *o = cJSON_CreateObject();
+        cJSON_AddStringToObject(o, "ssid", ssid);
+        cJSON_AddNumberToObject(o, "rssi", recs[i].rssi);
+        cJSON_AddBoolToObject(o, "open", recs[i].authmode == WIFI_AUTH_OPEN);
+        cJSON_AddItemToArray(arr, o);
+        count++;
+    }
+    if (!cJSON_PrintPreallocated(arr, out, cap, false)) {
+        snprintf(out, cap, "[]");
+    }
+    cJSON_Delete(arr);
+    ESP_LOGI(TAG, "scan: %d networks", count);
+    return count;
 }
 
 bool wifi_is_connected(void)
