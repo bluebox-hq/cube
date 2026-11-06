@@ -1,9 +1,19 @@
 name: Release
 
-# Actions → Release → Run workflow → version (e.g. 0.1.0).
-# Builds the firmware from main, creates the tag and the GitHub release with
-# generated notes and the flashable image. Pushing a tag v* does the same.
+# Normally called by the release manager (release-manager.yml). By hand:
+# Actions → Release → Run workflow → version (e.g. 0.1.0), or push a tag v*.
+# Builds the firmware, creates the tag and the GitHub release with notes and
+# the flashable image.
 on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+      notes:
+        type: string
+        required: false
+        default: ""
   workflow_dispatch:
     inputs:
       version:
@@ -48,6 +58,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.v.outputs.tag }}
+          NOTES: ${{ inputs.notes }}
         run: |
           mkdir -p dist
           sudo cp firmware/build/merged-binary.bin "dist/bluebox-cube-${TAG}.bin"
@@ -57,5 +68,10 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
           else
-            gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "$TAG" --generate-notes $pre
+            if [ -n "$NOTES" ]; then
+              printf '%s\n' "$NOTES" > notes.md
+              gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "$TAG" --notes-file notes.md --generate-notes $pre
+            else
+              gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "$TAG" --generate-notes $pre
+            fi
           fi

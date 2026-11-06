@@ -1,0 +1,107 @@
+name: Release manager
+
+# After every green CI run on main, an LLM (GitHub Models, no extra secret)
+# reads the commits since the last release, applies the policy in
+# .github/release-manager.md and either publishes a release through
+# release.yml or explains in the job summary why it waits.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  models: read
+  actions: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  decide:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.out.outputs.release }}
+      version: ${{ steps.out.outputs.version }}
+      notes: ${{ steps.out.outputs.notes }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - id: ctx
+        name: Collect what changed since the last release
+        env:
+          CI_RESULT: ${{ github.event.workflow_run.conclusion || 'success (manual run)' }}
+        run: |
+          last=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || echo "")
+          range="${last:+$last..}HEAD"
+          {
+            echo "Last release: ${last:-none (this would be the first)}"
+            echo "Current version: ${last:-v0.0.0}"
+            echo "CI on this commit: $CI_RESULT"
+            echo
+            echo "Commits since the last release (subject, body):"
+            git log --no-merges --format='- %s%n%w(0,2,2)%b' "$range" | head -c 20000
+            echo
+            echo "Changed files:"
+            git diff --stat=120 "${last:-$(git rev-list --max-parents=0 HEAD)}" HEAD | tail -n 80
+          } > context.md
+          echo "last=${last}" >> "$GITHUB_OUTPUT"
+          echo "count=$(git rev-list --count "$range")" >> "$GITHUB_OUTPUT"
+          if git tag --points-at HEAD | grep -q '^v'; then echo "tagged=yes" >> "$GITHUB_OUTPUT"; fi
+      - id: ai
+        if: steps.ctx.outputs.count != '0' && steps.ctx.outputs.tagged != 'yes'
+        uses: actions/ai-inference@v1
+        with:
+          model: openai/gpt-4.1
+          system-prompt-file: .github/release-manager.md
+          prompt-file: context.md
+          max-tokens: 1500
+      - id: out
+        name: Apply the decision
+        env:
+          RESPONSE_FILE: ${{ steps.ai.outputs.response-file }}
+          CI_OK: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+          LAST: ${{ steps.ctx.outputs.last }}
+        run: |
+          say() { echo "$1" >> "$GITHUB_STEP_SUMMARY"; }
+          if [ -z "$RESPONSE_FILE" ] || [ ! -s "$RESPONSE_FILE" ]; then
+            say "### Release manager: nothing to do"; say "No commits since ${LAST:-the start}, or this commit is already released."
+            echo "release=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          sed -e 's/^```json//' -e 's/^```//' "$RESPONSE_FILE" > decision.json
+          jq -e . decision.json > /dev/null || { say "### Release manager: unreadable answer"; cat "$RESPONSE_FILE" >> "$GITHUB_STEP_SUMMARY"; echo "release=false" >> "$GITHUB_OUTPUT"; exit 0; }
+          release=$(jq -r '.release' decision.json); bump=$(jq -r '.bump' decision.json)
+          reason=$(jq -r '.reason' decision.json)
+          # Hard gates the model cannot override.
+          [ "$CI_OK" = "true" ] || { release=false; reason="CI is not green. ($reason)"; }
+          case "$bump" in minor|patch) ;; *) release=false ;; esac
+          cur="${LAST#v}"; cur="${cur:-0.0.0}"; IFS=. read -r ma mi pa <<< "${cur%%-*}"
+          if [ "$bump" = "minor" ]; then next="$ma.$((mi + 1)).0"; else next="$ma.$mi.$((pa + 1))"; fi
+          if [ "$release" = "true" ]; then
+            say "### Release manager: releasing v$next ($bump)"; say "$reason"
+          else
+            say "### Release manager: holding"; say "$reason"
+          fi
+          {
+            echo "release=$release"
+            echo "version=$next"
+            echo "notes<<EOF_NOTES"
+            jq -r '.notes' decision.json
+            echo "EOF_NOTES"
+          } >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: decide
+    if: needs.decide.outputs.release == 'true'
+    uses: ./.github/workflows/release.yml
+    with:
+      version: ${{ needs.decide.outputs.version }}
+      notes: ${{ needs.decide.outputs.notes }}
+    permissions:
+      contents: write
