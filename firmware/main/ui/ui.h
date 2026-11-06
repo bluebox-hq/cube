@@ -24,6 +24,8 @@ typedef struct {
     void (*on_hold_cancel)(void);
     void (*on_screen)(const char *screen_id);
     void (*on_factory_reset)(void);
+    // "Try demo" on the setup screen.
+    void (*on_demo)(void);
 } ui_handlers_t;
 
 void ui_init(const ui_handlers_t *handlers);
@@ -33,6 +35,8 @@ void ui_set_setup_info(const char *ap_ssid);
 void ui_set_pairing_info(const char *url, const char *code, int seconds_left);
 void ui_set_status(const char *line); // short status on connecting/paired screens
 void ui_set_identity(const char *wifi_ssid, const char *device_id);
+// Shows the DEMO badge above every screen.
+void ui_set_demo(bool demo);
 void ui_set_state(const cube_state_t *state);
 void ui_show_report(const cube_report_t *report);
 void ui_hold_result(bool merged, const char *message);

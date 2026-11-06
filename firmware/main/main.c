@@ -20,6 +20,7 @@
 
 #include "app_config.h"
 #include "cube_state.h"
+#include "demo.h"
 #include "hw/leds.h"
 #include "hw/motion.h"
 #include "net/dps.h"
@@ -50,6 +51,7 @@ typedef enum {
     EV_HOLD_CANCEL,
     EV_SCREEN,
     EV_MOTION,
+    EV_DEMO,
     EV_TICK
 } ev_type_t;
 
@@ -102,6 +104,10 @@ static struct {
 } s_hold;
 
 static int s_request_counter;
+
+static bool s_demo;
+static int s_demo_idx;
+static int s_demo_s;
 
 static void post(const ev_t *ev)
 {
@@ -240,6 +246,11 @@ static void ui_hold_cancel(void)
     post_type(EV_HOLD_CANCEL);
 }
 
+static void ui_demo(void)
+{
+    post_type(EV_DEMO);
+}
+
 static void ui_screen_changed(const char *id)
 {
     ev_t ev = {.type = EV_SCREEN};
@@ -268,6 +279,10 @@ static void on_wifi(bool connected)
 
 static void send_event(cJSON *obj)
 {
+    if (s_demo) {
+        cJSON_Delete(obj); // demo mode never talks to the cloud
+        return;
+    }
     char at[32];
     iso_now(at, sizeof(at));
     cJSON_AddStringToObject(obj, "at", at);
@@ -290,6 +305,9 @@ static void send_simple(const char *type)
 
 static void report_properties(void)
 {
+    if (s_demo) {
+        return;
+    }
     cJSON *o = cJSON_CreateObject();
     cJSON_AddStringToObject(o, "firmware", FIRMWARE_VERSION);
     cJSON_AddBoolToObject(o, "docked", true);
@@ -529,6 +547,12 @@ static void handle(const ev_t *ev)
         xSemaphoreGive(s_state_lock);
         break;
     case EV_GET_REPORT: {
+        if (s_demo) {
+            cube_report_t rep;
+            demo_report(&s_state, ev->text, &rep);
+            ui_show_report(&rep);
+            break;
+        }
         cJSON *o = cJSON_CreateObject();
         char rid[CS_SHORT];
         next_request_id(rid, sizeof(rid));
@@ -580,6 +604,12 @@ static void handle(const ev_t *ev)
         if (!s_hold.active) {
             break;
         }
+        if (s_demo) {
+            s_hold.active = false;
+            ui_hold_result(true, "Demo: nothing was merged.");
+            leds_all(CS_LED_GREEN, CS_PAT_PULSE);
+            break;
+        }
         if (s_hold.token_ready) {
             send_hold_merge();
         } else {
@@ -625,7 +655,29 @@ static void handle(const ev_t *ev)
         }
         }
         break;
+    case EV_DEMO:
+        if (!s_demo && demo_load(0, &s_state)) {
+            s_demo = true;
+            s_demo_idx = 0;
+            s_demo_s = DEMO_ROTATE_S;
+            s_have_state = true;
+            ESP_LOGI(TAG, "demo mode");
+            ui_set_demo(true);
+            set_phase(UI_PHASE_LIVE);
+            apply_state();
+        }
+        break;
     case EV_TICK:
+        if (s_demo) {
+            if (--s_demo_s <= 0) {
+                s_demo_s = DEMO_ROTATE_S;
+                s_demo_idx = (s_demo_idx + 1) % demo_scenario_count();
+                if (demo_load(s_demo_idx, &s_state)) {
+                    apply_state();
+                }
+            }
+            break; // no offline overlay in demo mode
+        }
         if (paired_splash_s > 0 && --paired_splash_s == 0) {
             set_phase(UI_PHASE_LIVE);
             apply_state();
@@ -672,6 +724,7 @@ void app_main(void)
         .on_hold_complete = ui_hold_complete,
         .on_hold_cancel = ui_hold_cancel,
         .on_screen = ui_screen_changed,
+        .on_demo = ui_demo,
     };
     ui_init(&handlers);
     leds_init();
@@ -689,20 +742,17 @@ void app_main(void)
         ui_set_setup_info(s_ap_ssid);
         set_phase(UI_PHASE_SETUP_WIFI);
         leds_all(CS_LED_WHITE, CS_PAT_BREATHE);
-        // The portal restarts the device once the form is saved.
-        for (;;) {
-            vTaskDelay(portMAX_DELAY);
-        }
+        // The portal restarts the device once the form is saved; "Try demo" works meanwhile.
+    } else {
+        const app_config_t *cfg = app_config_get();
+        char line[96];
+        snprintf(line, sizeof(line), "joining %s…", cfg->wifi_ssid);
+        set_phase(UI_PHASE_CONNECTING);
+        ui_set_status(line);
+        ui_set_identity(cfg->wifi_ssid, cfg->registration_id);
+        wifi_connect(cfg->wifi_ssid, cfg->wifi_pass);
+        xTaskCreate(net_task, "net", 8192, NULL, 5, NULL);
     }
-
-    const app_config_t *cfg = app_config_get();
-    char line[96];
-    snprintf(line, sizeof(line), "joining %s…", cfg->wifi_ssid);
-    set_phase(UI_PHASE_CONNECTING);
-    ui_set_status(line);
-    ui_set_identity(cfg->wifi_ssid, cfg->registration_id);
-    wifi_connect(cfg->wifi_ssid, cfg->wifi_pass);
-    xTaskCreate(net_task, "net", 8192, NULL, 5, NULL);
     xTaskCreate(tick_task, "tick", 2048, NULL, 1, NULL);
 
     ev_t ev;

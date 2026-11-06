@@ -111,7 +111,7 @@ screen_t screen_boot(lv_obj_t *parent)
     return s;
 }
 
-screen_t screen_setup_wifi(lv_obj_t *parent, const char *ap_ssid)
+screen_t screen_setup_wifi(lv_obj_t *parent, const char *ap_ssid, lv_event_cb_t on_demo)
 {
     screen_t s = base(parent);
     lv_obj_t *lg = logo_create(s.root, 22, NULL);
@@ -138,7 +138,13 @@ screen_t screen_setup_wifi(lv_obj_t *parent, const char *ap_ssid)
     char line[160];
     snprintf(line, sizeof(line), "your phone joins %s\nand opens a page — pick home Wi-Fi", ap_ssid);
     theme_paragraph(s.root, line, F_14, C_MUTED, 306, 320);
-    s.footer = theme_footer(s.root, "no app needed · works on iPhone", 52, C_MUTED);
+    lv_obj_t *demo =
+        theme_button(s.root, LV_SYMBOL_PLAY "  Try demo", C_SURFACE, C_TEXT, (SCREEN_W - 200) / 2, 352, 200);
+    lv_obj_set_style_border_color(demo, C(C_LINE2), 0);
+    lv_obj_set_style_border_width(demo, 1, 0);
+    if (on_demo) {
+        lv_obj_add_event_cb(demo, on_demo, LV_EVENT_CLICKED, NULL);
+    }
     return s;
 }
 

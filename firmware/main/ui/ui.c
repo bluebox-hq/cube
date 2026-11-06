@@ -192,6 +192,14 @@ static void show_message(const char *symbol, uint32_t color, const char *title, 
     render(1);
 }
 
+static void on_demo_button(lv_event_t *e)
+{
+    (void)e;
+    if (tapped() && s_h.on_demo) {
+        s_h.on_demo();
+    }
+}
+
 static void on_report_button(lv_event_t *e)
 {
     if (!tapped()) {
@@ -279,7 +287,7 @@ static screen_t build_content(lv_obj_t *parent)
         return screen_boot(parent);
     case UI_PHASE_SETUP_WIFI:
         set_screen_id("setup_wifi");
-        return screen_setup_wifi(parent, s_ap_ssid);
+        return screen_setup_wifi(parent, s_ap_ssid, on_demo_button);
     case UI_PHASE_CONNECTING:
         set_screen_id("connecting");
         return screen_connecting(parent, s_status);
@@ -567,6 +575,20 @@ void ui_set_docked(bool docked, int battery_pct)
     (void)battery_pct;
     lock();
     s_docked = docked;
+    unlock();
+}
+
+void ui_set_demo(bool demo)
+{
+    static lv_obj_t *badge;
+    lock();
+    if (demo && !badge) {
+        badge = theme_chip(lv_layer_top(), "DEMO", C_AMBER, C_AMBER_FILL);
+        lv_obj_align(badge, LV_ALIGN_TOP_MID, 0, 18);
+    } else if (!demo && badge) {
+        lv_obj_delete(badge);
+        badge = NULL;
+    }
     unlock();
 }
 

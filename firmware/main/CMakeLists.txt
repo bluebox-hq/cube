@@ -1,6 +1,7 @@
 idf_component_register(
     SRCS
         "main.c"
+        "demo.c"
         "app_config.c"
         "cube_state.c"
         "net/wifi.c"
@@ -16,6 +17,10 @@ idf_component_register(
         "ui/screens.c"
         "ui/ui.c"
     INCLUDE_DIRS "."
+    EMBED_TXTFILES
+        "../../contracts/examples/tier-mcp-dynatrace.json"
+        "../../contracts/examples/incident.json"
+        "../../contracts/examples/tier-mcp-only.json"
     REQUIRES
         nvs_flash
         esp_wifi

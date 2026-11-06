@@ -16,7 +16,7 @@ typedef struct {
 } screen_t;
 
 screen_t screen_boot(lv_obj_t *parent);
-screen_t screen_setup_wifi(lv_obj_t *parent, const char *ap_ssid);
+screen_t screen_setup_wifi(lv_obj_t *parent, const char *ap_ssid, lv_event_cb_t on_demo);
 screen_t screen_connecting(lv_obj_t *parent, const char *status);
 screen_t screen_pairing(lv_obj_t *parent, const char *url, const char *code, int seconds_left);
 screen_t screen_paired(
