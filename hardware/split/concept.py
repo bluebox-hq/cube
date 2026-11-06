@@ -25,7 +25,7 @@ RING_LED_D = 30.4                # the LEDs sit inside r 15; the PCB edge (r 16)
 # them through from inside the cube, then slide the ring in sideways (from the side of the chamber that
 # faces the other half, open while the halves are apart). Turn the ring so its solder pads trail, on the
 # entry side: the hole sits there, and a groove behind the ring guides the wire while it slides.
-WIRE_HOLE, WIRE_GROOVE_W, WIRE_GROOVE_T, PAD_R = 4.0, 4.0, 1.4, 12.0
+WIRE_HOLE, WIRE_GROOVE_W, WIRE_GROOVE_T, PAD_R = 10.0, 4.0, 1.4, 12.0
 # Side each ring comes in from, as local +y (+1) or -y (-1) of its face frame; always the side facing the other half:
 RING_SLIDE = {"right": -1, "back": 1, "left": -1}
 
@@ -101,6 +101,11 @@ def build():
     blk, _, _, air = ex.chamber_parts()
     wc = ex.window_cuts()
     x_back = ex.X_PLATE_IN + ex.RING_BACK_T          # back plate stays closed behind the ring
+    # Light chamber as a funnel from the logo window to the ring: its walls lean 30-45 deg, so it
+    # prints without supports whichever way the face lies (a box chamber needs supports that would
+    # stay trapped inside), and it throws the light onto the whole logo.
+    mouth = box(ex.INNER - 0.01, ex.INNER + EPS, -ex.CH_HALF, ex.CH_HALF, ex.CH_Z0, ex.CH_Z1)
+    air = Manifold.batch_hull([mouth, ex.cyl_x(RING_LED_D, ex.X_LED - EPS, ex.X_LED, 0, ex.LOGO_Z)])
 
     def swept_disc(d, x0, x1, direction):
         disc = ex.cyl_x(d, x0, x1, 0, ex.LOGO_Z)
