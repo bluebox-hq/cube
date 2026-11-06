@@ -1,46 +1,61 @@
 name: Release
 
+# Actions → Release → Run workflow → version (e.g. 0.1.0).
+# Builds the firmware from main, creates the tag and the GitHub release with
+# generated notes and the flashable image. Pushing a tag v* does the same.
 on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version without the v, e.g. 0.1.0"
+        required: true
   push:
-    branches: [main]
+    tags: ["v*"]
 
 permissions:
   contents: write
-  pull-requests: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
-  release-please:
-    runs-on: ubuntu-latest
-    outputs:
-      created: ${{ steps.rp.outputs.release_created }}
-      tag: ${{ steps.rp.outputs.tag_name }}
-    steps:
-      - id: rp
-        uses: googleapis/release-please-action@v4
-        with:
-          config-file: release-please-config.json
-          manifest-file: .release-please-manifest.json
-
-  firmware:
-    needs: release-please
-    if: needs.release-please.outputs.created == 'true'
+  release:
     runs-on: ubuntu-latest
     steps:
+      - id: v
+        env:
+          INPUT: ${{ inputs.version }}
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then tag="${GITHUB_REF_NAME}"; else tag="v${INPUT#v}"; fi
+          echo "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' || { echo "bad version: $tag"; exit 1; }
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.release-please.outputs.tag }}
+          fetch-depth: 0
+      - name: Set the firmware version
+        run: |
+          v="${{ steps.v.outputs.tag }}"
+          sed -i "s/#define FIRMWARE_VERSION \".*\"/#define FIRMWARE_VERSION \"${v#v}\"/" firmware/main/main.c
+          grep -n FIRMWARE_VERSION firmware/main/main.c | head -1
       - uses: espressif/esp-idf-ci-action@v1
         with:
           esp_idf_version: v5.5
           target: esp32s3
           path: firmware
           command: sh tools/seed-kconfig.sh && idf.py build merge-bin
-      - name: Attach binaries to the release
+      - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.release-please.outputs.tag }}
+          TAG: ${{ steps.v.outputs.tag }}
         run: |
           mkdir -p dist
-          cp firmware/build/merged-binary.bin "dist/bluebox-cube-${TAG}.bin"
+          sudo cp firmware/build/merged-binary.bin "dist/bluebox-cube-${TAG}.bin"
+          sudo chown -R "$(id -u)" dist
           (cd dist && sha256sum ./*.bin > SHA256SUMS)
-          gh release upload "$TAG" dist/* --clobber
+          pre=""; case "$TAG" in v0.*|*-*) pre="--prerelease";; esac
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "$TAG" --generate-notes $pre
+          fi

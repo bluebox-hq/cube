@@ -1,22 +1,22 @@
 ---
 name: release
-description: How a bluebox-cube release is cut — release-please, versioning, what goes into a release and what must be checked before the release PR is merged. Use when asked about releasing, tagging, changelog or versions.
+description: How a bluebox-cube release is cut — one manual workflow, versioning, what goes into a release and what to check first. Use when asked about releasing, tagging, changelog or versions.
 ---
 
 # Release
 
-Releases are automated. You prepare; the maintainer merges.
+One workflow, no release PR: **Actions → Release → Run workflow → version** (e.g. `0.2.0`), or push a tag `v0.2.0`. It builds the firmware at that commit with `FIRMWARE_VERSION` set to the version, creates the tag and the GitHub release with generated notes, and attaches `bluebox-cube-vX.Y.Z.bin` (flash at `0x0` with esptool) and `SHA256SUMS`. `v0.*` and `-suffix` versions are marked pre-release. Re-running with an existing version replaces the assets.
 
-1. Every merge to `main` with Conventional Commits updates the open **release PR** created by release-please (`.github/workflows/release.yml`). `feat` bumps minor, `fix` bumps patch, `!` or `BREAKING CHANGE` bumps major.
-2. Before the release PR is merged, check:
-   - `main` is green.
-   - If `contracts/` changed: the simulator and the firmware in the same release understand the new schema, and the ADR is linked in the changelog entry.
-   - Firmware releases carry a `firmware/version.txt` matching the tag; OTA refuses to downgrade.
-   - No `*.example` file was committed with real values.
-3. Merging the release PR creates the tag and the GitHub release with the generated changelog.
-4. Deploy is manual and documented in `infra/README.md` once it exists; the release workflow never touches Azure.
+Versioning follows Conventional Commits by hand: `feat` → minor, `fix` → patch, breaking → major (minor while below 1.0).
+
+Before running it, check:
+- `main` is green.
+- If `contracts/` changed: the simulator, the Functions and the firmware in the release understand the new schema, and the ADR is linked in the release notes.
+- No `*.example` file carries real values.
+
+The workflow never touches Azure; deploying the Functions follows `docs/deploy.md`.
 
 ## Never
 
-- Create tags by hand or edit `CHANGELOG.md` by hand.
-- Publish a release while a security advisory is open on the affected component.
+- Release while a security advisory is open on the affected component.
+- Reuse a version for different code; bump instead.

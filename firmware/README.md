@@ -26,7 +26,7 @@ idf.py set-target esp32s3
 idf.py build flash monitor
 ```
 
-Without ESP-IDF: every release carries `bluebox-cube-vX.Y.Z.bin` (Releases page); between releases, every CI run on `main` uploads a `firmware` artifact (Actions → run → Artifacts). Flash the merged image with esptool only:
+Without ESP-IDF: every release carries `bluebox-cube-vX.Y.Z.bin` (Releases page; cut one with Actions → Release → Run workflow); between releases, every CI run on `main` uploads a `firmware` artifact (Actions → run → Artifacts). Flash the merged image with esptool only:
 
 ```sh
 pip install esptool
