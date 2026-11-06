@@ -20,12 +20,24 @@ static motion_cb_t s_cb;
 static volatile motion_orientation_t s_orientation = MOTION_UPRIGHT;
 static volatile bool s_lifted;
 
-static motion_orientation_t classify(float z_g)
+// "Upright" is however the cube rests: the first orientation it holds still for
+// REF_LEARN_MS after boot becomes the reference, so the screen may face up or
+// forward. Tilting more than ~45 degrees away from it is "side".
+#define REF_LEARN_MS 1500
+static float s_ref[3];
+static bool s_has_ref;
+
+static motion_orientation_t classify(float gx, float gy, float gz)
 {
-    if (z_g > 0.7f) {
+    if (!s_has_ref) {
         return MOTION_UPRIGHT;
     }
-    if (z_g < -0.7f) {
+    float mag = sqrtf(gx * gx + gy * gy + gz * gz);
+    float c = mag > 0.1f ? (gx * s_ref[0] + gy * s_ref[1] + gz * s_ref[2]) / mag : 1.f;
+    if (c > 0.7f) {
+        return MOTION_UPRIGHT;
+    }
+    if (c < -0.7f) {
         return MOTION_UPSIDE_DOWN;
     }
     return MOTION_SIDE;
@@ -68,7 +80,16 @@ static void motion_task(void *arg)
                     ESP_LOGI(TAG, "put down");
                     emit(MOTION_EVENT_PUT_DOWN, s_orientation);
                 }
-                motion_orientation_t o = classify(gz);
+                if (!s_has_ref && still_ms >= REF_LEARN_MS) {
+                    float m = mag > 0.1f ? mag : 1.f;
+                    s_ref[0] = gx / m;
+                    s_ref[1] = gy / m;
+                    s_ref[2] = gz / m;
+                    s_has_ref = true;
+                    ESP_LOGI(
+                        TAG, "rest orientation learned (%.2f, %.2f, %.2f)", s_ref[0], s_ref[1], s_ref[2]);
+                }
+                motion_orientation_t o = classify(gx, gy, gz);
                 if (o != candidate) {
                     candidate = o;
                     candidate_ms = 0;

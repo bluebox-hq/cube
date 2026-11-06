@@ -239,7 +239,7 @@ static void on_gesture(lv_event_t *e)
 {
     (void)e;
     lv_dir_t dir = lv_indev_get_gesture_dir(lv_indev_active());
-    if (s_phase != UI_PHASE_LIVE || s_paused) {
+    if (s_phase != UI_PHASE_LIVE) {
         return;
     }
     if (s_detail != DETAIL_NONE) {
@@ -379,10 +379,7 @@ static void render_overlay(void)
         return;
     }
     lv_obj_t *parent = lv_screen_active();
-    if (s_paused) {
-        s_overlay = screen_paused(parent, s_paused_prs).root;
-        set_screen_id("paused");
-    } else if (s_offline) {
+    if (s_offline) {
         s_overlay =
             screen_offline(parent, s_have_state ? s_state.updated_at : 0, time(NULL), s_wifi_ssid).root;
         set_screen_id("offline");
@@ -562,10 +559,28 @@ void ui_set_offline(bool offline)
 void ui_set_paused(bool paused, int prs_waiting)
 {
     lock();
+    static lv_obj_t *banner;
     if (paused != s_paused || prs_waiting != s_paused_prs) {
         s_paused = paused;
         s_paused_prs = prs_waiting;
-        render_overlay();
+        // A banner, not an overlay: browsing keeps working, only hold-to-merge stops.
+        if (banner) {
+            lv_obj_delete(banner);
+            banner = NULL;
+        }
+        if (paused) {
+            char text[48];
+            if (prs_waiting > 0) {
+                snprintf(text, sizeof(text), LV_SYMBOL_PAUSE "  Auto-merge paused · %d waiting", prs_waiting);
+            } else {
+                snprintf(text, sizeof(text), LV_SYMBOL_PAUSE "  Auto-merge paused");
+            }
+            banner = theme_chip(lv_layer_top(), text, C_AMBER, C_AMBER_FILL);
+            lv_obj_align(banner, LV_ALIGN_TOP_MID, 0, 46);
+        }
+        if (s_phase == UI_PHASE_LIVE && s_detail == DETAIL_MERGE && !s_holding) {
+            render(0);
+        }
     }
     unlock();
 }
