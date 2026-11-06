@@ -63,15 +63,18 @@ Screws: 3 × **M2 × 5** from inside through the enclosure tabs into the standof
 | Connector | JST-BEC (the mating socket is included). **Needs an adapter to MX1.25 2P** for the board; check polarity with a meter before the first connection. |
 | Enclosure | four L corner guides on the floor of B, 0.5 play per side, 5.7 high |
 
-### USB-C panel socket (charging)
+### USB-C panel socket (charging): ZLUSB GNC-KAB1
 
-| Item | Value |
-|---|---|
-| Type | round **press-in** panel USB-C receptacle with two leads (red, black): **power only, no data** |
-| Seller drawing | **flange Ø 14.50, overall length 16.70**; scaled off the same drawing (not dimensioned): body Ø ≈ 10.3, flange ≈ 2.2, clips span ≈ 14 |
-| Enclosure | hole **Ø 10.8** (body + 0.5) in the back wall at x = 27.5, z = 15: the flange stays on the flat face, clear of the back logo, the body clear of the battery. Confirm with `socket-test.stl` (`python3 hardware/split/socket_test.py`): holes 10.8 / 11.5 / 12.2 (1, 2, 3 notches) in a 2.4 and a 1.2 wall |
-| Wiring | red → header **VBUS**, black → header **GND** (the two pins at the end of the header); check red = + with a meter |
-| Note | may not power from a USB-C → USB-C charger if it lacks the 5.1 kΩ CC resistors; a USB-A → USB-C cable always works |
+| Item | Value | Source |
+|---|---|---|
+| Type | waterproof round **press-in** panel USB-C socket, 2P: **power only, no data**; 20 V / 3 A; leads 150 mm, tinned | seller datasheet |
+| Mounting diameter | **Ø 12** (round hole, drill or print) | seller datasheet |
+| Body length | 16 (16.70 overall on the drawing) | seller datasheet / drawing |
+| Flange | Ø 14.50, with a sealing gasket that must sit flat on the face | seller drawing / notes |
+| Panel thickness for the clips | **not given**: confirm with `socket-test.stl` | |
+| Wiring | red → header **VBUS**, black → header **GND** (the two pins at the end of the header); check red = + with a meter | seller pinout, Waveshare silkscreen |
+| Enclosure | hole **Ø 12.2** (12 + 0.2 for FDM shrinkage) in the back wall at x = 27.5, z = 16.5: the flange stays on the flat face, clear of the back logo, and the body is clear of the battery. Test coupon: `python3 hardware/split/socket_test.py`, holes 12.0 / 12.2 / 12.4 (1, 2, 3 notches) in a 2.4 and a 1.2 wall | |
+| Note | may not power from a USB-C → USB-C charger if it lacks the 5.1 kΩ CC resistors; a USB-A → USB-C cable always works | |
 
 ### Tact switch TS12-050 (TYP-63), 5 pcs, owned
 

@@ -4,7 +4,7 @@ import os
 
 import concept as c
 
-HOLES = (10.8, 11.5, 12.2)
+HOLES = (12.0, 12.2, 12.4)
 
 
 def main():

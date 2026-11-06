@@ -50,12 +50,12 @@ STANDOFFS = [(0.0, 20.50), (13.75, -14.70), (-13.75, -14.70)]
 # battery: Akyga Li-Pol 3500 mAh 1S, 68 x 55 x 6.7 mm
 BAT_L, BAT_W, BAT_T = 68.0, 55.0, 6.7          # Akyga 3500 mAh 1S
 # USB-C panel socket in the back wall, low
-# Round press-in USB-C socket, two leads (power only). Seller drawing: flange O 14.50, overall length 16.70.
-# Not dimensioned there, scaled off the same drawing: body O ~10.3, flange ~2.2 thick, clips span ~14.
-# Hole = body + 0.5; confirm with socket-test.stl (holes 10.8 / 11.5 / 12.2 in 2.4 and 1.2 walls).
-SOCK_FLANGE_D, SOCK_LEN, SOCK_BODY_D = 14.5, 16.7, 10.3
-SOCK_D = 10.8
-SOCK_X, SOCK_Z = 27.5, 15.0      # flange clear of the rounded edge and the back logo; body clear of the battery
+# Round press-in waterproof USB-C socket ZLUSB GNC-KAB1, two leads (power only, red VBUS, black GND).
+# Datasheet: mounting diameter 12 mm, body length 16 mm; seller drawing: flange O 14.50, overall 16.70.
+# Panel thickness for the clips is not given: confirm with socket-test.stl (12.0 / 12.2 / 12.4 in 2.4 and 1.2).
+SOCK_FLANGE_D, SOCK_LEN, SOCK_BODY_D = 14.5, 16.7, 12.0
+SOCK_D = 12.2                    # 12 mm mounting hole + 0.2 for FDM shrinkage of small holes
+SOCK_X, SOCK_Z = 27.5, 16.5      # flange clear of the rounded edge and the back logo; body clear of the battery
 # joint
 JOIN_SCREWS = [(-33.5, -33.5), (33.5, -33.5), (-33.5, 33.5)]   # bosses on A, screws from the bottom; clear of battery and pin slots
 PINS = [(0.0, 36.4), (36.4, 0.0), (31.5, 31.5)]                # B's back/right walls -> A's top plate
