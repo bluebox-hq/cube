@@ -37,6 +37,15 @@ public sealed class DeviceRecord : ITableEntity
 
     public DateTimeOffset? PairingCodeExpiresAt { get; set; }
 
+    /// <summary>SHA-256 (hex) of the key the cube's IoT Hub identity uses (self-registered cubes).</summary>
+    public string? KeyHash { get; set; }
+
+    /// <summary>SHA-256 (hex) of a key waiting for the owner's approval; the key itself waits in Key Vault.</summary>
+    public string? PendingKeyHash { get; set; }
+
+    /// <summary>True once the device identity exists in IoT Hub.</summary>
+    public bool HubRegistered { get; set; }
+
     /// <summary>SHA-256 of the last twin patch written, so unchanged state costs no message.</summary>
     public string? LastTwinHash { get; set; }
 

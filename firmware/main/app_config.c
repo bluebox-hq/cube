@@ -1,6 +1,12 @@
 #include "app_config.h"
 
+#include <stdio.h>
 #include <string.h>
+
+#include "esp_mac.h"
+#include "esp_random.h"
+#include "mbedtls/base64.h"
+#include "sdkconfig.h"
 
 #include "esp_log.h"
 #include "nvs.h"
@@ -61,7 +67,11 @@ esp_err_t app_config_init(void)
     load_str(h, "key", s_cfg.device_key, sizeof(s_cfg.device_key));
     load_str(h, "hub", s_cfg.assigned_hub, sizeof(s_cfg.assigned_hub));
     load_str(h, "pair", s_cfg.pairing_url, sizeof(s_cfg.pairing_url));
+    load_str(h, "cloud", s_cfg.cloud_url, sizeof(s_cfg.cloud_url));
     nvs_close(h);
+    if (!s_cfg.cloud_url[0]) {
+        strlcpy(s_cfg.cloud_url, CONFIG_CUBE_CLOUD_URL, sizeof(s_cfg.cloud_url));
+    }
     ESP_LOGI(TAG, "wifi=%s identity=%s hub=%s", app_config_has_wifi() ? "yes" : "no",
         app_config_has_identity() ? "yes" : "no", s_cfg.assigned_hub[0] ? s_cfg.assigned_hub : "-");
     return ESP_OK;
@@ -107,6 +117,46 @@ esp_err_t app_config_set_identity(const char *id_scope, const char *registration
         err = save_str("hub", "");
     }
     return err;
+}
+
+bool app_config_has_device_key(void)
+{
+    return s_cfg.registration_id[0] && s_cfg.device_key[0];
+}
+
+esp_err_t app_config_ensure_self_identity(void)
+{
+    if (app_config_has_device_key()) {
+        return ESP_OK;
+    }
+    uint8_t mac[6];
+    esp_read_mac(mac, ESP_MAC_WIFI_STA);
+    snprintf(s_cfg.registration_id, sizeof(s_cfg.registration_id), "cube-%02x%02x%02x%02x%02x%02x", mac[0],
+        mac[1], mac[2], mac[3], mac[4], mac[5]);
+    uint8_t key[32];
+    esp_fill_random(key, sizeof(key));
+    size_t n = 0;
+    if (mbedtls_base64_encode(
+            (unsigned char *)s_cfg.device_key, sizeof(s_cfg.device_key), &n, key, sizeof(key)) != 0) {
+        return ESP_FAIL;
+    }
+    s_cfg.device_key[n] = '\0';
+    memset(key, 0, sizeof(key));
+    esp_err_t err = save_str("regid", s_cfg.registration_id);
+    return err == ESP_OK ? save_str("key", s_cfg.device_key) : err;
+}
+
+esp_err_t app_config_set_cloud_url(const char *url)
+{
+    if (!url || !url[0]) {
+        return ESP_OK; // keep the build default
+    }
+    copy(s_cfg.cloud_url, sizeof(s_cfg.cloud_url), url);
+    size_t n = strlen(s_cfg.cloud_url);
+    while (n > 0 && s_cfg.cloud_url[n - 1] == '/') {
+        s_cfg.cloud_url[--n] = '\0';
+    }
+    return save_str("cloud", s_cfg.cloud_url);
 }
 
 esp_err_t app_config_set_assigned_hub(const char *hub)

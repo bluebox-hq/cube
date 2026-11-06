@@ -11,4 +11,7 @@ public static class SecretNames
     public static string DynatraceUrl(string deviceId) => $"dynatrace-url-{deviceId}";
 
     public static string DynatraceCredential(string deviceId) => $"dynatrace-credential-{deviceId}";
+
+    /// <summary>The key a self-registering cube generated, kept until the owner approves it.</summary>
+    public static string PendingDeviceKey(string deviceId) => $"pending-key-{deviceId}";
 }

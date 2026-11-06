@@ -177,7 +177,7 @@ resource auth 'Microsoft.Web/sites/config@2023-12-01' = {
     globalValidation: {
       requireAuthentication: true
       unauthenticatedClientAction: 'RedirectToLoginPage'
-      excludedPaths: ['/api/webhooks/github', '/api/pair/start/*']
+      excludedPaths: ['/api/webhooks/github', '/api/pair/start/*', '/api/devices/hello']
     }
     identityProviders: {
       azureActiveDirectory: {

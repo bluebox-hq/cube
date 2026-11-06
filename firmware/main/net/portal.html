@@ -19,7 +19,7 @@ details{margin-top:18px;color:#8B90A0;font-size:14px}summary{cursor:pointer;padd
 </head>
 <body>
 <h1>Bluebox Cube</h1>
-<p>Step 1 of 3 &middot; pick your Wi-Fi. Bluebox and GitHub tokens are never entered here.</p>
+<p>Step 1 of 2 &middot; pick your Wi-Fi. Bluebox and GitHub tokens are never entered here.</p>
 <p id="note" class="warn"></p>
 
 <form id="f" method="post" action="/save">
@@ -34,7 +34,9 @@ details{margin-top:18px;color:#8B90A0;font-size:14px}summary{cursor:pointer;padd
 
   <div class="card" id="idcard"></div>
   <details id="manual">
-    <summary>Enter the device identity by hand</summary>
+    <summary>Advanced</summary>
+    <label for="cloud">Your cloud (Functions URL)</label><input id="cloud" name="cloud" maxlength="120" placeholder="https://&lt;name&gt;.azurewebsites.net" autocomplete="off" inputmode="url">
+    <p>The fields below are only for a manual DPS identity.</p>
     <label for="scope">DPS ID scope</label><input id="scope" name="scope" maxlength="15" placeholder="0ne00XXXXXX" autocomplete="off">
     <label for="regid">Device id</label><input id="regid" name="regid" maxlength="120" autocomplete="off">
     <label for="key">Enrollment key</label><input id="key" name="key" type="password" maxlength="120" autocomplete="off">
@@ -54,14 +56,17 @@ if (h.get('s') && h.get('d') && h.get('k')) {
   $('scope').value = h.get('s'); $('regid').value = h.get('d'); $('key').value = h.get('k'); $('pair').value = h.get('p') || '';
   history.replaceState(null, '', '/');
 }
-let saved = null; // identity already stored on the cube
+let saved = null; // what the cube already knows (/info)
+const esc = v => String(v || '').replace(/[<>&"]/g, '');
 function idState() {
   const typed = $('scope').value && $('regid').value && $('key').value;
-  const ok = typed || (saved && saved.identity);
-  const name = (typed ? $('regid').value : (saved && saved.device) || '').replace(/[<>&]/g, '');
-  $('idcard').innerHTML = ok
-    ? '<span class="ok">&#10003; Device identity ' + (typed ? 'loaded' : 'saved on the cube') + '</span> &middot; ' + name
-    : '<span class="warn">No device identity yet.</span> Scan the setup QR from your Azure setup with this phone’s camera, or enter it below.';
+  const cloud = $('cloud').value || (saved && saved.cloud) || '';
+  let html, ok = true;
+  if (typed) html = '<span class="ok">&#10003; Device identity loaded</span> &middot; ' + esc($('regid').value);
+  else if (saved && saved.identity) html = '<span class="ok">&#10003; Device identity saved on the cube</span> &middot; ' + esc(saved.device);
+  else if (cloud) html = '<span class="ok">&#10003; Registers itself</span> with ' + esc(cloud.replace(/^https?:\/\//, '')) + ' after it joins Wi-Fi. Then approve the code on its screen.';
+  else { ok = false; html = '<span class="warn">No cloud address.</span> Open Advanced and enter your Functions URL.'; }
+  $('idcard').innerHTML = html;
   return ok;
 }
 idState();
@@ -69,7 +74,7 @@ fetch('/info').then(r => r.json()).then(i => {
   saved = i; idState();
   if (i.note) $('note').textContent = i.note;
 }).catch(() => {});
-['scope','regid','key'].forEach(i => $(i).addEventListener('input', idState));
+['scope','regid','key','cloud'].forEach(i => $(i).addEventListener('input', idState));
 
 async function scan() {
   const sel = $('net');
@@ -95,7 +100,7 @@ $('f').addEventListener('submit', e => {
   const ssid = $('net').value === '__other' ? $('other').value.trim() : $('net').value;
   $('ssid').value = ssid;
   if (!ssid) { e.preventDefault(); $('err').textContent = 'Pick a Wi-Fi network.'; return; }
-  if (!idState()) { e.preventDefault(); $('manual').open = true; $('err').textContent = 'The device identity is missing.'; }
+  if (!idState()) { e.preventDefault(); $('manual').open = true; $('err').textContent = 'Enter your cloud address under Advanced.'; }
 });
 </script>
 </body>

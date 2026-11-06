@@ -8,6 +8,7 @@ idf_component_register(
         "net/portal.c"
         "net/sas.c"
         "net/dps.c"
+        "net/cloud.c"
         "net/iothub.c"
         "hw/leds.c"
         "hw/motion.c"

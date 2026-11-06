@@ -1,0 +1,11 @@
+menu "Bluebox Cube"
+
+    config CUBE_CLOUD_URL
+        string "Cloud base URL"
+        default ""
+        help
+            Base URL of your Functions app, e.g. https://<name>.azurewebsites.net. A cube that
+            only knows Wi-Fi registers itself there (POST /api/devices/hello). Release builds take
+            it from the repository variable CUBE_CLOUD_URL; the setup page can override it.
+
+endmenu

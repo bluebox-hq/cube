@@ -116,6 +116,7 @@ static esp_err_t info_get(httpd_req_t *req)
     cJSON_AddStringToObject(o, "device", app_config_has_identity() ? cfg->registration_id : "");
     cJSON_AddStringToObject(o, "ssid", cfg->wifi_ssid);
     cJSON_AddStringToObject(o, "note", s_note);
+    cJSON_AddStringToObject(o, "cloud", cfg->cloud_url);
     char *json = cJSON_PrintUnformatted(o);
     cJSON_Delete(o);
     httpd_resp_set_type(req, "application/json");
@@ -153,19 +154,21 @@ static esp_err_t save_post(httpd_req_t *req)
     }
     body[total] = '\0';
 
-    char ssid[33], pass[65], scope[16], regid[APP_CFG_STR], key[APP_CFG_STR], pair[256];
+    char ssid[33], pass[65], scope[16], regid[APP_CFG_STR], key[APP_CFG_STR], pair[256], cloud[APP_CFG_STR];
     form_value(body, "ssid", ssid, sizeof(ssid));
     form_value(body, "pass", pass, sizeof(pass));
     form_value(body, "scope", scope, sizeof(scope));
     form_value(body, "regid", regid, sizeof(regid));
     form_value(body, "key", key, sizeof(key));
     form_value(body, "pair", pair, sizeof(pair));
+    form_value(body, "cloud", cloud, sizeof(cloud));
     bool new_identity = scope[0] && regid[0] && key[0];
-    if (!ssid[0] || (!new_identity && !app_config_has_identity())) {
+    if (!ssid[0]) {
         httpd_resp_set_status(req, "400 Bad Request");
         return httpd_resp_send(req, "missing fields", HTTPD_RESP_USE_STRLEN);
     }
     app_config_set_wifi(ssid, pass);
+    app_config_set_cloud_url(cloud);
     if (new_identity) { // otherwise keep the identity saved earlier
         app_config_set_identity(scope, regid, key);
         app_config_set_pairing_url(pair);

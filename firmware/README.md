@@ -39,10 +39,12 @@ Managed components are resolved from the ESP Component Registry (`main/idf_compo
 
 ## First boot
 
-1. No Wi-Fi saved → the cube opens `Bluebox-Cube-XXXX` and shows a QR code to join it. The setup page (`net/portal.html`, served at `http://192.168.4.1/`) lists the networks the cube scanned; pick one and type its password. The device identity (DPS ID scope, registration id, enrollment key, pairing start URL) comes from the setup QR printed by `scripts/cube-setup-qr.sh`, scanned with the same phone, or can be typed by hand.
-2. Wi-Fi → SNTP → DPS → IoT Hub. The assigned hub is cached in NVS.
-3. Empty twin → pairing screen with the code the cloud writes to `desired.pairing`. The optional `pairingUrl` from the enrollment payload is shown as a QR code and used to request a code.
+1. No Wi-Fi saved → the cube opens `Bluebox-Cube-XXXX` and shows a QR code to join it. The setup page (`net/portal.html`, `http://192.168.4.1/`) lists the networks the cube scanned; pick one and type its password. Nothing else. If the cube cannot join within 45 s it reopens the setup page and says why.
+2. Wi-Fi → SNTP → **self-registration**: the cube makes its own id (`cube-<mac>`) and a random 32-byte key, kept in NVS, and calls `POST <cloud>/api/devices/hello` (`net/cloud.c`). The cloud keeps the key in Key Vault and answers with a pairing code.
+3. The screen shows the code and a QR to `<cloud>/api/pair?code=…`. On the phone (normal internet) sign in, enter the Bluebox token and the GitHub installation, Pair. The cloud creates the device in IoT Hub with the cube's key; the next hello returns the hub and the cube connects over MQTT.
 4. First `desired.cube` → greeting, then the live screens.
+
+`<cloud>` is `CONFIG_CUBE_CLOUD_URL` (release builds take the repository variable `CUBE_CLOUD_URL`) or the "Your cloud" field under Advanced on the setup page. A manual DPS identity (Advanced, or the QR from `scripts/cube-setup-qr.sh`) still works and skips self-registration.
 
 Holding BOOT for 5 s erases Wi-Fi and identity.
 

@@ -23,6 +23,7 @@
 #include "demo.h"
 #include "hw/leds.h"
 #include "hw/motion.h"
+#include "net/cloud.h"
 #include "net/dps.h"
 #include "net/iothub.h"
 #include "net/portal.h"
@@ -52,6 +53,8 @@ typedef enum {
     EV_SCREEN,
     EV_MOTION,
     EV_DEMO,
+    EV_SELF_PAIRING, // self-registration: code from DeviceHello, page URL in s_self_pair_url
+    EV_SELF_APPROVED,
     EV_TICK
 } ev_type_t;
 
@@ -107,6 +110,8 @@ static struct {
 } s_hold;
 
 static int s_request_counter;
+
+static char s_self_pair_url[160];
 
 static bool s_demo;
 static int s_demo_idx;
@@ -407,6 +412,35 @@ static void net_task(void *arg)
 
     char hub[128];
     strlcpy(hub, cfg->assigned_hub, sizeof(hub));
+    if (!hub[0] && !app_config_has_identity()) {
+        // Self-registration: the cube makes its own id and key and waits for the owner's approval.
+        app_config_ensure_self_identity();
+        ui_set_identity(cfg->wifi_ssid, cfg->registration_id);
+        ui_set_status("registering with your cloud…");
+        while (!hub[0]) {
+            cloud_hello_t r;
+            if (cloud_hello(cfg->cloud_url, cfg->registration_id, cfg->device_key, &r)) {
+                if (r.status == CLOUD_APPROVED) {
+                    app_config_set_assigned_hub(r.hub);
+                    strlcpy(hub, r.hub, sizeof(hub));
+                    post_type(EV_SELF_APPROVED);
+                    break;
+                }
+                strlcpy(s_self_pair_url, r.pair_url, sizeof(s_self_pair_url));
+                ev_t ev = {.type = EV_SELF_PAIRING};
+                strlcpy(ev.pairing.code, r.code, sizeof(ev.pairing.code));
+                ev.pairing.expires_at = r.expires_at;
+                post(&ev);
+                vTaskDelay(pdMS_TO_TICKS(5000));
+            } else {
+                char line[128];
+                snprintf(line, sizeof(line), "%s · retrying", r.error);
+                ui_set_status(line);
+                vTaskDelay(pdMS_TO_TICKS(15000));
+            }
+            xEventGroupWaitBits(s_net_bits, BIT_WIFI_UP, pdFALSE, pdTRUE, portMAX_DELAY);
+        }
+    }
     while (!hub[0]) {
         ui_set_status("registering with Azure…");
         dps_result_t r;
@@ -510,7 +544,11 @@ static void handle(const ev_t *ev)
         }
         break;
     case EV_TWIN_EMPTY:
-        if (!s_have_state) {
+        if (!s_have_state && !app_config_has_identity()) {
+            // Self-registered and approved: the cloud writes the first state right after the claim.
+            set_phase(UI_PHASE_CONNECTING);
+            ui_set_status("approved · waiting for the first state…");
+        } else if (!s_have_state) {
             set_phase(UI_PHASE_PAIRING);
             char page[160];
             pairing_page_url(page, sizeof(page));
@@ -658,6 +696,23 @@ static void handle(const ev_t *ev)
         }
         }
         break;
+    case EV_SELF_PAIRING: {
+        static char shown[16];
+        if (!s_have_state && strcmp(shown, ev->pairing.code) != 0) {
+            strlcpy(shown, ev->pairing.code, sizeof(shown));
+            int left = (int)(ev->pairing.expires_at - time(NULL));
+            set_phase(UI_PHASE_PAIRING);
+            ui_set_pairing_info(s_self_pair_url, ev->pairing.code, left > 0 ? left : 0);
+            leds_all(CS_LED_BLUE, CS_PAT_BREATHE);
+        }
+        break;
+    }
+    case EV_SELF_APPROVED:
+        if (!s_have_state) {
+            set_phase(UI_PHASE_CONNECTING);
+            ui_set_status("approved · connecting to IoT Hub…");
+        }
+        break;
     case EV_DEMO:
         if (!s_demo && demo_load(0, &s_state)) {
             s_demo = true;
@@ -753,7 +808,7 @@ void app_main(void)
     ESP_ERROR_CHECK(wifi_init(on_wifi));
     vTaskDelay(pdMS_TO_TICKS(2400)); // let the boot animation finish
 
-    if (!app_config_has_wifi() || !app_config_has_identity()) {
+    if (!app_config_has_wifi()) {
         ap_name(s_ap_ssid, sizeof(s_ap_ssid));
         wifi_start_ap(s_ap_ssid);
         portal_start();

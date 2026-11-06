@@ -6,6 +6,8 @@ using Cube.Functions.Functions;
 using Cube.Functions.Infrastructure;
 using Cube.Functions.Sources;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Azure.Devices;
+using Microsoft.Azure.Devices.Common.Exceptions;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Extensions.Logging;
@@ -20,7 +22,7 @@ namespace Cube.Functions.Pairing;
 ///    the GitHub App installation id, the Bluebox access token and workspace. Secrets go to Key Vault.
 /// 3. The cube's first state is written and the code is cleared.
 /// </summary>
-public sealed class PairingFunctions(DeviceStore store, TwinWriter twin, SecretClient secrets, SourceFactory sources, Refresh refresh, IOptions<PairingOptions> options, ILogger<PairingFunctions> log)
+public sealed class PairingFunctions(DeviceStore store, TwinWriter twin, SecretClient secrets, SourceFactory sources, Refresh refresh, RegistryManager registry, IOptions<PairingOptions> options, ILogger<PairingFunctions> log)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -71,6 +73,30 @@ public sealed class PairingFunctions(DeviceStore store, TwinWriter twin, SecretC
         if (repos.TotalCount == 0)
         {
             return new BadRequestObjectResult(new { error = "the GitHub App has no repositories on that installation" });
+        }
+
+        if (device.PendingKeyHash is not null)
+        {
+            // Self-registered cube (DeviceHello): create or re-key it in IoT Hub with the key it generated.
+            var key = (await secrets.GetSecretAsync(SecretNames.PendingDeviceKey(device.DeviceId), cancellationToken: ct)).Value.Value;
+            var identity = new Device(device.DeviceId)
+            {
+                Authentication = new AuthenticationMechanism { SymmetricKey = new SymmetricKey { PrimaryKey = key, SecondaryKey = key } },
+            };
+            try
+            {
+                await registry.AddDeviceAsync(identity, ct);
+            }
+            catch (DeviceAlreadyExistsException)
+            {
+                await registry.UpdateDeviceAsync(identity, forceUpdate: true, ct);
+            }
+
+            device.HubRegistered = true;
+            device.KeyHash = device.PendingKeyHash;
+            device.PendingKeyHash = null;
+            await store.UpsertAsync(device, ct);
+            await secrets.StartDeleteSecretAsync(SecretNames.PendingDeviceKey(device.DeviceId), ct);
         }
 
         await secrets.SetSecretAsync(SecretNames.BlueboxToken(device.DeviceId), claim.BlueboxToken.Trim(), ct);

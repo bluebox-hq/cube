@@ -48,6 +48,11 @@ jobs:
           v="${{ steps.v.outputs.tag }}"
           sed -i "s/#define FIRMWARE_VERSION \".*\"/#define FIRMWARE_VERSION \"${v#v}\"/" firmware/main/main.c
           grep -n FIRMWARE_VERSION firmware/main/main.c | head -1
+      - name: Cloud address for self-registration
+        if: ${{ vars.CUBE_CLOUD_URL != '' }}
+        env:
+          CLOUD: ${{ vars.CUBE_CLOUD_URL }}
+        run: printf 'CONFIG_CUBE_CLOUD_URL="%s"\n' "${CLOUD%/}" >> firmware/sdkconfig.defaults
       - uses: espressif/esp-idf-ci-action@v1
         with:
           esp_idf_version: v5.5
