@@ -93,15 +93,16 @@ Screws: 3 × **M2 × 5** from inside through the enclosure tabs into the standof
 | Cable clips | C clips for 2.2 wire (r 1.1) and the USB-C lead (r 2.0), sunk 0.6 into the wall |
 | Logos | printed **in place** from a second AMS filament: `half-X-logo-clear.stl` fills each window exactly (no clearance), the counter of the "b" is body colour |
 
-## Print files (generated: `python3 hardware/split/concept.py`)
+## Print file (generated: `python3 hardware/split/make_3mf.py`)
 
-Per half, three STLs with the same origin. In Bambu Studio load the three together, answer "load as a single object with multiple parts", then assign filaments to the parts:
+`bluebox-cube.3mf`: one A1 plate with both halves.
 
-| File | Filament |
-|---|---|
-| `half-A-body.stl`, `half-B-body.stl` | navy PLA |
-| `half-A-logo-clear.stl`, `half-B-logo-clear.stl` | transparent (the logos) |
-| `half-A-lining-white.stl`, `half-B-lining-white.stl` | white PLA (light chamber lining) |
+- **A** lies on its front, so the screen face is smooth and on the bed. **B** lies on its bottom.
+- Each half is one object with three parts, with the AMS slots pre-assigned: **1 navy** body, **2 transparent** logo, **3 white** lining.
+- Supports: tree, *everywhere*. The screw tabs in the screen cradle and the joining bosses of A overhang.
+- If Bambu Studio does not pick up the filament per part, right-click the part → Change filament.
+
+`concept.py` alone also writes the six STLs (body / logo-clear / lining-white per half) with one origin.
 
 ## Open
 

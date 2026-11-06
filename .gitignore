@@ -33,3 +33,4 @@ Thumbs.db
 # agent worktrees
 .claude/worktrees/
 hardware/split/*.stl
+hardware/split/*.3mf
