@@ -19,6 +19,7 @@ CUBE, HALF, INNER, WALL, EPS = ex.CUBE, ex.HALF, ex.INNER, ex.WALL, ex.EPS
 OUT = os.path.dirname(os.path.abspath(__file__))
 
 EDGE_R = 4.0                     # outer edges and corners rounded
+RING_LIP_T, RING_APERTURE = 0.8, 30.0   # lip in front of the LED ring; the LEDs sit inside r 15
 
 # ---- board: Waveshare dimension drawing (ESP32-S3-Touch-AMOLED-1.75) -------------
 GLASS_D = 48.96                  # cover glass, outer
@@ -89,10 +90,16 @@ def build():
                for sx in (-1, 1) for sy in (-1, 1) for z in (EDGE_R, CUBE - EDGE_R)]
     outer = Manifold.batch_hull(corners)
     shell = outer - box(-INNER, INNER, -INNER, INNER, WALL, CUBE - WALL)
-    blk, cut, skin, air = ex.chamber_parts()
+    blk, _, _, air = ex.chamber_parts()
+    # LED ring: goes in from INSIDE the cube (the logo is printed in place, so the window side is closed).
+    # Through-hole for the ring PCB from the back, a 0.8 lip on the chamber side stops it; the LEDs
+    # (radius about 9.5 to 14.5) look through the aperture.
+    ring_hole = ex.cyl_x(ex.RING_OD + ex.RING_POCKET_CLEAR, ex.X_PLATE_IN - 1, ex.X_LED - RING_LIP_T, 0, ex.LOGO_Z)
+    aperture = ex.cyl_x(RING_APERTURE, ex.X_LED - RING_LIP_T - EPS, ex.X_LED + EPS, 0, ex.LOGO_Z)
+    cut = air + ring_hole + aperture
     wc = ex.window_cuts()
 
-    parts = {q: {"add": [], "cut": [], "white": [], "clear": [], "after": []} for q in "AB"}
+    parts = {q: {"add": [], "cut": [], "clear": [], "after": []} for q in "AB"}
     owner = {"top": "A", "front": "A", "left": "A", "bottom": "B", "back": "B", "right": "B"}
     for face, p in owner.items():
         parts[p]["add"].append(shell ^ pyramid(face))
@@ -120,7 +127,6 @@ def build():
         w = wedge(face)
         parts[p]["add"].append(rot_z(blk, ang) ^ w)
         parts[p]["cut"] += [rot_z(cut, ang), rot_z(wc, ang)]
-        parts[p]["white"].append(rot_z(skin, ang) ^ w)
         # logo printed in place from a second AMS filament (clear): it fills the window exactly;
         # the counter of the "b" stays body colour and fuses to the clear part
         wall = box(INNER - EPS, HALF, -HALF, HALF, 0, CUBE)
@@ -223,9 +229,8 @@ def build():
         solid = Manifold.batch_boolean(d["add"], ex.m3.OpType.Add)
         solid = solid - Manifold.batch_boolean(d["cut"], ex.m3.OpType.Add)
         solid = solid + Manifold.batch_boolean(d["after"], ex.m3.OpType.Add)
-        white = Manifold.batch_boolean(d["white"], ex.m3.OpType.Add) if d["white"] else None
         clear = Manifold.batch_boolean(d["clear"], ex.m3.OpType.Add) - solid
-        out[p] = (solid, white, clear)
+        out[p] = (solid, clear)
     return out
 
 
@@ -278,16 +283,14 @@ def main():
     from PIL import Image
     out = build()
     tm = {}
-    for p, (s, w, c) in out.items():
+    for p, (s, c) in out.items():
         tm[p] = ex.to_trimesh(s)
-        tm[p + "w"] = ex.to_trimesh(w)
         tm[p + "c"] = ex.to_trimesh(c)
-        print(p, "vol", round(s.volume()), "lining", round(w.volume()), "logo", round(c.volume()))
-        # one object per half in Bambu Studio: load the three files together as parts, same origin
+        print(p, "vol", round(s.volume()), "logo", round(c.volume()))
+        # one object per half in Bambu Studio: load the two files together as parts, same origin
         ex.write_ascii_stl(os.path.join(OUT, f"half-{p}-body.stl"), tm[p], f"half_{p}_body")
-        ex.write_ascii_stl(os.path.join(OUT, f"half-{p}-lining-white.stl"), tm[p + "w"], f"half_{p}_lining")
         ex.write_ascii_stl(os.path.join(OUT, f"half-{p}-logo-clear.stl"), tm[p + "c"], f"half_{p}_logo")
-    navy, white = "#1f3a8a", "#e8ecf4"
+    navy = "#1f3a8a"
     inter = (out["A"][0] ^ out["B"][0]).volume()
     print("A∩B volume", round(inter, 1), "status", out["A"][0].status(), out["B"][0].status(), "genus", out["A"][0].genus(), out["B"][0].genus())
 
@@ -309,17 +312,17 @@ def main():
 
     S = 520
     # 1) assembled, from the front-left (screen on top, logos on front and left)
-    a = render_scene([(tm["A"], navy), (tm["Aw"], white), (tm["B"], navy), (tm["Bw"], white)] + deco["A"] + deco["B"], S, -62, -35)
+    a = render_scene([(tm["A"], navy), (tm["B"], navy)] + deco["A"] + deco["B"], S, -62, -35)
     # 2) exploded: A lifted and pulled to the front-left
-    e = render_scene([(moved(tm["A"], -40, -40, 55), "#2547a8"), (moved(tm["Aw"], -40, -40, 55), white),
-                      (tm["B"], navy), (tm["Bw"], white)] + shift(deco["A"], -40, -40, 55) + deco["B"], S, -60, -35)
+    e = render_scene([(moved(tm["A"], -40, -40, 55), "#2547a8"),
+                      (tm["B"], navy)] + shift(deco["A"], -40, -40, 55) + deco["B"], S, -60, -35)
     # 3) back view: USB-C socket low in the back wall
     b = render_scene([(tm["A"], navy), (tm["B"], navy)] + deco["A"] + deco["B"], S, -70, 145)
     # 4) inside of A from below (screen pocket, screw holes, clips) and inside of B from above
     flip = np.array([[1, 0, 0, 0], [0, -1, 0, 0], [0, 0, -1, CUBE], [0, 0, 0, 1]])
     ia = render_scene([(tm[k].copy().apply_transform(flip), col) for k, col in
-                       (("A", "#2547a8"), ("Aw", white), ("Ac", "#cfe0ff"))], S, -50, 145)
-    ib = render_scene([(tm["B"], navy), (tm["Bw"], white), (tm["Bc"], "#cfe0ff")], S, -45, -35)
+                       (("A", "#2547a8"), ("Ac", "#cfe0ff"))], S, -50, 145)
+    ib = render_scene([(tm["B"], navy), (tm["Bc"], "#cfe0ff")], S, -45, -35)
     sheet = Image.new("RGB", (S * 3, S * 2), (247, 247, 247))
     for i, im in enumerate([a, e, b, ia, ib]):
         sheet.paste(Image.fromarray(im), ((i % 3) * S, (i // 3) * S))

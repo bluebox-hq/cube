@@ -36,10 +36,10 @@ def main():
     out = c.build()
     objs, comps, settings, build = [], [], [], []
     oid = 1
-    for half, (body, lining, logo) in out.items():
+    for half, (body, logo) in out.items():
         f = place(half)
         parts = []
-        for kind, solid in (("body", body + lining), ("logo", logo)):
+        for kind, solid in (("body", body), ("logo", logo)):
             tm = c.ex.to_trimesh(solid)
             tm.vertices = f(np.asarray(tm.vertices))
             objs.append(mesh_xml(oid, f"{half}-{kind}", tm))

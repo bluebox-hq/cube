@@ -53,7 +53,7 @@ Screws: 3 × **M2 × 5** from inside through the enclosure tabs into the standof
 | Outer / inner diameter | **Ø 32 / Ø 16** |
 | Height (seller) | 5 (PCB about 1.6 plus LEDs; verify) |
 | Supply | 5 V, 18 mA per LED (seller); firmware caps brightness at 30 % |
-| Enclosure | pocket Ø 32.3 (light press fit), 2.2 deep, Ø 16 wire hole behind it; light chamber **10 deep** (below about 8 the single LEDs show through), 44 wide, body colour; logo 48 high |
+| Enclosure | the ring goes in **from inside the cube**, LEDs first, into a Ø 32.3 through-hole in the chamber's back plate (light press fit, a dab of hot glue if loose). A 0.8 lip with a Ø 30 aperture on the chamber side stops it; the LEDs (r ≈ 9.5–14.5) shine through. Wires stay inside. Light chamber **10 deep** (below about 8 the single LEDs show through), 44 wide, body colour; logo 48 high |
 
 ### Battery: Akyga Li-Pol 3500 mAh 1S 3.7 V
 
