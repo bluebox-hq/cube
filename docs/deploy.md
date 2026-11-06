@@ -145,7 +145,7 @@ Settings the code reads (`Infrastructure/Options.cs`, `Program.cs`, `Functions/D
 | `APPLICATIONINSIGHTS_CONNECTION_STRING` | yes | Bicep | telemetry |
 | `IotHub__HostName` | yes (`[Required]`) | Bicep | `RegistryManager` / `ServiceClient` over RBAC |
 | `IotHub__EventsName` | yes | Bicep | Event Hub-compatible name for `%IotHub__EventsName%` in the trigger |
-| `IotHub__Events__fullyQualifiedNamespace` | yes | Bicep | identity-based `Connection = "IotHub__Events"` for the trigger |
+| `IotHub__Events` | yes | Bicep | Key Vault reference to `iothub-events-connection` (the built-in endpoint accepts only a shared access key, not Entra ID) for `Connection = "IotHub__Events"` |
 | `KeyVault__Uri` | yes (`[Required]`) | Bicep | secrets |
 | `GitHub__AppId` | for GitHub | Bicep param | App JWT issuer |
 | `GitHub__BlueboxLogins__0` | no (default `bluebox[bot]`) | hand | logins counted as "by Bluebox" **(verify the real bot login)** |
@@ -257,7 +257,7 @@ Do not run `az iot hub monitor-events` while verifying: it reads the same `$Defa
 | `/api/pair/claim` returns 401 with a valid session | `tid` claim ≠ `Pairing__TenantId`, or no `X-MS-CLIENT-PRINCIPAL` (called from a different origin) | sign in with an account from the configured tenant; call from the `/.auth/me` tab |
 | Easy Auth redirect loop / `AADSTS50011` | redirect URI not on the app registration, or ID tokens not enabled | step 4's `az ad app update`; check the exact host in the error |
 | Logs: `403` from Key Vault, hub or storage right after deployment | role assignments not propagated yet | wait 5–10 minutes, `az functionapp restart` |
-| `DeviceEvents` never fires | `IotHub__Events__fullyQualifiedNamespace` missing, Event Hubs Data Receiver role missing on the hub, or another consumer on `$Default` | check settings and roles from step 4; stop `monitor-events` / local `func start` |
+| `DeviceEvents` never fires | the Key Vault reference in `IotHub__Events` not resolving (Functions → Environment variables shows a red status), or another consumer on `$Default` | check settings and roles from step 4; stop `monitor-events` / local `func start` |
 | Webhook delivery red, 401 | secret in GitHub ≠ `github-webhook-secret` | set both to the same value (step 3 and 5) |
 | Webhook 200 `{"refreshed":0}` | installation id in the Table row ≠ the App installation that sent the event | re-pair with the correct id from step 3 |
 | `PairingClaim` 400 "no repositories on that installation" | App installed with no repos selected, or wrong id | GitHub → Settings → Applications → Configure → add repos |

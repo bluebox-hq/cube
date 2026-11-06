@@ -110,6 +110,17 @@ resource vault 'Microsoft.KeyVault/vaults@2023-07-01' = {
   }
 }
 
+// The built-in Event Hub-compatible endpoint of IoT Hub does not accept Microsoft Entra ID, only
+// a shared access key, so the DeviceEvents trigger reads it with the hub's `service` policy. The
+// connection string lives in Key Vault and reaches the app as a Key Vault reference.
+resource eventsConnection 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = {
+  parent: vault
+  name: 'iothub-events-connection'
+  properties: {
+    value: 'Endpoint=${hub.properties.eventHubEndpoints.events.endpoint};SharedAccessKeyName=service;SharedAccessKey=${filter(hub.listKeys().value, p => p.keyName == 'service')[0].primaryKey};EntityPath=${hub.properties.eventHubEndpoints.events.path}'
+  }
+}
+
 // ---- functions --------------------------------------------------------------------------------
 
 resource plan 'Microsoft.Web/serverfarms@2023-12-01' = {
@@ -148,7 +159,7 @@ resource functions 'Microsoft.Web/sites@2023-12-01' = {
         { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: insights.properties.ConnectionString }
         { name: 'IotHub__HostName', value: hub.properties.hostName }
         { name: 'IotHub__EventsName', value: hub.properties.eventHubEndpoints.events.path }
-        { name: 'IotHub__Events__fullyQualifiedNamespace', value: '${split(hub.properties.eventHubEndpoints.events.endpoint, '/')[2]}' }
+        { name: 'IotHub__Events', value: '@Microsoft.KeyVault(VaultName=${vault.name};SecretName=${eventsConnection.name})' }
         { name: 'KeyVault__Uri', value: vault.properties.vaultUri }
         { name: 'GitHub__AppId', value: gitHubAppId }
         { name: 'Pairing__TenantId', value: pairingTenantId }
