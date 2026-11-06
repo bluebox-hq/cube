@@ -6,7 +6,7 @@ Units: mm. "Drawing" = Waveshare's dimension drawing for the ESP32-S3-Touch-AMOL
 
 ## Requirements (agreed with the owner)
 
-1. **Cube 80 × 80 × 80**, with the outer edges and corners **rounded R 4**, except the edges around the left and right faces. Those lie on the print bed and get a **45° chamfer 4**, because a round edge at the bed leans out about 50° from the first layer and curls. Printed on a **Bambu Lab A1** (AMS). Body in navy PLA, walls 2.4 (6 perimeters at 0.42). Inside: 75.2. The battery (68 × 55) sets the minimum.
+1. **Cube 80 × 80 × 80**, with the outer edges and corners **rounded R 3**, except the edges around the left and right faces. Those lie on the print bed and get a **45° chamfer 3**, because a round edge at the bed leans out about 50° from the first layer and curls. Printed on a **Bambu Lab A1** (AMS). Body in navy PLA, walls 2.4 (6 perimeters at 0.42). Inside: 75.2. The battery (68 × 55) sets the minimum.
 2. **Two halves of three walls each**, no lid:
    - **A** = top + front + left;
    - **B** = bottom + back + right.

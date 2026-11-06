@@ -18,7 +18,7 @@ box, cyl_z, cyl_x, rot_z = ex.box, ex.cyl_z, ex.cyl_x, ex.rot_z
 CUBE, HALF, INNER, WALL, EPS = ex.CUBE, ex.HALF, ex.INNER, ex.WALL, ex.EPS
 OUT = os.path.dirname(os.path.abspath(__file__))
 
-EDGE_R = 4.0                     # outer edges and corners rounded
+EDGE_R = 3.0                     # outer edges and corners rounded
 RING_PCB_SLOT, RING_LED_SLOT = 2.0, 2.0   # ring PCB (about 1.6) and its LEDs (about 1.6), with play
 RING_LED_D = 30.4                # the LEDs sit inside r 15; the PCB edge (r 16) is held by the strips outside
 # Assembly: solder the wires to the ring, thread them through the small hole in the back plate, pull
