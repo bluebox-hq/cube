@@ -25,49 +25,81 @@ def place(half):
     return lambda v: (v - [0, 0, c.HALF]) @ ry.T + [dx, PLATE / 2, c.HALF]
 
 
+def _mesh(oid, tm):
+    vs = "".join(f'<vertex x="{x:.4f}" y="{y:.4f}" z="{z:.4f}"/>' for x, y, z in tm.vertices)
+    ts = "".join(f'<triangle v1="{a}" v2="{b}" v3="{d}"/>' for a, b, d in tm.faces)
+    return f'<object id="{oid}" type="model"><mesh><vertices>{vs}</vertices><triangles>{ts}</triangles></mesh></object>'
+
+
 def main():
-    """PrusaSlicer-style project (Bambu Studio reads it): ONE mesh per half, the parts are triangle
-    ranges of that mesh (volumes). Nothing can be re-centred per part, so the logo cannot drift out of
-    its window the way separate component objects did."""
+    """Bambu Studio's own project layout (3mfVersion 1, production extension): per half one object whose
+    components are the part meshes in 3D/Objects/, every part with its filament in model_settings.config.
+    Part meshes are stored around the half's own centre and the half is placed by the build item, the way
+    Bambu Studio writes its own files, so nothing gets re-centred on load."""
+    import uuid
     out = c.build()
-    objs, settings, build = [], [], []
-    for oid, (half, (body, logo)) in enumerate(out.items(), start=1):
+    meshes, top, settings, build = [], [], [], []
+    ident = "1 0 0 0 1 0 0 0 1 0 0 0"
+    mid = 1
+    for n, (half, (body, logo)) in enumerate(out.items()):
         f = place(half)
-        verts, tris, vols = [], [], []
+        parts = []
+        placed = []
         for kind, solid in (("body", body), ("logo", logo)):
             tm = c.ex.to_trimesh(solid)
-            base, first = len(verts), len(tris)
-            verts += [tuple(v) for v in f(np.asarray(tm.vertices))]
-            tris += [tuple(int(i) + base for i in t) for t in tm.faces]
-            vols.append((kind, first, len(tris) - 1))
-        vs = "".join(f'<vertex x="{x:.4f}" y="{y:.4f}" z="{z:.4f}"/>' for x, y, z in verts)
-        ts = "".join(f'<triangle v1="{a}" v2="{b}" v3="{d}"/>' for a, b, d in tris)
-        objs.append(f'<object id="{oid}" type="model"><mesh><vertices>{vs}</vertices><triangles>{ts}</triangles></mesh></object>')
-        settings.append(f'<object id="{oid}" instances_count="1"><metadata type="object" key="name" value="half-{half}"/>'
-                        + "".join(f'<volume firstid="{a}" lastid="{b}"><metadata type="volume" key="name" value="{half}-{k}"/>'
-                                  f'<metadata type="volume" key="volume_type" value="ModelPart"/>'
-                                  f'<metadata type="volume" key="extruder" value="{FILAMENTS[k]}"/></volume>' for k, a, b in vols)
+            tm.vertices = f(np.asarray(tm.vertices))
+            placed.append((kind, tm))
+        b = placed[0][1].bounds
+        centre = (b[0] + b[1]) / 2
+        for kind, tm in placed:
+            tm.vertices = np.asarray(tm.vertices) - centre
+            meshes.append(_mesh(mid, tm))
+            parts.append((mid, kind))
+            mid += 1
+        oid = 100 + n
+        comps = "".join(f'<component p:path="/3D/Objects/object_1.model" objectid="{p}" p:UUID="{uuid.uuid4()}" transform="{ident}"/>'
+                        for p, _ in parts)
+        top.append(f'<object id="{oid}" p:UUID="{uuid.uuid4()}" type="model"><components>{comps}</components></object>')
+        tx, ty, tz = centre
+        build.append(f'<item objectid="{oid}" p:UUID="{uuid.uuid4()}" transform="1 0 0 0 1 0 0 0 1 {tx:.4f} {ty:.4f} {tz:.4f}" printable="1"/>')
+        settings.append(f'<object id="{oid}"><metadata key="name" value="half-{half}"/><metadata key="extruder" value="1"/>'
+                        + "".join(f'<part id="{p}" subtype="normal_part"><metadata key="name" value="{half}-{k}"/>'
+                                  f'<metadata key="matrix" value="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1"/>'
+                                  f'<metadata key="extruder" value="{FILAMENTS[k]}"/></part>' for p, k in parts)
                         + "</object>")
-        build.append(f'<item objectid="{oid}" printable="1"/>')
+    ns = ('xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" '
+          'xmlns:BambuStudio="http://schemas.bambulab.com/package/2021" '
+          'xmlns:p="http://schemas.microsoft.com/3dmanufacturing/production/1909" requiredextensions="p"')
     model = ('<?xml version="1.0" encoding="UTF-8"?>\n'
-             '<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" '
-             'xmlns:slic3rpe="http://schemas.slic3r.org/3mf/2017/06">'
-             '<metadata name="slic3rpe:Version3mf">1</metadata>'
+             f'<model unit="millimeter" xml:lang="en-US" {ns}>'
+             '<metadata name="Application">BambuStudio-01.10.00.00</metadata>'
+             '<metadata name="BambuStudio:3mfVersion">1</metadata>'
              '<metadata name="Title">Bluebox Cube enclosure</metadata>'
-             f'<resources>{"".join(objs)}</resources><build>{"".join(build)}</build></model>')
-    cfg = '<?xml version="1.0" encoding="utf-8"?>\n<config>' + "".join(settings) + "</config>"
+             f'<resources>{"".join(top)}</resources><build p:UUID="{uuid.uuid4()}">{"".join(build)}</build></model>')
+    objects = ('<?xml version="1.0" encoding="UTF-8"?>\n'
+               f'<model unit="millimeter" xml:lang="en-US" {ns}><resources>{"".join(meshes)}</resources><build/></model>')
+    cfg = ('<?xml version="1.0" encoding="UTF-8"?>\n<config>' + "".join(settings)
+           + '<plate><metadata key="plater_id" value="1"/><metadata key="plater_name" value=""/>'
+           + "".join(f'<model_instance><metadata key="object_id" value="{100 + n}"/><metadata key="instance_id" value="0"/></model_instance>'
+                     for n in range(len(out)))
+           + '</plate></config>')
     ctypes = ('<?xml version="1.0" encoding="UTF-8"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
               '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
-              '<Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>')
+              '<Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/>'
+              '<Default Extension="config" ContentType="text/xml"/></Types>')
+    rel = 'Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"'
     rels = ('<?xml version="1.0" encoding="UTF-8"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-            '<Relationship Target="/3D/3dmodel.model" Id="rel0" '
-            'Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>')
+            f'<Relationship Target="/3D/3dmodel.model" Id="rel-1" {rel}/></Relationships>')
+    mrels = ('<?xml version="1.0" encoding="UTF-8"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+             f'<Relationship Target="/3D/Objects/object_1.model" Id="rel-1" {rel}/></Relationships>')
     path = os.path.join(OUT, "bluebox-cube.3mf")
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("[Content_Types].xml", ctypes)
         z.writestr("_rels/.rels", rels)
         z.writestr("3D/3dmodel.model", model)
-        z.writestr("Metadata/Slic3r_PE_model.config", cfg)
+        z.writestr("3D/_rels/3dmodel.model.rels", mrels)
+        z.writestr("3D/Objects/object_1.model", objects)
+        z.writestr("Metadata/model_settings.config", cfg)
     print(path, os.path.getsize(path) // 1024, "KiB")
 
 

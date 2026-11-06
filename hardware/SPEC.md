@@ -110,7 +110,7 @@ Screws: 3 × **M2 × 5** from inside through the enclosure tabs into the standof
 - **Every layer that contains a logo costs a filament change** (about 1 min on the A1 with purge). So a logo is laid flat on the bed wherever possible: about 12 layers for a flat logo, about 300 for a standing one.
 - **A** lies on its left face, so the left logo is flat. **B** lies on its right face, so the right logo is flat and the back logo stands.
 - Supports: tree, *everywhere*, because the screen cradle, the bosses and the battery guides overhang in this orientation.
-- Format: one mesh per half, with the parts as triangle ranges (PrusaSlicer project format, which Bambu Studio reads). An earlier version used separate component objects; Bambu Studio re-centred them and the logo drifted out of its window.
+- Format: Bambu Studio's own project layout (`BambuStudio:3mfVersion` 1, production extension). Each half is one object whose parts live in `3D/Objects/`, stored around the half's centre; the build item places the half, and `model_settings.config` gives each part its filament. Earlier attempts failed: a generic 3MF (parts re-centred, the logo drifted out of its window) and the PrusaSlicer volume format (Bambu merged the parts, so no filament per part).
 - If the logo still lands in the wrong place: load the two STLs of a half together (`concept.py` writes them) and answer "single object with multiple parts". Shared origin, so they stay aligned.
 - If Bambu Studio does not pick up the filament per part, right-click the part → Change filament.
 
