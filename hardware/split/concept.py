@@ -50,8 +50,9 @@ STANDOFFS = [(0.0, 20.50), (13.75, -14.70), (-13.75, -14.70)]
 # battery: Akyga Li-Pol 3500 mAh 1S, 68 x 55 x 6.7 mm
 BAT_L, BAT_W, BAT_T = 68.0, 55.0, 6.7          # Akyga 3500 mAh 1S
 # USB-C panel socket in the back wall, low
-SOCK_W, SOCK_H, SOCK_Z = 9.4, 3.6, 8.0
-SOCK_EARS = 25.0                 # M3 ear pitch (verify on the cable you buy)
+# Round press-in USB-C socket (two leads, power only). Diameter TO MEASURE; 12.0 is a placeholder.
+SOCK_D = 12.0                    # hole for the socket body
+SOCK_X, SOCK_Z = 31.0, 16.0      # low on the back wall, beside the back light chamber, above the battery
 # joint
 JOIN_SCREWS = [(-33.5, -33.5), (33.5, -33.5), (-33.5, 33.5)]   # bosses on A, screws from the bottom; clear of battery and pin slots
 PINS = [(0.0, 36.4), (36.4, 0.0), (31.5, 31.5)]                # B's back/right walls -> A's top plate
@@ -118,7 +119,10 @@ def build():
         hole = ex.cyl_x(WIRE_HOLE, ex.X_PLATE_IN - 1, x_back + EPS, sd * PAD_R, ex.LOGO_Z)
         y0, y1 = sorted((sd * PAD_R, sd * 40.0))
         groove = box(x_back - WIRE_GROOVE_T, x_back + EPS, y0, y1, ex.LOGO_Z - WIRE_GROOVE_W / 2, ex.LOGO_Z + WIRE_GROOVE_W / 2)
-        return pcb + leds + hole + groove
+        # the chamber's side on the entry side is open all the way down to the logo wall: the funnel
+        # swept sideways, stopping short of the outer wall
+        side = Manifold.batch_hull([air, air.translate([0, sd * 40.0, 0])]) ^ box(x_back, ex.INNER - 0.05, -60, 60, -10, 100)
+        return pcb + leds + hole + groove + side
 
     parts = {q: {"add": [], "cut": [], "clear": [], "after": []} for q in "AB"}
     owner = {"top": "A", "front": "A", "left": "A", "bottom": "B", "back": "B", "right": "B"}
@@ -198,14 +202,9 @@ def build():
             parts["B"]["add"].append(sbox(ox - sx * 10, ox + sx * 1.6, oy, oy + sy * 1.6, z0, z1)
                                      + sbox(ox, ox + sx * 1.6, oy - sy * 10, oy + sy * 1.6, z0, z1))
 
-    # --- USB-C panel socket low in the back wall
-    sock = box(-SOCK_W / 2, SOCK_W / 2, INNER - 4, HALF + 1, SOCK_Z - SOCK_H / 2, SOCK_Z + SOCK_H / 2)
-    pad = box(-SOCK_EARS / 2 - 5, SOCK_EARS / 2 + 5, INNER - 3, INNER + EPS, SOCK_Z - 6, SOCK_Z + 6)
-    parts["B"]["add"].append(pad)
-    parts["B"]["cut"].append(sock)
-    for s in (-1, 1):
-        parts["B"]["cut"].append(Manifold.cylinder(10, 1.6, 1.6, 32).rotate([-90, 0, 0])
-                                 .translate([s * SOCK_EARS / 2, INNER - 4, SOCK_Z]))
+    # --- USB-C panel socket low in the back wall: round, pressed in from outside
+    hole = Manifold.cylinder(10, SOCK_D / 2, SOCK_D / 2, 64).rotate([-90, 0, 0]).translate([SOCK_X, INNER - 2, SOCK_Z])
+    parts["B"]["cut"].append(hole)   # panel recess for the clips: only once the socket is measured
 
     # --- joint: bosses on A, screws from the bottom; pins from B into A's top plate
     for x, y in JOIN_SCREWS:

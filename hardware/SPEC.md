@@ -67,9 +67,10 @@ Screws: 3 × **M2 × 5** from inside through the enclosure tabs into the standof
 
 | Item | Value |
 |---|---|
-| Type | round panel-mount USB-C receptacle with two leads (red, black): **power only, no data** |
+| Type | round **press-in** panel USB-C receptacle with two leads (red, black): **power only, no data** |
+| Enclosure | round hole in the back wall at x = 31, z = 16, beside the back light chamber and above the battery. **Ø 12.0 is a placeholder** until the socket is measured |
 | Wiring | red → header **VBUS**, black → header **GND** (the two pins at the end of the header); check red = + with a meter |
-| Dimensions | **TO MEASURE**: body diameter through the wall, flats (D shape), flange diameter and thickness, thread length / nut |
+| Dimensions | **TO MEASURE**: body diameter where it passes the wall, flange diameter, and the panel thickness its clips are made for |
 | Note | may not power from a USB-C → USB-C charger if it lacks the 5.1 kΩ CC resistors; a USB-A → USB-C cable always works |
 
 ### Tact switch TS12-050 (TYP-63), 5 pcs, owned
