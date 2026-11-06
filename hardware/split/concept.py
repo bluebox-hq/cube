@@ -7,7 +7,7 @@ import types
 import numpy as np
 
 HW = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-src = open(os.path.join(HW, "export.py")).read().replace("CUBE = 90.0", "CUBE = 80.0").replace("LOGO_Z = 47.0", "LOGO_Z = 39.5").replace("LOGO_H = 56.0", "LOGO_H = 48.0").replace("CH_DEPTH = 13.5", "CH_DEPTH = 10.0").replace("CH_W = 50.0", "CH_W = 44.0").replace("RING_ID = 20.0", "RING_ID = 16.0").replace("RING_POCKET_CLEAR = 0.6", "RING_POCKET_CLEAR = 0.3").replace("INLAY_CLEAR = 0.2 ", "INLAY_CLEAR = 0.0 ")
+src = open(os.path.join(HW, "export.py")).read().replace("CUBE = 90.0", "CUBE = 80.0").replace("LOGO_Z = 47.0", "LOGO_Z = 39.5").replace("LOGO_H = 56.0", "LOGO_H = 48.0").replace("CH_DEPTH = 13.5", "CH_DEPTH = 10.0").replace("CH_W = 50.0", "CH_W = 44.0").replace("RING_POCKET_D = 2.2", "RING_POCKET_D = 4.0").replace("RING_BACK_T = 1.2", "RING_BACK_T = 2.6").replace("RING_ID = 20.0", "RING_ID = 16.0").replace("RING_POCKET_CLEAR = 0.6", "RING_POCKET_CLEAR = 0.3").replace("INLAY_CLEAR = 0.2 ", "INLAY_CLEAR = 0.0 ")
 ex = types.ModuleType("ex")
 ex.__file__ = os.path.join(HW, "export.py")
 sys.modules["ex"] = ex
@@ -19,7 +19,15 @@ CUBE, HALF, INNER, WALL, EPS = ex.CUBE, ex.HALF, ex.INNER, ex.WALL, ex.EPS
 OUT = os.path.dirname(os.path.abspath(__file__))
 
 EDGE_R = 4.0                     # outer edges and corners rounded
-RING_LIP_T, RING_APERTURE = 0.8, 30.0   # lip in front of the LED ring; the LEDs sit inside r 15
+RING_PCB_SLOT, RING_LED_SLOT = 2.0, 2.0   # ring PCB (about 1.6) and its LEDs (about 1.6), with play
+RING_LED_D = 30.4                # the LEDs sit inside r 15; the PCB edge (r 16) is held by the strips outside
+# Assembly: solder the wires to the ring, thread them through the small hole in the back plate, pull
+# them through from inside the cube, then slide the ring in sideways (from the side of the chamber that
+# faces the other half, open while the halves are apart). Turn the ring so its solder pads trail, on the
+# entry side: the hole sits there, and a groove behind the ring guides the wire while it slides.
+WIRE_HOLE, WIRE_GROOVE_W, WIRE_GROOVE_T, PAD_R = 4.0, 4.0, 1.4, 12.0
+# Side each ring comes in from, as local +y (+1) or -y (-1) of its face frame; always the side facing the other half:
+RING_SLIDE = {"right": -1, "back": 1, "left": -1}
 
 # ---- board: Waveshare dimension drawing (ESP32-S3-Touch-AMOLED-1.75) -------------
 GLASS_D = 48.96                  # cover glass, outer
@@ -91,13 +99,21 @@ def build():
     outer = Manifold.batch_hull(corners)
     shell = outer - box(-INNER, INNER, -INNER, INNER, WALL, CUBE - WALL)
     blk, _, _, air = ex.chamber_parts()
-    # LED ring: goes in from INSIDE the cube (the logo is printed in place, so the window side is closed).
-    # Through-hole for the ring PCB from the back, a 0.8 lip on the chamber side stops it; the LEDs
-    # (radius about 9.5 to 14.5) look through the aperture.
-    ring_hole = ex.cyl_x(ex.RING_OD + ex.RING_POCKET_CLEAR, ex.X_PLATE_IN - 1, ex.X_LED - RING_LIP_T, 0, ex.LOGO_Z)
-    aperture = ex.cyl_x(RING_APERTURE, ex.X_LED - RING_LIP_T - EPS, ex.X_LED + EPS, 0, ex.LOGO_Z)
-    cut = air + ring_hole + aperture
     wc = ex.window_cuts()
+    x_back = ex.X_PLATE_IN + ex.RING_BACK_T          # back plate stays closed behind the ring
+
+    def swept_disc(d, x0, x1, direction):
+        disc = ex.cyl_x(d, x0, x1, 0, ex.LOGO_Z)
+        return Manifold.batch_hull([disc, disc.translate([0, direction * 36.0, 0])])
+
+    def ring_cut(face):
+        sd = RING_SLIDE[face]
+        pcb = swept_disc(ex.RING_OD + ex.RING_POCKET_CLEAR, x_back, x_back + RING_PCB_SLOT, sd)
+        leds = swept_disc(RING_LED_D, x_back + RING_PCB_SLOT - EPS, ex.X_LED + EPS, sd)
+        hole = ex.cyl_x(WIRE_HOLE, ex.X_PLATE_IN - 1, x_back + EPS, sd * PAD_R, ex.LOGO_Z)
+        y0, y1 = sorted((sd * PAD_R, sd * 40.0))
+        groove = box(x_back - WIRE_GROOVE_T, x_back + EPS, y0, y1, ex.LOGO_Z - WIRE_GROOVE_W / 2, ex.LOGO_Z + WIRE_GROOVE_W / 2)
+        return pcb + leds + hole + groove
 
     parts = {q: {"add": [], "cut": [], "clear": [], "after": []} for q in "AB"}
     owner = {"top": "A", "front": "A", "left": "A", "bottom": "B", "back": "B", "right": "B"}
@@ -126,7 +142,7 @@ def build():
         p = owner[face]
         w = wedge(face)
         parts[p]["add"].append(rot_z(blk, ang) ^ w)
-        parts[p]["cut"] += [rot_z(cut, ang), rot_z(wc, ang)]
+        parts[p]["cut"] += [rot_z(air + ring_cut(face), ang), rot_z(wc, ang)]
         # logo printed in place from a second AMS filament (clear): it fills the window exactly;
         # the counter of the "b" stays body colour and fuses to the clear part
         wall = box(INNER - EPS, HALF, -HALF, HALF, 0, CUBE)
