@@ -311,9 +311,10 @@ def main():
     # 3) back view: USB-C socket low in the back wall
     b = render_scene([(tm["A"], navy), (tm["B"], navy)] + deco["A"] + deco["B"], S, -70, 145)
     # 4) inside of A from below (screen pocket, screw holes, clips) and inside of B from above
-    ia = render_scene([(tm["A"].copy().apply_transform(
-        np.array([[1, 0, 0, 0], [0, -1, 0, 0], [0, 0, -1, CUBE], [0, 0, 0, 1]])), "#2547a8")], S, -50, 145)
-    ib = render_scene([(tm["B"], navy), (tm["Bw"], white)], S, -45, -35)
+    flip = np.array([[1, 0, 0, 0], [0, -1, 0, 0], [0, 0, -1, CUBE], [0, 0, 0, 1]])
+    ia = render_scene([(tm[k].copy().apply_transform(flip), col) for k, col in
+                       (("A", "#2547a8"), ("Aw", white), ("Ac", "#cfe0ff"))], S, -50, 145)
+    ib = render_scene([(tm["B"], navy), (tm["Bw"], white), (tm["Bc"], "#cfe0ff")], S, -45, -35)
     sheet = Image.new("RGB", (S * 3, S * 2), (247, 247, 247))
     for i, im in enumerate([a, e, b, ia, ib]):
         sheet.paste(Image.fromarray(im), ((i % 3) * S, (i // 3) * S))
