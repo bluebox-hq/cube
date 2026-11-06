@@ -92,6 +92,9 @@ static ui_phase_t s_phase = UI_PHASE_BOOT;
 static bool s_wifi_up, s_hub_up;
 static int s_offline_s;
 static char s_ap_ssid[32];
+static int s_join_s;
+#define JOIN_TIMEOUT_S 45
+static void ap_name(char *out, size_t cap);
 
 static struct {
     bool active;
@@ -682,6 +685,21 @@ static void handle(const ev_t *ev)
             set_phase(UI_PHASE_LIVE);
             apply_state();
             paired_splash_s = -1;
+        }
+        if (s_phase == UI_PHASE_CONNECTING && !s_wifi_up && !s_have_state && ++s_join_s == JOIN_TIMEOUT_S) {
+            // Wrong SSID or password: back to the setup page, keeping the identity.
+            char note[96];
+            snprintf(note, sizeof(note), "Couldn't join \"%s\". Check the network and password.",
+                app_config_get()->wifi_ssid);
+            ESP_LOGW(TAG, "%s", note);
+            wifi_stop();
+            ap_name(s_ap_ssid, sizeof(s_ap_ssid));
+            wifi_start_ap(s_ap_ssid);
+            portal_set_note(note);
+            portal_start();
+            ui_set_setup_info(s_ap_ssid);
+            set_phase(UI_PHASE_SETUP_WIFI);
+            leds_all(CS_LED_AMBER, CS_PAT_BREATHE);
         }
         if (s_phase == UI_PHASE_LIVE) {
             if (!s_wifi_up || !s_hub_up) {

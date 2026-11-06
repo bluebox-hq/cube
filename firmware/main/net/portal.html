@@ -20,6 +20,7 @@ details{margin-top:18px;color:#8B90A0;font-size:14px}summary{cursor:pointer;padd
 <body>
 <h1>Bluebox Cube</h1>
 <p>Step 1 of 3 &middot; pick your Wi-Fi. Bluebox and GitHub tokens are never entered here.</p>
+<p id="note" class="warn"></p>
 
 <form id="f" method="post" action="/save">
   <label for="net">Wi-Fi network</label>
@@ -53,14 +54,21 @@ if (h.get('s') && h.get('d') && h.get('k')) {
   $('scope').value = h.get('s'); $('regid').value = h.get('d'); $('key').value = h.get('k'); $('pair').value = h.get('p') || '';
   history.replaceState(null, '', '/');
 }
+let saved = null; // identity already stored on the cube
 function idState() {
-  const ok = $('scope').value && $('regid').value && $('key').value;
+  const typed = $('scope').value && $('regid').value && $('key').value;
+  const ok = typed || (saved && saved.identity);
+  const name = (typed ? $('regid').value : (saved && saved.device) || '').replace(/[<>&]/g, '');
   $('idcard').innerHTML = ok
-    ? '<span class="ok">&#10003; Device identity loaded</span> &middot; ' + $('regid').value.replace(/[<>&]/g, '')
+    ? '<span class="ok">&#10003; Device identity ' + (typed ? 'loaded' : 'saved on the cube') + '</span> &middot; ' + name
     : '<span class="warn">No device identity yet.</span> Scan the setup QR from your Azure setup with this phone’s camera, or enter it below.';
   return ok;
 }
 idState();
+fetch('/info').then(r => r.json()).then(i => {
+  saved = i; idState();
+  if (i.note) $('note').textContent = i.note;
+}).catch(() => {});
 ['scope','regid','key'].forEach(i => $(i).addEventListener('input', idState));
 
 async function scan() {

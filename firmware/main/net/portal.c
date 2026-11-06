@@ -2,6 +2,7 @@
 
 #include <string.h>
 
+#include "cJSON.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
 #include "esp_system.h"
@@ -22,6 +23,12 @@ static int s_dns_sock = -1;
 extern const char PAGE[] asm("_binary_portal_html_start");
 
 static char s_scan[2048] = "[]";
+static char s_note[96];
+
+void portal_set_note(const char *note)
+{
+    strlcpy(s_note, note ? note : "", sizeof(s_note));
+}
 
 static const char DONE[] =
     "<!doctype html><html><head><meta charset=utf-8><style>body{font-family:system-ui;"
@@ -101,6 +108,23 @@ static esp_err_t scan_get(httpd_req_t *req)
     return httpd_resp_send(req, s_scan, HTTPD_RESP_USE_STRLEN);
 }
 
+static esp_err_t info_get(httpd_req_t *req)
+{
+    const app_config_t *cfg = app_config_get();
+    cJSON *o = cJSON_CreateObject();
+    cJSON_AddBoolToObject(o, "identity", app_config_has_identity());
+    cJSON_AddStringToObject(o, "device", app_config_has_identity() ? cfg->registration_id : "");
+    cJSON_AddStringToObject(o, "ssid", cfg->wifi_ssid);
+    cJSON_AddStringToObject(o, "note", s_note);
+    char *json = cJSON_PrintUnformatted(o);
+    cJSON_Delete(o);
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    esp_err_t err = httpd_resp_send(req, json ? json : "{}", HTTPD_RESP_USE_STRLEN);
+    cJSON_free(json);
+    return err;
+}
+
 static esp_err_t any_get(httpd_req_t *req)
 {
     // Captive-portal probes (Android, iOS, Windows) all land here and get redirected.
@@ -136,13 +160,16 @@ static esp_err_t save_post(httpd_req_t *req)
     form_value(body, "regid", regid, sizeof(regid));
     form_value(body, "key", key, sizeof(key));
     form_value(body, "pair", pair, sizeof(pair));
-    if (!ssid[0] || !scope[0] || !regid[0] || !key[0]) {
+    bool new_identity = scope[0] && regid[0] && key[0];
+    if (!ssid[0] || (!new_identity && !app_config_has_identity())) {
         httpd_resp_set_status(req, "400 Bad Request");
         return httpd_resp_send(req, "missing fields", HTTPD_RESP_USE_STRLEN);
     }
     app_config_set_wifi(ssid, pass);
-    app_config_set_identity(scope, regid, key);
-    app_config_set_pairing_url(pair);
+    if (new_identity) { // otherwise keep the identity saved earlier
+        app_config_set_identity(scope, regid, key);
+        app_config_set_pairing_url(pair);
+    }
     ESP_LOGI(TAG, "saved wifi=%s regid=%s", ssid, regid);
 
     httpd_resp_set_type(req, "text/html");
@@ -213,10 +240,12 @@ esp_err_t portal_start(void)
     const httpd_uri_t root = {.uri = "/", .method = HTTP_GET, .handler = root_get};
     const httpd_uri_t save = {.uri = "/save", .method = HTTP_POST, .handler = save_post};
     const httpd_uri_t scan = {.uri = "/scan", .method = HTTP_GET, .handler = scan_get};
+    const httpd_uri_t info = {.uri = "/info", .method = HTTP_GET, .handler = info_get};
     const httpd_uri_t any = {.uri = "/*", .method = HTTP_GET, .handler = any_get};
     httpd_register_uri_handler(s_httpd, &root);
     httpd_register_uri_handler(s_httpd, &save);
     httpd_register_uri_handler(s_httpd, &scan);
+    httpd_register_uri_handler(s_httpd, &info);
     httpd_register_uri_handler(s_httpd, &any);
 
     s_dns_sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
