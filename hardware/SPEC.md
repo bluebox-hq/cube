@@ -15,7 +15,7 @@ Units: mm. "Drawing" = Waveshare's dimension drawing for the ESP32-S3-Touch-AMOL
 4. **Board access**:
    - the board's USB-C takes a cable through a slot in the **top face** (flashing);
    - the on-board **PWR** and **BOOT** switches are reachable with a paper clip through slots in the bottom face. Both cannot be on the top, because the switches sit 146° from the USB-C around the rim.
-5. **Logos (Bluebox "b")** on the left, right and back walls, printed in **transparent filament**. Behind each is a **WS2812B ring** in a white-lined light chamber. The top is plain. Faces are smooth except for the logos.
+5. **Logos (Bluebox "b")** on the left, right and back walls, printed **in place with the AMS** in **transparent filament**; no separate inserts. Behind each is a **WS2812B ring** in a light chamber. The top is plain. Faces are smooth except for the logos.
 6. **Charging**:
    - A **USB-C panel socket low in the back wall**, wired to the board's header VBUS/GND. The board's AXP2101 charges the battery.
    - **No TP4056, no pogo pins, no dock.**
@@ -95,14 +95,13 @@ Screws: 3 × **M2 × 5** from inside through the enclosure tabs into the standof
 
 ## Print file (generated: `python3 hardware/split/make_3mf.py`)
 
-`bluebox-cube.3mf`: one A1 plate with both halves.
+`bluebox-cube.3mf`: one A1 plate, both halves.
 
-- **A** lies on its front, so the screen face is smooth and on the bed. **B** lies on its bottom.
-- Each half is one object with three parts, with the AMS slots pre-assigned: **1 navy** body, **2 transparent** logo, **3 white** lining.
-- Supports: tree, *everywhere*. The screw tabs in the screen cradle and the joining bosses of A overhang.
+- Each half is one object with **two parts**: AMS slot 1 is the navy body, slot 2 is the transparent logo. The logo is printed **in place**, never as a separate insert. The light chambers are body colour; a white lining would add a filament change on every chamber layer.
+- **Every layer that contains a logo costs a filament change** (about 1 min on the A1 with purge). So a logo is laid flat on the bed wherever possible: about 12 layers for a flat logo, about 300 for a standing one.
+- **A** lies on its left face, so the left logo is flat. **B** lies on its right face, so the right logo is flat and the back logo stands.
+- Supports: tree, *everywhere*, because the screen cradle, the bosses and the battery guides overhang in this orientation.
 - If Bambu Studio does not pick up the filament per part, right-click the part → Change filament.
-
-`concept.py` alone also writes the six STLs (body / logo-clear / lining-white per half) with one origin.
 
 ## Open
 

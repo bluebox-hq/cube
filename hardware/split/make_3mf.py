@@ -1,5 +1,9 @@
-"""One Bambu Studio project file: both halves on one A1 plate, each half one object with three parts
-(body / clear logo / white lining) and the AMS filament already assigned (1 navy, 2 clear, 3 white)."""
+"""One Bambu Studio project file: both halves on one A1 plate, each half one object with two parts
+(navy body, clear logo printed in place by the AMS). The light chambers are body colour: a third
+filament on every chamber layer doubled the colour changes.
+
+Orientation keeps the logos flat on the bed where possible: every layer that holds a logo costs a
+filament change, so a logo lying flat costs about 12 layers, a standing one about 280."""
 import os
 import zipfile
 
@@ -9,15 +13,16 @@ import concept as c
 
 OUT = os.path.dirname(os.path.abspath(__file__))
 PLATE = 256.0
-FILAMENTS = {"body": 1, "logo": 2, "lining": 3}
+FILAMENTS = {"body": 1, "logo": 2}
 
 
 def place(half):
-    """Print orientation: A lies on its front (screen side down, smooth), B on its bottom."""
-    if half == "A":
-        rx = np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]], float)   # +90 deg about X: front (y=-45) -> z
-        return lambda v: (v - [0, 0, c.HALF]) @ rx.T + [PLATE / 2 - 50, PLATE / 2, c.HALF]
-    return lambda v: v + [PLATE / 2 + 50, PLATE / 2, 0]
+    """A on its left face (left logo flat), B on its right face (right logo flat; the back logo stands)."""
+    sign = -1.0 if half == "A" else 1.0          # rotate about Y so that x = -45 (A) / +45 (B) lands on z = 0
+    t = np.radians(-90.0 if half == "A" else 90.0)
+    ry = np.array([[np.cos(t), 0, np.sin(t)], [0, 1, 0], [-np.sin(t), 0, np.cos(t)]])
+    dx = PLATE / 2 + sign * 50
+    return lambda v: (v - [0, 0, c.HALF]) @ ry.T + [dx, PLATE / 2, c.HALF]
 
 
 def mesh_xml(oid, name, tm):
@@ -34,7 +39,7 @@ def main():
     for half, (body, lining, logo) in out.items():
         f = place(half)
         parts = []
-        for kind, solid in (("body", body), ("logo", logo), ("lining", lining)):
+        for kind, solid in (("body", body + lining), ("logo", logo)):
             tm = c.ex.to_trimesh(solid)
             tm.vertices = f(np.asarray(tm.vertices))
             objs.append(mesh_xml(oid, f"{half}-{kind}", tm))
