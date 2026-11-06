@@ -55,7 +55,8 @@ typedef enum {
     EV_DEMO,
     EV_SELF_PAIRING, // self-registration: code from DeviceHello, page URL in s_self_pair_url
     EV_SELF_APPROVED,
-    EV_CLOUD_UNREACHABLE,
+    EV_NEED_CLOUD_CODE, // no cloud address, or it did not answer: s_cloud_note says why
+    EV_CLOUD_CODE, // typed on the cube, in ev.text
     EV_TICK
 } ev_type_t;
 
@@ -85,6 +86,7 @@ typedef struct {
 static QueueHandle_t s_queue;
 static EventGroupHandle_t s_net_bits;
 #define BIT_WIFI_UP BIT0
+#define BIT_CLOUD_SET BIT1
 
 static cube_state_t s_pending_state; // written by the MQTT task, consumed by main under s_state_lock
 static cube_report_t s_pending_report;
@@ -261,6 +263,13 @@ static void ui_demo(void)
     post_type(EV_DEMO);
 }
 
+static void ui_cloud_code(const char *code)
+{
+    ev_t ev = {.type = EV_CLOUD_CODE};
+    strlcpy(ev.text, code, sizeof(ev.text));
+    post(&ev);
+}
+
 static void ui_screen_changed(const char *id)
 {
     ev_t ev = {.type = EV_SCREEN};
@@ -418,9 +427,16 @@ static void net_task(void *arg)
         // Self-registration: the cube makes its own id and key and waits for the owner's approval.
         app_config_ensure_self_identity();
         ui_set_identity(cfg->wifi_ssid, cfg->registration_id);
-        ui_set_status("registering with your cloud...");
         int failures = 0;
         while (!hub[0]) {
+            if (!cfg->cloud_url[0]) {
+                // No cloud baked in or saved: the owner types the code scripts/deploy.sh printed.
+                xEventGroupClearBits(s_net_bits, BIT_CLOUD_SET);
+                post_type(EV_NEED_CLOUD_CODE);
+                xEventGroupWaitBits(s_net_bits, BIT_CLOUD_SET, pdTRUE, pdTRUE, portMAX_DELAY);
+                failures = 0;
+            }
+            ui_set_status("registering with your cloud...");
             cloud_hello_t r;
             if (cloud_hello(cfg->cloud_url, cfg->registration_id, cfg->device_key, &r)) {
                 if (r.status == CLOUD_APPROVED) {
@@ -440,11 +456,18 @@ static void net_task(void *arg)
                 snprintf(line, sizeof(line), "%s - retrying", r.error);
                 ui_set_status(line);
                 if (++failures >= 3 && r.status == CLOUD_ERROR) {
-                    // Most likely a wrong cloud address: back to the setup page to fix it.
-                    snprintf(s_cloud_note, sizeof(s_cloud_note),
-                        "Could not reach your cloud (%s). Check the address under Advanced.", r.error);
-                    post_type(EV_CLOUD_UNREACHABLE);
-                    vTaskDelete(NULL);
+                    // Most likely a wrong code: forget it and ask again.
+                    const char *host =
+                        strstr(cfg->cloud_url, "://") ? strstr(cfg->cloud_url, "://") + 3 : cfg->cloud_url;
+                    char name[48];
+                    strlcpy(name, host, sizeof(name));
+                    char *dot = strchr(name, '.');
+                    if (dot) {
+                        *dot = '\0';
+                    }
+                    snprintf(s_cloud_note, sizeof(s_cloud_note), "%s did not answer - check the code", name);
+                    app_config_clear_cloud_url();
+                    continue;
                 }
                 vTaskDelay(pdMS_TO_TICKS(15000));
             }
@@ -717,17 +740,21 @@ static void handle(const ev_t *ev)
         }
         break;
     }
-    case EV_CLOUD_UNREACHABLE:
+    case EV_NEED_CLOUD_CODE:
         if (!s_have_state) {
-            wifi_stop();
-            ap_name(s_ap_ssid, sizeof(s_ap_ssid));
-            wifi_start_ap(s_ap_ssid);
-            portal_set_note(s_cloud_note);
-            portal_start();
-            ui_set_setup_info(s_ap_ssid);
-            set_phase(UI_PHASE_SETUP_WIFI);
-            leds_all(CS_LED_AMBER, CS_PAT_BREATHE);
+            set_phase(UI_PHASE_CLOUD_CODE);
+            ui_set_status(s_cloud_note[0] ? s_cloud_note : "from the cloud deployment");
+            leds_all(s_cloud_note[0] ? CS_LED_AMBER : CS_LED_WHITE, CS_PAT_BREATHE);
         }
+        break;
+    case EV_CLOUD_CODE:
+        app_config_set_cloud_url(ev->text);
+        s_cloud_note[0] = '\0';
+        ESP_LOGI(TAG, "cloud %s", app_config_get()->cloud_url);
+        set_phase(UI_PHASE_CONNECTING);
+        ui_set_status("registering with your cloud...");
+        leds_all(CS_LED_BLUE, CS_PAT_SPIN);
+        xEventGroupSetBits(s_net_bits, BIT_CLOUD_SET);
         break;
     case EV_SELF_APPROVED:
         if (!s_have_state) {
@@ -820,6 +847,7 @@ void app_main(void)
         .on_hold_cancel = ui_hold_cancel,
         .on_screen = ui_screen_changed,
         .on_demo = ui_demo,
+        .on_cloud_code = ui_cloud_code,
     };
     ui_init(&handlers);
     leds_init();

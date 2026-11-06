@@ -40,11 +40,12 @@ Managed components are resolved from the ESP Component Registry (`main/idf_compo
 ## First boot
 
 1. No Wi-Fi saved → the cube opens `Bluebox-Cube-XXXX` and shows a QR code to join it. The setup page (`net/portal.html`, `http://192.168.4.1/`) lists the networks the cube scanned; pick one and type its password. Nothing else. If the cube cannot join within 45 s it reopens the setup page and says why.
-2. Wi-Fi → SNTP → **self-registration**: the cube makes its own id (`cube-<mac>`) and a random 32-byte key, kept in NVS, and calls `POST <cloud>/api/devices/hello` (`net/cloud.c`). The cloud keeps the key in Key Vault and answers with a pairing code.
-3. The screen shows the code and a QR to `<cloud>/api/pair?code=…`. On the phone (normal internet) sign in, enter the Bluebox token and the GitHub installation, Pair. The cloud creates the device in IoT Hub with the cube's key; the next hello returns the hub and the cube connects over MQTT.
-4. First `desired.cube` → greeting, then the live screens.
+2. Wi-Fi → SNTP → if the cube has no cloud address, it shows a keyboard for the **cloud code**: three characters that `scripts/deploy.sh` printed, meaning `https://bbcube-<code>.azurewebsites.net`. If that cloud does not answer three times the cube forgets the code and asks again.
+3. **Self-registration**: the cube makes its own id (`cube-<mac>`) and a random 32-byte key, kept in NVS, and calls `POST <cloud>/api/devices/hello` (`net/cloud.c`). The cloud keeps the key in Key Vault and answers with a pairing code.
+4. The screen shows the pairing code and a QR to `<cloud>/api/pair?code=…`. On the phone (normal internet) sign in, enter the Bluebox token and the GitHub installation, Pair. The cloud creates the device in IoT Hub with the cube's key; the next hello returns the hub and the cube connects over MQTT.
+5. First `desired.cube` → greeting, then the live screens.
 
-`<cloud>` is `CONFIG_CUBE_CLOUD_URL` (release builds take the repository variable `CUBE_CLOUD_URL`) or the "Your cloud" field under Advanced on the setup page. A manual DPS identity (Advanced, or the QR from `scripts/cube-setup-qr.sh`) still works and skips self-registration.
+`<cloud>` is `CONFIG_CUBE_CLOUD_URL` (release builds take the repository variable `CUBE_CLOUD_URL`), the code typed on the cube, or the "Cloud code" field under Advanced on the setup page. All three accept the code, a host name or a full URL. A manual DPS identity (Advanced, or the QR from `scripts/cube-setup-qr.sh`) still works and skips self-registration.
 
 Holding BOOT for 5 s erases Wi-Fi and identity.
 

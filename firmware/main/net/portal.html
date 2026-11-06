@@ -35,7 +35,7 @@ details{margin-top:18px;color:#8B90A0;font-size:14px}summary{cursor:pointer;padd
   <div class="card" id="idcard"></div>
   <details id="manual">
     <summary>Advanced</summary>
-    <label for="cloud">Your cloud (Functions URL)</label><input id="cloud" name="cloud" maxlength="120" placeholder="https://&lt;name&gt;.azurewebsites.net" autocomplete="off" inputmode="url">
+    <label for="cloud">Cloud code</label><input id="cloud" name="cloud" maxlength="120" placeholder="3 characters, e.g. K7P (or a Functions URL)" autocomplete="off" autocapitalize="characters">
     <p>The fields below are only for a manual DPS identity.</p>
     <label for="scope">DPS ID scope</label><input id="scope" name="scope" maxlength="15" placeholder="0ne00XXXXXX" autocomplete="off">
     <label for="regid">Device id</label><input id="regid" name="regid" maxlength="120" autocomplete="off">
@@ -61,13 +61,14 @@ const esc = v => String(v || '').replace(/[<>&"]/g, '');
 function idState() {
   const typed = $('scope').value && $('regid').value && $('key').value;
   let cloud = ($('cloud').value || (saved && saved.cloud) || '').trim();
+  if (/^[a-z0-9]{3}$/i.test(cloud)) cloud = 'bbcube-' + cloud.toLowerCase();
   if (cloud && !cloud.includes('://')) cloud = 'https://' + cloud;
   if (cloud && !cloud.replace(/^https?:\/\//, '').split('/')[0].includes('.')) cloud = cloud.replace(/\/+$/, '') + '.azurewebsites.net';
-  let html, ok = true;
+  let html, ok = true; // ok stays true: without a cloud the cube asks for the code itself
   if (typed) html = '<span class="ok">&#10003; Device identity loaded</span> &middot; ' + esc($('regid').value);
   else if (saved && saved.identity) html = '<span class="ok">&#10003; Device identity saved on the cube</span> &middot; ' + esc(saved.device);
   else if (cloud) html = '<span class="ok">&#10003; Registers itself</span> with ' + esc(cloud.replace(/^https?:\/\//, '')) + ' after it joins Wi-Fi. Then approve the code on its screen.';
-  else { ok = false; html = '<span class="warn">No cloud address.</span> Open Advanced and enter your Functions URL.'; }
+  else html = 'After it joins Wi-Fi the cube asks for your <b>cloud code</b> (3 characters from the deployment). You can also enter it under Advanced.';
   $('idcard').innerHTML = html;
   return ok;
 }
@@ -102,7 +103,7 @@ $('f').addEventListener('submit', e => {
   const ssid = $('net').value === '__other' ? $('other').value.trim() : $('net').value;
   $('ssid').value = ssid;
   if (!ssid) { e.preventDefault(); $('err').textContent = 'Pick a Wi-Fi network.'; return; }
-  if (!idState()) { e.preventDefault(); $('manual').open = true; $('err').textContent = 'Enter your cloud address under Advanced.'; }
+  idState();
 });
 </script>
 </body>

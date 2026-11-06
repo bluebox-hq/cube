@@ -162,6 +162,62 @@ screen_t screen_connecting(lv_obj_t *parent, const char *status)
     return s;
 }
 
+// Same alphabet as scripts/deploy.sh: no i, l, o, 0, 1.
+static const char *const CODE_KEYS[] = {"A", "B", "C", "D", "E", "F", "\n", "G", "H", "J", "K", "M", "N",
+    "\n", "P", "Q", "R", "S", "T", "U", "\n", "V", "W", "X", "Y", "Z", "2", "\n", "3", "4", "5", "6", "7",
+    "8", "\n", "9", LV_SYMBOL_BACKSPACE, "OK", ""};
+
+screen_t screen_cloud_code(lv_obj_t *parent, const char *typed, const char *note, lv_event_cb_t on_key)
+{
+    screen_t s = base(parent);
+    lv_obj_t *h = theme_label(s.root, "YOUR CLOUD CODE", F_14, C_TEXT);
+    lv_obj_set_style_text_letter_space(h, 2, 0);
+    lv_obj_align(h, LV_ALIGN_TOP_MID, 0, 44);
+
+    size_t n = typed ? strlen(typed) : 0;
+    for (int i = 0; i < 3; i++) {
+        lv_obj_t *box = lv_obj_create(s.root);
+        lv_obj_remove_style_all(box);
+        lv_obj_set_size(box, 52, 60);
+        lv_obj_set_pos(box, SCREEN_W / 2 - 88 + i * 62, 68);
+        lv_obj_set_style_radius(box, 10, 0);
+        lv_obj_set_style_bg_opa(box, LV_OPA_COVER, 0);
+        lv_obj_set_style_bg_color(box, C(C_SURFACE), 0);
+        lv_obj_set_style_border_width(box, 2, 0);
+        lv_obj_set_style_border_color(box, C((size_t)i == n ? C_BLUE : C_LINE2), 0);
+        lv_obj_remove_flag(box, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+        char c[2] = {(size_t)i < n ? typed[i] : '\0', '\0'};
+        s.slots[i] = theme_label(box, c, F_32, C_TEXT);
+        lv_obj_center(s.slots[i]);
+    }
+    s.status = theme_center(s.root, note && note[0] ? note : "from the cloud deployment", F_12, C_MUTED, 134);
+    lv_obj_set_width(s.status, 300);
+    lv_obj_set_x(s.status, (SCREEN_W - 300) / 2);
+
+    lv_obj_t *kb = lv_buttonmatrix_create(s.root);
+    lv_buttonmatrix_set_map(kb, CODE_KEYS);
+    lv_buttonmatrix_set_button_width(kb, 32, 2); // last row: 9, backspace, wide OK
+    lv_obj_set_size(kb, 300, 252);
+    lv_obj_set_pos(kb, (SCREEN_W - 300) / 2, 156);
+    lv_obj_set_style_bg_opa(kb, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(kb, 0, 0);
+    lv_obj_set_style_pad_all(kb, 0, 0);
+    lv_obj_set_style_pad_gap(kb, 6, 0);
+    lv_obj_set_style_bg_color(kb, C(C_SURFACE), LV_PART_ITEMS);
+    lv_obj_set_style_bg_opa(kb, LV_OPA_COVER, LV_PART_ITEMS);
+    lv_obj_set_style_bg_color(kb, C(C_BLUE_BTN), LV_PART_ITEMS | LV_STATE_PRESSED);
+    lv_obj_set_style_radius(kb, 10, LV_PART_ITEMS);
+    lv_obj_set_style_border_width(kb, 1, LV_PART_ITEMS);
+    lv_obj_set_style_border_color(kb, C(C_LINE2), LV_PART_ITEMS);
+    lv_obj_set_style_shadow_width(kb, 0, LV_PART_ITEMS);
+    lv_obj_set_style_text_color(kb, C(C_TEXT), LV_PART_ITEMS);
+    lv_obj_set_style_text_font(kb, F_20, LV_PART_ITEMS);
+    if (on_key) {
+        lv_obj_add_event_cb(kb, on_key, LV_EVENT_VALUE_CHANGED, NULL);
+    }
+    return s;
+}
+
 screen_t screen_pairing(lv_obj_t *parent, const char *url, const char *code, int seconds_left)
 {
     screen_t s = base(parent);

@@ -41,6 +41,7 @@ static char s_device_id[64];
 static char s_pair_url[256], s_pair_code[16];
 static int s_pair_seconds;
 static char s_status[96];
+static char s_cloud_code[4];
 
 static screen_t s_scr; // current content screen
 static lv_obj_t *s_overlay; // offline / paused overlay above the content
@@ -200,6 +201,44 @@ static void on_demo_button(lv_event_t *e)
     }
 }
 
+static void on_code_key(lv_event_t *e)
+{
+    lv_obj_t *kb = lv_event_get_target(e);
+    uint32_t id = lv_buttonmatrix_get_selected_button(kb);
+    const char *txt = id == LV_BUTTONMATRIX_BUTTON_NONE ? NULL : lv_buttonmatrix_get_button_text(kb, id);
+    if (!txt) {
+        return;
+    }
+    size_t n = strlen(s_cloud_code);
+    if (!strcmp(txt, LV_SYMBOL_BACKSPACE)) {
+        if (n > 0) {
+            s_cloud_code[n - 1] = '\0';
+        }
+    } else if (!strcmp(txt, "OK")) {
+        if (n == 3 && s_h.on_cloud_code) {
+            char code[4];
+            for (int i = 0; i < 4; i++) {
+                code[i] = (char)((s_cloud_code[i] >= 'A' && s_cloud_code[i] <= 'Z') ? s_cloud_code[i] + 32
+                                                                                    : s_cloud_code[i]);
+            }
+            s_h.on_cloud_code(code);
+        }
+        return;
+    } else if (n < 3 && strlen(txt) == 1) {
+        s_cloud_code[n] = txt[0];
+        s_cloud_code[n + 1] = '\0';
+    }
+    n = strlen(s_cloud_code);
+    for (int i = 0; i < 3; i++) {
+        if (s_scr.slots[i]) {
+            char c[2] = {i < (int)n ? s_cloud_code[i] : '\0', '\0'};
+            lv_label_set_text(s_scr.slots[i], c);
+            lv_obj_set_style_border_color(
+                lv_obj_get_parent(s_scr.slots[i]), C(i == (int)n ? C_BLUE : C_LINE2), 0);
+        }
+    }
+}
+
 static void on_report_button(lv_event_t *e)
 {
     if (!tapped()) {
@@ -288,6 +327,9 @@ static screen_t build_content(lv_obj_t *parent)
     case UI_PHASE_SETUP_WIFI:
         set_screen_id("setup_wifi");
         return screen_setup_wifi(parent, s_ap_ssid, on_demo_button);
+    case UI_PHASE_CLOUD_CODE:
+        set_screen_id("cloud_code");
+        return screen_cloud_code(parent, s_cloud_code, s_status, on_code_key);
     case UI_PHASE_CONNECTING:
         set_screen_id("connecting");
         return screen_connecting(parent, s_status);
@@ -451,6 +493,9 @@ void ui_set_phase(ui_phase_t phase)
     lock();
     if (phase != s_phase) {
         s_phase = phase;
+        if (phase == UI_PHASE_CLOUD_CODE) {
+            s_cloud_code[0] = '\0';
+        }
         if (phase == UI_PHASE_LIVE) {
             s_detail = DETAIL_NONE;
         }

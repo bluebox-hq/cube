@@ -7,6 +7,11 @@ targetScope = 'resourceGroup'
 @maxLength(10)
 param name string = 'bbcube'
 
+@description('Cloud code: three characters the cube is told once. The Functions app becomes <name>-<cloudCode>.azurewebsites.net.')
+@minLength(3)
+@maxLength(3)
+param cloudCode string
+
 @description('Azure region.')
 param location string = resourceGroup().location
 
@@ -133,7 +138,7 @@ resource plan 'Microsoft.Web/serverfarms@2023-12-01' = {
 }
 
 resource functions 'Microsoft.Web/sites@2023-12-01' = {
-  name: '${name}-func-${suffix}'
+  name: '${name}-${toLower(cloudCode)}'
   location: location
   tags: tags
   kind: 'functionapp,linux'
@@ -234,6 +239,7 @@ resource insightsRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
 
 // ---- outputs ----------------------------------------------------------------------------------
 
+output cloudCode string = toLower(cloudCode)
 output functionsName string = functions.name
 output functionsHostName string = functions.properties.defaultHostName
 output iotHubHostName string = hub.properties.hostName

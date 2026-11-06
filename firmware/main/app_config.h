@@ -29,7 +29,10 @@ bool app_config_has_identity(void);
 bool app_config_has_device_key(void);
 // Generates "cube-<mac>" and a random 32-byte key once and keeps them in NVS.
 esp_err_t app_config_ensure_self_identity(void);
+// Accepts the 3-character cloud code (bbcube-<code>.azurewebsites.net), a host name or a URL.
 esp_err_t app_config_set_cloud_url(const char *url);
+// Forget a cloud address that did not answer; the cube asks for the code again.
+esp_err_t app_config_clear_cloud_url(void);
 esp_err_t app_config_set_wifi(const char *ssid, const char *pass);
 esp_err_t app_config_set_identity(const char *id_scope, const char *registration_id, const char *device_key);
 esp_err_t app_config_set_assigned_hub(const char *hub);

@@ -17,6 +17,8 @@ static const char *NS = "cube";
 
 static app_config_t s_cfg;
 
+static void normalize_cloud(char *dst, size_t cap, const char *in);
+
 static void load_str(nvs_handle_t h, const char *key, char *dst, size_t cap)
 {
     size_t len = cap;
@@ -70,7 +72,7 @@ esp_err_t app_config_init(void)
     load_str(h, "cloud", s_cfg.cloud_url, sizeof(s_cfg.cloud_url));
     nvs_close(h);
     if (!s_cfg.cloud_url[0]) {
-        strlcpy(s_cfg.cloud_url, CONFIG_CUBE_CLOUD_URL, sizeof(s_cfg.cloud_url));
+        normalize_cloud(s_cfg.cloud_url, sizeof(s_cfg.cloud_url), CONFIG_CUBE_CLOUD_URL);
     }
     ESP_LOGI(TAG, "wifi=%s identity=%s hub=%s", app_config_has_wifi() ? "yes" : "no",
         app_config_has_identity() ? "yes" : "no", s_cfg.assigned_hub[0] ? s_cfg.assigned_hub : "-");
@@ -146,21 +148,48 @@ esp_err_t app_config_ensure_self_identity(void)
     return err == ESP_OK ? save_str("key", s_cfg.device_key) : err;
 }
 
+// "k7p" (cloud code from scripts/deploy.sh), "name", "name.azurewebsites.net" or a full URL.
+static void normalize_cloud(char *dst, size_t cap, const char *in)
+{
+    char v[APP_CFG_STR];
+    size_t j = 0;
+    for (size_t i = 0; in[i] && j + 1 < sizeof(v); i++) {
+        if (in[i] != ' ') {
+            v[j++] = (in[i] >= 'A' && in[i] <= 'Z' && !strstr(in, "://")) ? (char)(in[i] + 32) : in[i];
+        }
+    }
+    v[j] = '\0';
+    bool code = j == 3;
+    for (size_t i = 0; code && i < j; i++) {
+        code = (v[i] >= 'a' && v[i] <= 'z') || (v[i] >= '0' && v[i] <= '9');
+    }
+    if (code) {
+        snprintf(dst, cap, "https://bbcube-%s.azurewebsites.net", v);
+        return;
+    }
+    const char *scheme = strstr(v, "://") ? "" : "https://";
+    const char *host = strstr(v, "://") ? strstr(v, "://") + 3 : v;
+    const char *suffix = (!host[0] || strchr(host, '.')) ? "" : ".azurewebsites.net";
+    snprintf(dst, cap, "%s%s%s", v[0] ? scheme : "", v, v[0] ? suffix : "");
+    size_t n = strlen(dst);
+    while (n > 0 && dst[n - 1] == '/') {
+        dst[--n] = '\0';
+    }
+}
+
 esp_err_t app_config_set_cloud_url(const char *url)
 {
     if (!url || !url[0]) {
         return ESP_OK; // keep the build default
     }
-    // Accept "name", "name.azurewebsites.net" or a full URL.
-    const char *scheme = strstr(url, "://") ? "" : "https://";
-    const char *host = strstr(url, "://") ? strstr(url, "://") + 3 : url;
-    const char *suffix = strchr(host, '.') ? "" : ".azurewebsites.net";
-    snprintf(s_cfg.cloud_url, sizeof(s_cfg.cloud_url), "%s%s%s", scheme, url, suffix);
-    size_t n = strlen(s_cfg.cloud_url);
-    while (n > 0 && s_cfg.cloud_url[n - 1] == '/') {
-        s_cfg.cloud_url[--n] = '\0';
-    }
+    normalize_cloud(s_cfg.cloud_url, sizeof(s_cfg.cloud_url), url);
     return save_str("cloud", s_cfg.cloud_url);
+}
+
+esp_err_t app_config_clear_cloud_url(void)
+{
+    s_cfg.cloud_url[0] = '\0';
+    return save_str("cloud", "");
 }
 
 esp_err_t app_config_set_assigned_hub(const char *hub)

@@ -5,6 +5,25 @@ Placeholders are in `<angle-brackets>`. Nothing here is a secret; secrets go to 
 
 Names used below: `<rg>` resource group, `<name>` the Bicep prefix (default `bbcube`, `infra/main.bicepparam`), `<functions-name>` / `<functions-host>` / `<hub-name>` / `<dps-name>` / `<kv-name>` / `<storage-name>` the Bicep outputs, `<device-id>` the cube's IoT Hub device id (also its DPS registration id).
 
+## 0. Quick path: `scripts/deploy.sh`
+
+In Azure Cloud Shell (Bash), with the GitHub App created (section 3) and its private key uploaded to `~`:
+
+```sh
+git clone https://github.com/pawel-siwek/bluebox-cube.git ~/bluebox-cube 2>/dev/null; cd ~/bluebox-cube && git pull -q
+GH_APP_ID=<github-app-id> bash scripts/deploy.sh
+```
+
+The script does sections 2 and 4–6 in one go and is safe to run again. It picks a random **cloud code**, three characters from `abcdefghjkmnpqrstuvwxyz23456789`, checks that `bbcube-<code>.azurewebsites.net` is free and keeps the code in `~/bbcube.env`, so later runs update the same app. At the end it prints:
+
+```
+CLOUD CODE: K7P
+```
+
+Type that code on the cube when it asks (it asks after joining Wi-Fi, unless the firmware was built with `CUBE_CLOUD_URL`; the repository variable may hold the code too). Then set the GitHub App webhook URL to the printed `https://bbcube-<code>.azurewebsites.net/api/webhooks/github`. Older Functions apps in the resource group are listed, not deleted.
+
+The sections below are the same steps by hand.
+
 ## 1. Prerequisites and local tools
 
 | Tool | Why | Check |
