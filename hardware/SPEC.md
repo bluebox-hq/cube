@@ -68,9 +68,9 @@ Screws: 3 × **M2 × 5** from inside through the enclosure tabs into the standof
 | Item | Value |
 |---|---|
 | Type | round **press-in** panel USB-C receptacle with two leads (red, black): **power only, no data** |
-| Enclosure | round hole in the back wall at x = 31, z = 16, beside the back light chamber and above the battery. **Ø 12.0 is a placeholder** until the socket is measured |
+| Seller drawing | **flange Ø 14.50, overall length 16.70**; scaled off the same drawing (not dimensioned): body Ø ≈ 10.3, flange ≈ 2.2, clips span ≈ 14 |
+| Enclosure | hole **Ø 10.8** (body + 0.5) in the back wall at x = 27.5, z = 15: the flange stays on the flat face, clear of the back logo, the body clear of the battery. Confirm with `socket-test.stl` (`python3 hardware/split/socket_test.py`): holes 10.8 / 11.5 / 12.2 (1, 2, 3 notches) in a 2.4 and a 1.2 wall |
 | Wiring | red → header **VBUS**, black → header **GND** (the two pins at the end of the header); check red = + with a meter |
-| Dimensions | **TO MEASURE**: body diameter where it passes the wall, flange diameter, and the panel thickness its clips are made for |
 | Note | may not power from a USB-C → USB-C charger if it lacks the 5.1 kΩ CC resistors; a USB-A → USB-C cable always works |
 
 ### Tact switch TS12-050 (TYP-63), 5 pcs, owned

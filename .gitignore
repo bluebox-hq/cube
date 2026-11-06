@@ -34,3 +34,4 @@ Thumbs.db
 .claude/worktrees/
 hardware/split/*.stl
 hardware/split/*.3mf
+hardware/split/socket-test.stl

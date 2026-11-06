@@ -50,9 +50,12 @@ STANDOFFS = [(0.0, 20.50), (13.75, -14.70), (-13.75, -14.70)]
 # battery: Akyga Li-Pol 3500 mAh 1S, 68 x 55 x 6.7 mm
 BAT_L, BAT_W, BAT_T = 68.0, 55.0, 6.7          # Akyga 3500 mAh 1S
 # USB-C panel socket in the back wall, low
-# Round press-in USB-C socket (two leads, power only). Diameter TO MEASURE; 12.0 is a placeholder.
-SOCK_D = 12.0                    # hole for the socket body
-SOCK_X, SOCK_Z = 31.0, 16.0      # low on the back wall, beside the back light chamber, above the battery
+# Round press-in USB-C socket, two leads (power only). Seller drawing: flange O 14.50, overall length 16.70.
+# Not dimensioned there, scaled off the same drawing: body O ~10.3, flange ~2.2 thick, clips span ~14.
+# Hole = body + 0.5; confirm with socket-test.stl (holes 10.8 / 11.5 / 12.2 in 2.4 and 1.2 walls).
+SOCK_FLANGE_D, SOCK_LEN, SOCK_BODY_D = 14.5, 16.7, 10.3
+SOCK_D = 10.8
+SOCK_X, SOCK_Z = 27.5, 15.0      # flange clear of the rounded edge and the back logo; body clear of the battery
 # joint
 JOIN_SCREWS = [(-33.5, -33.5), (33.5, -33.5), (-33.5, 33.5)]   # bosses on A, screws from the bottom; clear of battery and pin slots
 PINS = [(0.0, 36.4), (36.4, 0.0), (31.5, 31.5)]                # B's back/right walls -> A's top plate
@@ -204,7 +207,11 @@ def build():
 
     # --- USB-C panel socket low in the back wall: round, pressed in from outside
     hole = Manifold.cylinder(10, SOCK_D / 2, SOCK_D / 2, 64).rotate([-90, 0, 0]).translate([SOCK_X, INNER - 2, SOCK_Z])
-    parts["B"]["cut"].append(hole)   # panel recess for the clips: only once the socket is measured
+    parts["B"]["cut"].append(hole)
+    # room for the body inside (it notches the back light chamber's side wall; harmless, inside the cube)
+    body = (Manifold.cylinder(SOCK_LEN, SOCK_BODY_D / 2 + 1.0, SOCK_BODY_D / 2 + 1.0, 64).rotate([-90, 0, 0])
+            .translate([SOCK_X, INNER - SOCK_LEN, SOCK_Z]))
+    parts["B"]["cut"].append(body ^ box(-HALF, HALF, -HALF, INNER, WALL + 0.5, CUBE))
 
     # --- joint: bosses on A, screws from the bottom; pins from B into A's top plate
     for x, y in JOIN_SCREWS:
