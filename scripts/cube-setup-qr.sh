@@ -3,10 +3,16 @@
 # cube's Bluebox-Cube-XXXX network; the setup page opens with the device identity
 # filled in (in the URL fragment, which never leaves the phone).
 #
-#   source ~/bbcube.env && bash scripts/cube-setup-qr.sh [device-id]
+#   bash scripts/cube-setup-qr.sh [device-id]      (reads ~/bbcube.env)
 #
 # Needs RG, DPS, SCOPE, FUNC, HOST (written by the deployment steps in docs/deploy.md).
 set -euo pipefail
+if [ -f "$HOME/bbcube.env" ] && [ -z "${RG:-}" ]; then
+  set -a
+  # shellcheck disable=SC1091
+  . "$HOME/bbcube.env"
+  set +a
+fi
 DEVICE="${1:-${DEVICE:-cube-01}}"
 : "${RG:?}" "${DPS:?}" "${SCOPE:?}" "${FUNC:?}" "${HOST:?}"
 
