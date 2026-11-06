@@ -107,6 +107,12 @@ def build():
     corners = [Manifold.sphere(EDGE_R, 48).translate([sx * (HALF - EDGE_R), sy * (HALF - EDGE_R), z])
                for sx in (-1, 1) for sy in (-1, 1) for z in (EDGE_R, CUBE - EDGE_R)]
     outer = Manifold.batch_hull(corners)
+    # The edges around the left and right faces lie on the print bed: a round edge there leans out
+    # ~50 deg from the very first layer and curls up. Make those edges a 45 deg chamfer instead.
+    e = EDGE_R
+    pts = [(sx * (HALF - e), sy * HALF, z) for sx in (-1, 1) for sy in (-1, 1) for z in (0.0, CUBE)]
+    pts += [(sx * HALF, sy * (HALF - e), z) for sx in (-1, 1) for sy in (-1, 1) for z in (e, CUBE - e)]
+    outer = outer ^ Manifold.hull_points(pts)
     shell = outer - box(-INNER, INNER, -INNER, INNER, WALL, CUBE - WALL)
     blk, _, _, air = ex.chamber_parts()
     wc = ex.window_cuts()
