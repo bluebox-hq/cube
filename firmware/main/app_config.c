@@ -151,7 +151,11 @@ esp_err_t app_config_set_cloud_url(const char *url)
     if (!url || !url[0]) {
         return ESP_OK; // keep the build default
     }
-    copy(s_cfg.cloud_url, sizeof(s_cfg.cloud_url), url);
+    // Accept "name", "name.azurewebsites.net" or a full URL.
+    const char *scheme = strstr(url, "://") ? "" : "https://";
+    const char *host = strstr(url, "://") ? strstr(url, "://") + 3 : url;
+    const char *suffix = strchr(host, '.') ? "" : ".azurewebsites.net";
+    snprintf(s_cfg.cloud_url, sizeof(s_cfg.cloud_url), "%s%s%s", scheme, url, suffix);
     size_t n = strlen(s_cfg.cloud_url);
     while (n > 0 && s_cfg.cloud_url[n - 1] == '/') {
         s_cfg.cloud_url[--n] = '\0';

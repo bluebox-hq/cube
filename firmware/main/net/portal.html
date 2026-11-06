@@ -60,7 +60,9 @@ let saved = null; // what the cube already knows (/info)
 const esc = v => String(v || '').replace(/[<>&"]/g, '');
 function idState() {
   const typed = $('scope').value && $('regid').value && $('key').value;
-  const cloud = $('cloud').value || (saved && saved.cloud) || '';
+  let cloud = ($('cloud').value || (saved && saved.cloud) || '').trim();
+  if (cloud && !cloud.includes('://')) cloud = 'https://' + cloud;
+  if (cloud && !cloud.replace(/^https?:\/\//, '').split('/')[0].includes('.')) cloud = cloud.replace(/\/+$/, '') + '.azurewebsites.net';
   let html, ok = true;
   if (typed) html = '<span class="ok">&#10003; Device identity loaded</span> &middot; ' + esc($('regid').value);
   else if (saved && saved.identity) html = '<span class="ok">&#10003; Device identity saved on the cube</span> &middot; ' + esc(saved.device);

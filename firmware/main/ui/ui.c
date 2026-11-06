@@ -112,7 +112,7 @@ static void hold_done(lv_anim_t *a)
     const cs_pr_t *pr = pr_at(s_detail_index);
     if (pr && s_h.on_hold_complete) {
         if (s_scr.footer) {
-            lv_label_set_text(s_scr.footer, "merging…");
+            lv_label_set_text(s_scr.footer, "merging...");
         }
         s_h.on_hold_complete(pr);
     }
@@ -302,7 +302,7 @@ static screen_t build_content(lv_obj_t *parent)
     }
     if (!s_have_state) {
         set_screen_id("connecting");
-        return screen_connecting(parent, "waiting for the first state…");
+        return screen_connecting(parent, "waiting for the first state...");
     }
     switch (s_detail) {
     case DETAIL_REPORT_LOADING: {
@@ -571,7 +571,7 @@ void ui_set_paused(bool paused, int prs_waiting)
         if (paused) {
             char text[48];
             if (prs_waiting > 0) {
-                snprintf(text, sizeof(text), LV_SYMBOL_PAUSE "  Auto-merge paused · %d waiting", prs_waiting);
+                snprintf(text, sizeof(text), LV_SYMBOL_PAUSE "  Auto-merge paused - %d waiting", prs_waiting);
             } else {
                 snprintf(text, sizeof(text), LV_SYMBOL_PAUSE "  Auto-merge paused");
             }

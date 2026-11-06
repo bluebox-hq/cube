@@ -55,6 +55,7 @@ typedef enum {
     EV_DEMO,
     EV_SELF_PAIRING, // self-registration: code from DeviceHello, page URL in s_self_pair_url
     EV_SELF_APPROVED,
+    EV_CLOUD_UNREACHABLE,
     EV_TICK
 } ev_type_t;
 
@@ -112,6 +113,7 @@ static struct {
 static int s_request_counter;
 
 static char s_self_pair_url[160];
+static char s_cloud_note[128];
 
 static bool s_demo;
 static int s_demo_idx;
@@ -405,7 +407,7 @@ static void net_task(void *arg)
     const app_config_t *cfg = app_config_get();
     xEventGroupWaitBits(s_net_bits, BIT_WIFI_UP, pdFALSE, pdTRUE, portMAX_DELAY);
 
-    ui_set_status("setting the clock…");
+    ui_set_status("setting the clock...");
     while (!wifi_sync_time(15000)) {
         xEventGroupWaitBits(s_net_bits, BIT_WIFI_UP, pdFALSE, pdTRUE, portMAX_DELAY);
     }
@@ -416,7 +418,8 @@ static void net_task(void *arg)
         // Self-registration: the cube makes its own id and key and waits for the owner's approval.
         app_config_ensure_self_identity();
         ui_set_identity(cfg->wifi_ssid, cfg->registration_id);
-        ui_set_status("registering with your cloud…");
+        ui_set_status("registering with your cloud...");
+        int failures = 0;
         while (!hub[0]) {
             cloud_hello_t r;
             if (cloud_hello(cfg->cloud_url, cfg->registration_id, cfg->device_key, &r)) {
@@ -434,15 +437,22 @@ static void net_task(void *arg)
                 vTaskDelay(pdMS_TO_TICKS(5000));
             } else {
                 char line[128];
-                snprintf(line, sizeof(line), "%s · retrying", r.error);
+                snprintf(line, sizeof(line), "%s - retrying", r.error);
                 ui_set_status(line);
+                if (++failures >= 3 && r.status == CLOUD_ERROR) {
+                    // Most likely a wrong cloud address: back to the setup page to fix it.
+                    snprintf(s_cloud_note, sizeof(s_cloud_note),
+                        "Could not reach your cloud (%s). Check the address under Advanced.", r.error);
+                    post_type(EV_CLOUD_UNREACHABLE);
+                    vTaskDelete(NULL);
+                }
                 vTaskDelay(pdMS_TO_TICKS(15000));
             }
             xEventGroupWaitBits(s_net_bits, BIT_WIFI_UP, pdFALSE, pdTRUE, portMAX_DELAY);
         }
     }
     while (!hub[0]) {
-        ui_set_status("registering with Azure…");
+        ui_set_status("registering with Azure...");
         dps_result_t r;
         char err[96];
         if (dps_register(cfg->dps_id_scope, cfg->registration_id, cfg->device_key, &r, err, sizeof(err))) {
@@ -454,19 +464,19 @@ static void net_task(void *arg)
         } else {
             ESP_LOGE(TAG, "DPS: %s", err);
             char line[128];
-            snprintf(line, sizeof(line), "%s · retrying", err);
+            snprintf(line, sizeof(line), "%s - retrying", err);
             ui_set_status(line);
             vTaskDelay(pdMS_TO_TICKS(30000));
             xEventGroupWaitBits(s_net_bits, BIT_WIFI_UP, pdFALSE, pdTRUE, portMAX_DELAY);
         }
     }
 
-    ui_set_status("connecting to IoT Hub…");
+    ui_set_status("connecting to IoT Hub...");
     ui_set_identity(cfg->wifi_ssid, cfg->registration_id);
     const iothub_callbacks_t cb = {
         .on_connected = on_hub_connected, .on_desired = on_desired, .on_message = on_message};
     if (!iothub_start(hub, cfg->registration_id, cfg->device_key, &cb)) {
-        ui_set_status("IoT Hub client failed · restart the cube");
+        ui_set_status("IoT Hub client failed - restart the cube");
     }
     vTaskDelete(NULL);
 }
@@ -539,7 +549,7 @@ static void handle(const ev_t *ev)
         if (s_hub_up) {
             s_offline_s = 0;
             ui_set_offline(false);
-            ui_set_status("waiting for the first state…");
+            ui_set_status("waiting for the first state...");
             report_properties();
         }
         break;
@@ -547,7 +557,7 @@ static void handle(const ev_t *ev)
         if (!s_have_state && !app_config_has_identity()) {
             // Self-registered and approved: the cloud writes the first state right after the claim.
             set_phase(UI_PHASE_CONNECTING);
-            ui_set_status("approved · waiting for the first state…");
+            ui_set_status("approved - waiting for the first state...");
         } else if (!s_have_state) {
             set_phase(UI_PHASE_PAIRING);
             char page[160];
@@ -628,7 +638,7 @@ static void handle(const ev_t *ev)
             if (!strcmp(why, "paused")) {
                 text = "auto-merge is paused";
             } else if (!strcmp(why, "sha_mismatch")) {
-                text = "the PR changed — look again";
+                text = "the PR changed - look again";
             } else if (!strcmp(why, "not_ready")) {
                 text = "not ready any more";
             }
@@ -707,10 +717,22 @@ static void handle(const ev_t *ev)
         }
         break;
     }
+    case EV_CLOUD_UNREACHABLE:
+        if (!s_have_state) {
+            wifi_stop();
+            ap_name(s_ap_ssid, sizeof(s_ap_ssid));
+            wifi_start_ap(s_ap_ssid);
+            portal_set_note(s_cloud_note);
+            portal_start();
+            ui_set_setup_info(s_ap_ssid);
+            set_phase(UI_PHASE_SETUP_WIFI);
+            leds_all(CS_LED_AMBER, CS_PAT_BREATHE);
+        }
+        break;
     case EV_SELF_APPROVED:
         if (!s_have_state) {
             set_phase(UI_PHASE_CONNECTING);
-            ui_set_status("approved · connecting to IoT Hub…");
+            ui_set_status("approved - connecting to IoT Hub...");
         }
         break;
     case EV_DEMO:
@@ -819,7 +841,7 @@ void app_main(void)
     } else {
         const app_config_t *cfg = app_config_get();
         char line[96];
-        snprintf(line, sizeof(line), "joining %s…", cfg->wifi_ssid);
+        snprintf(line, sizeof(line), "joining %s...", cfg->wifi_ssid);
         set_phase(UI_PHASE_CONNECTING);
         ui_set_status(line);
         ui_set_identity(cfg->wifi_ssid, cfg->registration_id);

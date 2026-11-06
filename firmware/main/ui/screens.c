@@ -118,7 +118,7 @@ screen_t screen_setup_wifi(lv_obj_t *parent, const char *ap_ssid, lv_event_cb_t 
     if (lg) {
         lv_obj_set_pos(lg, 143, 50);
     }
-    lv_obj_t *h = theme_label(s.root, "STEP 1 / 3  ·  WI-FI", F_14, C_TEXT);
+    lv_obj_t *h = theme_label(s.root, "STEP 1 / 3  -  WI-FI", F_14, C_TEXT);
     lv_obj_set_style_text_letter_space(h, 2, 0);
     lv_obj_set_pos(h, 172, 54);
 
@@ -169,7 +169,7 @@ screen_t screen_pairing(lv_obj_t *parent, const char *url, const char *code, int
     if (lg) {
         lv_obj_set_pos(lg, 130, 50);
     }
-    lv_obj_t *h = theme_label(s.root, "STEP 2 / 3  ·  PAIRING", F_14, C_TEXT);
+    lv_obj_t *h = theme_label(s.root, "STEP 2 / 3  -  PAIRING", F_14, C_TEXT);
     lv_obj_set_style_text_letter_space(h, 2, 0);
     lv_obj_set_pos(h, 159, 54);
 
@@ -191,12 +191,12 @@ screen_t screen_pairing(lv_obj_t *parent, const char *url, const char *code, int
         lv_obj_align(sp, LV_ALIGN_TOP_MID, 0, 150);
     }
 
-    s.code = theme_center(s.root, code && code[0] ? code : "waiting for a code…", F_28, C_TEXT, 268);
+    s.code = theme_center(s.root, code && code[0] ? code : "waiting for a code...", F_28, C_TEXT, 268);
     lv_obj_set_style_text_letter_space(s.code, 3, 0);
     char line[200];
     const char *host =
         url && url[0] ? (strstr(url, "://") ? strstr(url, "://") + 3 : url) : "the pairing page";
-    snprintf(line, sizeof(line), "%s · sign in\nGitHub App · Bluebox token · workspace", host);
+    snprintf(line, sizeof(line), "%s - sign in\nGitHub App - Bluebox token - workspace", host);
     theme_paragraph(s.root, line, F_14, C_MUTED, 310, 320);
     if (seconds_left > 0) {
         snprintf(line, sizeof(line), "code valid %d:%02d", seconds_left / 60, seconds_left % 60);
@@ -225,7 +225,7 @@ screen_t screen_paired(
     theme_center(s.root, "paired with your Azure stack", F_14, C_MUTED, 110);
     char sub[96];
     ok_row(s.root, 150, true, "Wi-Fi", wifi_ssid);
-    snprintf(sub, sizeof(sub), "%s · connected", device_id);
+    snprintf(sub, sizeof(sub), "%s - connected", device_id);
     ok_row(s.root, 194, true, "Azure IoT Hub", sub);
     bool gh = state && state->sources.github.ok;
     ok_row(s.root, 238, gh, "GitHub", gh ? "App connected" : "waiting for the first sync");
@@ -237,8 +237,8 @@ screen_t screen_paired(
     }
     ok_row(s.root, 282, bb, "Bluebox", sub);
     bool dt = state && state->sources.dynatrace_present && state->sources.dynatrace.ok;
-    ok_row(s.root, 326, dt, "Dynatrace", dt ? "connected" : "not connected · optional");
-    s.status = theme_footer(s.root, "first sync…", 50, C_MUTED);
+    ok_row(s.root, 326, dt, "Dynatrace", dt ? "connected" : "not connected - optional");
+    s.status = theme_footer(s.root, "first sync...", 50, C_MUTED);
     return s;
 }
 
@@ -275,10 +275,10 @@ screen_t screen_pickup(lv_obj_t *parent, const cube_state_t *s, time_t now, int 
     lv_obj_set_pos(pct, (SCREEN_W - pw - 28) / 2, 116);
     lv_obj_t *sign = theme_label(sc.root, "%", F_28, C_MUTED);
     lv_obj_set_pos(sign, (SCREEN_W - pw - 28) / 2 + pw + 4, 134);
-    theme_center(sc.root, "PRs with no human · 30 days", F_16, C_MUTED, 186);
+    theme_center(sc.root, "PRs with no human - 30 days", F_16, C_MUTED, 186);
     if (s->pickup.reverted > 0) {
         snprintf(
-            buf, sizeof(buf), "%d / %d · %d reverted", s->pickup.merged, s->pickup.total, s->pickup.reverted);
+            buf, sizeof(buf), "%d / %d - %d reverted", s->pickup.merged, s->pickup.total, s->pickup.reverted);
     } else {
         snprintf(buf, sizeof(buf), "%d / %d", s->pickup.merged, s->pickup.total);
     }
@@ -288,7 +288,7 @@ screen_t screen_pickup(lv_obj_t *parent, const cube_state_t *s, time_t now, int 
     lv_obj_set_style_border_width(card, 0, 0);
     char away[24] = "";
     age(s->pickup.away_since, now, away, sizeof(away));
-    snprintf(buf, sizeof(buf), away[0] ? "WHILE YOU WERE AWAY · %s" : "WHILE YOU WERE AWAY", away);
+    snprintf(buf, sizeof(buf), away[0] ? "WHILE YOU WERE AWAY - %s" : "WHILE YOU WERE AWAY", away);
     lv_obj_t *h = theme_label(card, buf, F_12, C_MUTED);
     lv_obj_set_style_text_letter_space(h, 1, 0);
     lv_obj_set_pos(h, 14, 10);
@@ -349,14 +349,14 @@ screen_t screen_investigations(lv_obj_t *parent, const cube_state_t *s, time_t n
     if (inv->state != CS_SECTION_OK) {
         unavailable(sc.root, inv->reason, "Bluebox did not return investigations.");
     } else if (inv->count == 0) {
-        theme_center(sc.root, "Quiet day — nothing under investigation", F_16, C_MUTED, 220);
+        theme_center(sc.root, "Quiet day - nothing under investigation", F_16, C_MUTED, 220);
     } else {
         lv_obj_t *list = widget_list(sc.root, 104);
         for (int i = 0; i < inv->count; i++) {
             const cs_investigation_t *it = &inv->items[i];
             char sub[96], ag[16];
             age(it->updated_at, now, ag, sizeof(ag));
-            snprintf(sub, sizeof(sub), "%s%s%s", it->entity, ag[0] ? " · " : "", ag);
+            snprintf(sub, sizeof(sub), "%s%s%s", it->entity, ag[0] ? " - " : "", ag);
             widget_row_t r = {.title = it->title, .sub = sub, .is_new = it->is_new};
             r.icon = status_icon(it->status, &r.icon_color, &r.spin);
             if (!strcmp(it->status, "investigating")) {
@@ -374,7 +374,7 @@ screen_t screen_investigations(lv_obj_t *parent, const cube_state_t *s, time_t n
             }
             widget_row(list, &r, on_row, (void *)(intptr_t)i);
         }
-        theme_footer(sc.root, "tap → report", 58, C_MUTED);
+        theme_footer(sc.root, "tap > report", 58, C_MUTED);
     }
     theme_dots(sc.root, BB_DOTS, 1);
     return sc;
@@ -386,7 +386,7 @@ screen_t screen_routines(lv_obj_t *parent, const cube_state_t *s)
     theme_header(sc.root, "ROUTINES", 50, C_MUTED);
     if (s->routines.state != CS_SECTION_OK) {
         unavailable(sc.root, s->routines.reason,
-            "Bluebox doesn’t expose routines yet.\nEverything else keeps working.");
+            "Bluebox doesn't expose routines yet.\nEverything else keeps working.");
         theme_footer(sc.root, "tracked as issue L1", 58, C_DIM);
     } else {
         theme_center(sc.root, "Routines arrive with the next contract", F_16, C_MUTED, 220);
@@ -440,7 +440,7 @@ screen_t screen_findings(lv_obj_t *parent, const cube_state_t *s, time_t now)
         const cs_finding_t *it = &f->items[i];
         char sub[96], ag[16];
         age(it->started_at, now, ag, sizeof(ag));
-        snprintf(sub, sizeof(sub), "%s%s%s", it->entity, ag[0] ? " · " : "", ag);
+        snprintf(sub, sizeof(sub), "%s%s%s", it->entity, ag[0] ? " - " : "", ag);
         widget_row_t r = {.title = it->title, .sub = sub};
         if (!strcmp(it->status, "resolved")) {
             r.icon = LV_SYMBOL_OK;
@@ -544,7 +544,7 @@ screen_t screen_environment(lv_obj_t *parent, const cube_state_t *s, time_t now)
         widget_sparkline(sc.root, 83, 268, 300, 40, e->telemetry.spark, CS_SPARK, C_BLUE);
         char ag[16];
         age(e->telemetry.last_event_at, now, ag, sizeof(ag));
-        snprintf(buf, sizeof(buf), "last event: %s", ag[0] ? ag : "—");
+        snprintf(buf, sizeof(buf), "last event: %s", ag[0] ? ag : "-");
         lv_obj_t *l = theme_label(sc.root, buf, F_12, C_MUTED);
         lv_obj_set_pos(l, 83, 312);
         snprintf(buf, sizeof(buf), "sources %d / %d", e->telemetry.sources_n, e->telemetry.sources_of);
@@ -583,10 +583,10 @@ screen_t screen_history(lv_obj_t *parent, const cube_state_t *s)
     widget_bars(sc.root, 83, 226, 300, 50, s->history.prs_per_day, n, C_GREEN);
 
     int today_i = n > 0 ? n - 1 : 0;
-    snprintf(buf, sizeof(buf), "today · %d issues · %d PR%s", s->history.issues_per_day[today_i],
+    snprintf(buf, sizeof(buf), "today - %d issues - %d PR%s", s->history.issues_per_day[today_i],
         s->history.prs_per_day[today_i], s->history.prs_per_day[today_i] == 1 ? "" : "s");
     theme_center(sc.root, buf, F_14, C_TEXT, 300);
-    snprintf(buf, sizeof(buf), "%d open · %d closed", s->history.prs_open, s->history.issues_closed);
+    snprintf(buf, sizeof(buf), "%d open - %d closed", s->history.prs_open, s->history.issues_closed);
     theme_center(sc.root, buf, F_14, C_MUTED, 322);
     theme_dots(sc.root, BB_DOTS, 5);
     return sc;
@@ -610,18 +610,18 @@ screen_t screen_prs(lv_obj_t *parent, const cube_state_t *s, lv_event_cb_t on_ro
             char repo[CS_SHORT], sub[128];
             short_repo(pr->repo, repo, sizeof(repo));
             if (!strcmp(pr->status, "ready")) {
-                snprintf(sub, sizeof(sub), "%s #%d · %d/%d · %d/%d", repo, pr->number, pr->approvals_n,
+                snprintf(sub, sizeof(sub), "%s #%d - %d/%d - %d/%d", repo, pr->number, pr->approvals_n,
                     pr->approvals_of, pr->checks_n, pr->checks_of);
                 any_ready = true;
             } else if (!strcmp(pr->status, "running")) {
                 snprintf(
-                    sub, sizeof(sub), "%s #%d · CI %d/%d", repo, pr->number, pr->checks_n, pr->checks_of);
+                    sub, sizeof(sub), "%s #%d - CI %d/%d", repo, pr->number, pr->checks_n, pr->checks_of);
             } else if (!strcmp(pr->status, "changes_requested")) {
-                snprintf(sub, sizeof(sub), "%s #%d · changes requested", repo, pr->number);
+                snprintf(sub, sizeof(sub), "%s #%d - changes requested", repo, pr->number);
             } else if (!strcmp(pr->status, "review")) {
-                snprintf(sub, sizeof(sub), "%s #%d · awaiting review", repo, pr->number);
+                snprintf(sub, sizeof(sub), "%s #%d - awaiting review", repo, pr->number);
             } else {
-                snprintf(sub, sizeof(sub), "%s #%d · %s", repo, pr->number, pr->status);
+                snprintf(sub, sizeof(sub), "%s #%d - %s", repo, pr->number, pr->status);
             }
             widget_row_t r = {.title = pr->title, .sub = sub, .is_new = pr->is_new};
             r.icon = status_icon(pr->status, &r.icon_color, &r.spin);
@@ -636,7 +636,7 @@ screen_t screen_prs(lv_obj_t *parent, const cube_state_t *s, lv_event_cb_t on_ro
             }
             widget_row(list, &r, on_row, (void *)(intptr_t)i);
         }
-        theme_footer(sc.root, any_ready ? "green → hold to merge" : "tap → details", 58, C_MUTED);
+        theme_footer(sc.root, any_ready ? "green > hold to merge" : "tap > details", 58, C_MUTED);
     }
     theme_dots(sc.root, GH_DOTS, 0);
     return sc;
@@ -668,13 +668,13 @@ screen_t screen_merge(lv_obj_t *parent, const cs_pr_t *pr, bool paused)
 
     char repo[CS_SHORT], buf[128];
     short_repo(pr->repo, repo, sizeof(repo));
-    snprintf(buf, sizeof(buf), "%s · #%d", repo, pr->number);
+    snprintf(buf, sizeof(buf), "%s - #%d", repo, pr->number);
     theme_center(sc.root, buf, F_14, C_MUTED, 96);
     lv_obj_t *t = theme_paragraph(sc.root, pr->title, F_24, C_TEXT, 118, 340);
     lv_obj_set_height(t, 64);
     if (pr->files > 0 || pr->additions > 0 || pr->deletions > 0) {
-        snprintf(buf, sizeof(buf), "+%d  −%d · %d file%s%s%s", pr->additions, pr->deletions, pr->files,
-            pr->files == 1 ? "" : "s", pr->risk[0] ? " · risk: " : "", pr->risk);
+        snprintf(buf, sizeof(buf), "+%d  -%d - %d file%s%s%s", pr->additions, pr->deletions, pr->files,
+            pr->files == 1 ? "" : "s", pr->risk[0] ? " - risk: " : "", pr->risk);
         theme_center(sc.root, buf, F_14, C_MUTED, 186);
     }
 
@@ -687,14 +687,14 @@ screen_t screen_merge(lv_obj_t *parent, const cs_pr_t *pr, bool paused)
     check_line(sc.root, 274, ready, ready ? "no conflicts" : pr->status, pr->sha);
 
     if (ready) {
-        theme_center(sc.root, "hold 1.5 s → squash & merge", F_16, C_TEXT, 340);
+        theme_center(sc.root, "hold 1.5 s > squash & merge", F_16, C_TEXT, 340);
         sc.footer = theme_center(sc.root, "lift the finger to cancel", F_14, C_MUTED, 364);
     } else if (paused) {
         theme_center(sc.root, "stand the cube up to resume", F_16, C_TEXT, 340);
         sc.footer = theme_center(sc.root, "", F_14, C_MUTED, 364);
     } else {
         theme_center(sc.root, "waits for CI or review", F_16, C_TEXT, 340);
-        sc.footer = theme_center(sc.root, "swipe → back", F_14, C_MUTED, 364);
+        sc.footer = theme_center(sc.root, "swipe > back", F_14, C_MUTED, 364);
     }
     return sc;
 }
@@ -713,10 +713,10 @@ screen_t screen_issues(lv_obj_t *parent, const cube_state_t *s, time_t now)
             short_repo(it->repo, repo, sizeof(repo));
             age(it->updated_at, now, ag, sizeof(ag));
             snprintf(sub, sizeof(sub), "%s #%d%s%s%s", repo, it->number,
-                it->by_bluebox                              ? " · by Bluebox"
-                    : !strcmp(it->kind, "review_requested") ? " · review"
+                it->by_bluebox                              ? " - by Bluebox"
+                    : !strcmp(it->kind, "review_requested") ? " - review"
                                                             : "",
-                ag[0] ? " · " : "", ag);
+                ag[0] ? " - " : "", ag);
             widget_row_t r = {.title = it->title, .sub = sub, .is_new = it->is_new};
             if (it->severity == CS_SEV_HIGH) {
                 r.icon = LV_SYMBOL_WARNING;
@@ -730,7 +730,7 @@ screen_t screen_issues(lv_obj_t *parent, const cube_state_t *s, time_t now)
             }
             widget_row(list, &r, NULL, NULL);
         }
-        theme_footer(sc.root, "read-only · reply on GitHub", 58, C_MUTED);
+        theme_footer(sc.root, "read-only - reply on GitHub", 58, C_MUTED);
     }
     theme_dots(sc.root, GH_DOTS, 1);
     return sc;
@@ -746,8 +746,8 @@ screen_t screen_report_loading(lv_obj_t *parent, const cs_investigation_t *inv)
     lv_obj_set_height(t, 64);
     lv_obj_t *sp = widget_spinner(sc.root, 48, C_BLUE);
     lv_obj_align(sp, LV_ALIGN_CENTER, 0, 10);
-    sc.status = theme_center(sc.root, "fetching the report…", F_14, C_MUTED, 300);
-    theme_footer(sc.root, "swipe → back", 46, C_MUTED);
+    sc.status = theme_center(sc.root, "fetching the report...", F_14, C_MUTED, 300);
+    theme_footer(sc.root, "swipe > back", 46, C_MUTED);
     return sc;
 }
 
@@ -799,7 +799,7 @@ screen_t screen_report(lv_obj_t *parent, const cube_report_t *r, lv_event_cb_t o
     lv_obj_t *reply = theme_button(sc.root, LV_SYMBOL_AUDIO "  Reply", C_BLUE_BTN, C_TEXT, 239, 326, 144);
     lv_obj_add_event_cb(reply, on_button, LV_EVENT_CLICKED, (void *)(intptr_t)2);
     sc.footer = theme_footer(
-        sc.root, r->truncated ? "shortened for the cube · swipe → back" : "swipe → back", 42, C_MUTED);
+        sc.root, r->truncated ? "shortened for the cube - swipe > back" : "swipe > back", 42, C_MUTED);
     return sc;
 }
 
@@ -820,7 +820,7 @@ screen_t screen_incident(lv_obj_t *parent, const cube_state_t *s, lv_event_cb_t 
     screen_t sc = base(parent);
     lv_obj_t *ring = widget_ring(sc.root, 456, 10, C_RED, 0, 1000);
     widget_pulse(ring, 2000);
-    theme_header(sc.root, "PROBLEM · NOBODY ON IT", 62, C_RED);
+    theme_header(sc.root, "PROBLEM - NOBODY ON IT", 62, C_RED);
     theme_center(sc.root, s->incident.entity, F_14, C_MUTED, 104);
     lv_obj_t *t = theme_paragraph(sc.root, s->incident.title, F_28, C_TEXT, 126, 340);
     lv_obj_set_height(t, 70);
@@ -832,7 +832,7 @@ screen_t screen_incident(lv_obj_t *parent, const cube_state_t *s, lv_event_cb_t 
     lv_obj_add_event_cb(ask, on_button, LV_EVENT_CLICKED, (void *)(intptr_t)2);
     char ag[16], buf[48];
     age(s->incident.since, time(NULL), ag, sizeof(ag));
-    snprintf(buf, sizeof(buf), ag[0] ? "since %s · LED windows: red" : "LED windows: red", ag);
+    snprintf(buf, sizeof(buf), ag[0] ? "since %s - LED windows: red" : "LED windows: red", ag);
     theme_footer(sc.root, buf, 52, C_MUTED);
     return sc;
 }
@@ -862,13 +862,13 @@ screen_t screen_offline(lv_obj_t *parent, time_t last_update, time_t now, const 
     char ag[16], buf[128];
     age(last_update, now, ag, sizeof(ag));
     if (ag[0]) {
-        snprintf(buf, sizeof(buf), "Last known state from %s ago — may be stale.\nRetrying…", ag);
+        snprintf(buf, sizeof(buf), "Last known state from %s ago - may be stale.\nRetrying...", ag);
     } else {
-        strlcpy(buf, "No state received yet.\nRetrying…", sizeof(buf));
+        strlcpy(buf, "No state received yet.\nRetrying...", sizeof(buf));
     }
     theme_paragraph(sc.root, buf, F_16, C_MUTED, 232, 300);
     lv_obj_t *sp = widget_spinner(sc.root, 16, C_MUTED);
-    snprintf(buf, sizeof(buf), "Wi-Fi: %s · IoT Hub", ssid && ssid[0] ? ssid : "—");
+    snprintf(buf, sizeof(buf), "Wi-Fi: %s - IoT Hub", ssid && ssid[0] ? ssid : "-");
     lv_obj_t *l = theme_label(sc.root, buf, F_14, C_MUTED);
     lv_obj_update_layout(l);
     int w = 16 + 8 + lv_obj_get_width(l);
