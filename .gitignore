@@ -35,3 +35,4 @@ Thumbs.db
 hardware/split/*.stl
 hardware/split/*.3mf
 hardware/split/socket-test.stl
+hardware/split/*.zip
