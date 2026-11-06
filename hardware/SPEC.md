@@ -91,6 +91,17 @@ Screws: 3 × **M2 × 5** from inside through the enclosure tabs into the standof
 | Switch pin slots | 2.6 wide, 5.0–11.0 behind the front face, radial, out through the bottom |
 | Joining | bosses Ø 8 on A at (−38, −38), (38, −34), (−38, 32), pilot Ø 2.5 for 3 mm screws, ribbed to A's walls; pins Ø 3 from B |
 | Cable clips | C clips for 2.2 wire (r 1.1) and the USB-C lead (r 2.0), sunk 0.6 into the wall |
+| Logos | printed **in place** from a second AMS filament: `half-X-logo-clear.stl` fills each window exactly (no clearance), the counter of the "b" is body colour |
+
+## Print files (generated: `python3 hardware/split/concept.py`)
+
+Per half, three STLs with the same origin. In Bambu Studio load the three together, answer "load as a single object with multiple parts", then assign filaments to the parts:
+
+| File | Filament |
+|---|---|
+| `half-A-body.stl`, `half-B-body.stl` | navy PLA |
+| `half-A-logo-clear.stl`, `half-B-logo-clear.stl` | transparent (the logos) |
+| `half-A-lining-white.stl`, `half-B-lining-white.stl` | white PLA (light chamber lining) |
 
 ## Open
 

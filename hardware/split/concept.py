@@ -7,7 +7,7 @@ import types
 import numpy as np
 
 HW = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-src = open(os.path.join(HW, "export.py")).read().replace("LOGO_Z = 47.0", "LOGO_Z = 44.0").replace("RING_ID = 20.0", "RING_ID = 16.0").replace("RING_POCKET_CLEAR = 0.6", "RING_POCKET_CLEAR = 0.3")
+src = open(os.path.join(HW, "export.py")).read().replace("LOGO_Z = 47.0", "LOGO_Z = 44.0").replace("RING_ID = 20.0", "RING_ID = 16.0").replace("RING_POCKET_CLEAR = 0.6", "RING_POCKET_CLEAR = 0.3").replace("INLAY_CLEAR = 0.2 ", "INLAY_CLEAR = 0.0 ")
 ex = types.ModuleType("ex")
 ex.__file__ = os.path.join(HW, "export.py")
 sys.modules["ex"] = ex
@@ -87,7 +87,7 @@ def build():
     blk, cut, skin, air = ex.chamber_parts()
     wc = ex.window_cuts()
 
-    parts = {"A": {"add": [], "cut": [], "white": []}, "B": {"add": [], "cut": [], "white": []}}
+    parts = {q: {"add": [], "cut": [], "white": [], "clear": [], "after": []} for q in "AB"}
     owner = {"top": "A", "front": "A", "left": "A", "bottom": "B", "back": "B", "right": "B"}
     for face, p in owner.items():
         parts[p]["add"].append(shell ^ pyramid(face))
@@ -116,6 +116,12 @@ def build():
         parts[p]["add"].append(rot_z(blk, ang) ^ w)
         parts[p]["cut"] += [rot_z(cut, ang), rot_z(wc, ang)]
         parts[p]["white"].append(rot_z(skin, ang) ^ w)
+        # logo printed in place from a second AMS filament (clear): it fills the window exactly;
+        # the counter of the "b" stays body colour and fuses to the clear part
+        wall = box(INNER - EPS, HALF, -HALF, HALF, 0, CUBE)
+        counter = ex.extrude_pq_to_x(ex.LOGO_COUNTER, INNER - EPS, HALF)
+        parts[p]["clear"].append(rot_z((wc ^ wall) - counter, ang))
+        parts[p]["after"].append(rot_z(counter ^ wc, ang))
 
     # --- screen pocket, inserted from outside, glass flush with the top face
     scr_add, scr_cut = [], []
@@ -211,8 +217,10 @@ def build():
     for p, d in parts.items():
         solid = Manifold.batch_boolean(d["add"], ex.m3.OpType.Add)
         solid = solid - Manifold.batch_boolean(d["cut"], ex.m3.OpType.Add)
+        solid = solid + Manifold.batch_boolean(d["after"], ex.m3.OpType.Add)
         white = Manifold.batch_boolean(d["white"], ex.m3.OpType.Add) if d["white"] else None
-        out[p] = (solid, white)
+        clear = Manifold.batch_boolean(d["clear"], ex.m3.OpType.Add) - solid
+        out[p] = (solid, white, clear)
     return out
 
 
@@ -265,11 +273,15 @@ def main():
     from PIL import Image
     out = build()
     tm = {}
-    for p, (s, w) in out.items():
+    for p, (s, w, c) in out.items():
         tm[p] = ex.to_trimesh(s)
         tm[p + "w"] = ex.to_trimesh(w)
-        print(p, "watertight", tm[p].is_watertight, "vol", round(tm[p].volume), "bbox", tm[p].bounds.round(1).tolist())
-        ex.write_ascii_stl(os.path.join(OUT, f"half-{p}.stl"), tm[p], f"half_{p}")
+        tm[p + "c"] = ex.to_trimesh(c)
+        print(p, "vol", round(s.volume()), "lining", round(w.volume()), "logo", round(c.volume()))
+        # one object per half in Bambu Studio: load the three files together as parts, same origin
+        ex.write_ascii_stl(os.path.join(OUT, f"half-{p}-body.stl"), tm[p], f"half_{p}_body")
+        ex.write_ascii_stl(os.path.join(OUT, f"half-{p}-lining-white.stl"), tm[p + "w"], f"half_{p}_lining")
+        ex.write_ascii_stl(os.path.join(OUT, f"half-{p}-logo-clear.stl"), tm[p + "c"], f"half_{p}_logo")
     navy, white = "#1f3a8a", "#e8ecf4"
     inter = (out["A"][0] ^ out["B"][0]).volume()
     print("A∩B volume", round(inter, 1), "status", out["A"][0].status(), out["B"][0].status(), "genus", out["A"][0].genus(), out["B"][0].genus())
@@ -279,17 +291,7 @@ def main():
         c.apply_translation([dx, dy, dz])
         return c
 
-    inl, cnt = ex.build_inlays_in_place()
-    owner = {"top": "A", "front": "A", "left": "A", "bottom": "B", "back": "B", "right": "B"}
-    deco = {"A": [], "B": []}
-    for (face, facet), solid in inl.items():
-        if face == SCREEN_FACE:
-            continue
-        deco[owner[face]].append((ex.to_trimesh(solid), "#d6e6ff"))  # clear filament
-    for face, solid in cnt.items():
-        if face == SCREEN_FACE:
-            continue
-        deco[owner[face]].append((ex.to_trimesh(solid), navy))
+    deco = {q: [(tm[q + "c"], "#cfe0ff")] for q in "AB"}     # the clear logo parts, as printed
 
     board_m = cyl_z(GLASS_D, CUBE - 2.05, CUBE - 0.05) + cyl_z(PCB_D, CUBE - 6.9, CUBE - 2.05)
     board = ex.to_trimesh(board_m.translate([0, 0, -HALF]).rotate([90, 0, 0]).translate([0, 0, HALF]))
