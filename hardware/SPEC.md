@@ -102,17 +102,15 @@ Screws: 3 × **M2 × 5** from inside through the enclosure tabs into the standof
 | Cable clips | C clips for 2.2 wire (r 1.1) and the USB-C lead (r 2.0), sunk 0.6 into the wall |
 | Logos | printed **in place** from a second AMS filament: `half-X-logo-clear.stl` fills each window exactly (no clearance), the counter of the "b" is body colour |
 
-## Print file (generated: `python3 hardware/split/make_3mf.py`)
+## Print files (generated: `python3 hardware/split/concept.py`)
 
-`bluebox-cube.3mf`: one A1 plate, both halves.
+Per half, two STLs with one shared origin: `half-X-body.stl` (navy) and `half-X-logo-clear.stl` (transparent, printed in place by the AMS, never a separate insert).
 
-- Each half is one object with **two parts**: AMS slot 1 is the navy body, slot 2 is the transparent logo. The logo is printed **in place**, never as a separate insert. The light chambers are body colour; a white lining would add a filament change on every chamber layer.
-- **Every layer that contains a logo costs a filament change** (about 1 min on the A1 with purge). So a logo is laid flat on the bed wherever possible: about 12 layers for a flat logo, about 300 for a standing one.
-- **A** lies on its left face, so the left logo is flat. **B** lies on its right face, so the right logo is flat and the back logo stands.
-- Supports: tree, *everywhere*, because the screen cradle, the bosses and the battery guides overhang in this orientation.
-- Format: Bambu Studio's own project layout (`BambuStudio:3mfVersion` 1, production extension). Each half is one object whose parts live in `3D/Objects/`, stored around the half's centre; the build item places the half, and `model_settings.config` gives each part its filament. Earlier attempts failed: a generic 3MF (parts re-centred, the logo drifted out of its window) and the PrusaSlicer volume format (Bambu merged the parts, so no filament per part).
-- If the logo still lands in the wrong place: load the two STLs of a half together (`concept.py` writes them) and answer "single object with multiple parts". Shared origin, so they stay aligned.
-- If Bambu Studio does not pick up the filament per part, right-click the part → Change filament.
+In Bambu Studio, per half: drag **both files in together**, answer **"Yes"** to loading them as a single object with multiple parts, then right-click the logo part → filament 2. Lay A on its left face and B on its right face, so the logos are flat on the bed (Object → "Lay on face").
+
+`make_3mf.py` (one plate, filaments pre-assigned) is **not reliable**: Bambu Studio loaded its parts as separate objects or merged them, in three attempts. Do not use it until it has been checked in Bambu Studio itself.
+
+Slicer: Textured PEI plate, bed 60–65 °C, outer brim 5–8 mm (the R 4 edges at the bed overhang), first layer 30 mm/s; tree supports with a blocker in the ring slots. A logo that stands costs a filament change per layer, about 1 min each on the A1.
 
 ## Open
 
