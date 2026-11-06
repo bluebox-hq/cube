@@ -25,47 +25,40 @@ def place(half):
     return lambda v: (v - [0, 0, c.HALF]) @ ry.T + [dx, PLATE / 2, c.HALF]
 
 
-def mesh_xml(oid, name, tm):
-    vs = "".join(f'<vertex x="{x:.4f}" y="{y:.4f}" z="{z:.4f}"/>' for x, y, z in tm.vertices)
-    ts = "".join(f'<triangle v1="{a}" v2="{b}" v3="{d}"/>' for a, b, d in tm.faces)
-    return (f'<object id="{oid}" name="{name}" type="model"><mesh><vertices>{vs}</vertices>'
-            f'<triangles>{ts}</triangles></mesh></object>')
-
-
 def main():
+    """PrusaSlicer-style project (Bambu Studio reads it): ONE mesh per half, the parts are triangle
+    ranges of that mesh (volumes). Nothing can be re-centred per part, so the logo cannot drift out of
+    its window the way separate component objects did."""
     out = c.build()
-    objs, comps, settings, build = [], [], [], []
-    oid = 1
-    for half, (body, logo) in out.items():
+    objs, settings, build = [], [], []
+    for oid, (half, (body, logo)) in enumerate(out.items(), start=1):
         f = place(half)
-        parts = []
+        verts, tris, vols = [], [], []
         for kind, solid in (("body", body), ("logo", logo)):
             tm = c.ex.to_trimesh(solid)
-            tm.vertices = f(np.asarray(tm.vertices))
-            objs.append(mesh_xml(oid, f"{half}-{kind}", tm))
-            parts.append((oid, kind))
-            oid += 1
-        top = oid
-        oid += 1
-        comps.append(f'<object id="{top}" name="half-{half}" type="model"><components>'
-                     + "".join(f'<component objectid="{p}"/>' for p, _ in parts) + "</components></object>")
-        settings.append(f'<object id="{top}"><metadata key="name" value="half-{half}"/>'
-                        f'<metadata key="extruder" value="1"/>'
-                        + "".join(f'<part id="{p}" subtype="normal_part"><metadata key="name" value="{half}-{k}"/>'
-                                  f'<metadata key="extruder" value="{FILAMENTS[k]}"/></part>' for p, k in parts)
+            base, first = len(verts), len(tris)
+            verts += [tuple(v) for v in f(np.asarray(tm.vertices))]
+            tris += [tuple(int(i) + base for i in t) for t in tm.faces]
+            vols.append((kind, first, len(tris) - 1))
+        vs = "".join(f'<vertex x="{x:.4f}" y="{y:.4f}" z="{z:.4f}"/>' for x, y, z in verts)
+        ts = "".join(f'<triangle v1="{a}" v2="{b}" v3="{d}"/>' for a, b, d in tris)
+        objs.append(f'<object id="{oid}" type="model"><mesh><vertices>{vs}</vertices><triangles>{ts}</triangles></mesh></object>')
+        settings.append(f'<object id="{oid}" instances_count="1"><metadata type="object" key="name" value="half-{half}"/>'
+                        + "".join(f'<volume firstid="{a}" lastid="{b}"><metadata type="volume" key="name" value="{half}-{k}"/>'
+                                  f'<metadata type="volume" key="volume_type" value="ModelPart"/>'
+                                  f'<metadata type="volume" key="extruder" value="{FILAMENTS[k]}"/></volume>' for k, a, b in vols)
                         + "</object>")
-        build.append(f'<item objectid="{top}" printable="1"/>')
+        build.append(f'<item objectid="{oid}" printable="1"/>')
     model = ('<?xml version="1.0" encoding="UTF-8"?>\n'
-             '<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">'
-             '<metadata name="Application">BambuStudio-01.10.00.00</metadata>'
+             '<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" '
+             'xmlns:slic3rpe="http://schemas.slic3r.org/3mf/2017/06">'
+             '<metadata name="slic3rpe:Version3mf">1</metadata>'
              '<metadata name="Title">Bluebox Cube enclosure</metadata>'
-             f'<resources>{"".join(objs)}{"".join(comps)}</resources><build>{"".join(build)}</build></model>')
-    cfg = ('<?xml version="1.0" encoding="UTF-8"?>\n<config>' + "".join(settings)
-           + '<plate><metadata key="plater_id" value="1"/><metadata key="plater_name" value="cube"/></plate></config>')
+             f'<resources>{"".join(objs)}</resources><build>{"".join(build)}</build></model>')
+    cfg = '<?xml version="1.0" encoding="utf-8"?>\n<config>' + "".join(settings) + "</config>"
     ctypes = ('<?xml version="1.0" encoding="UTF-8"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
               '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
-              '<Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/>'
-              '<Default Extension="config" ContentType="text/xml"/></Types>')
+              '<Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>')
     rels = ('<?xml version="1.0" encoding="UTF-8"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
             '<Relationship Target="/3D/3dmodel.model" Id="rel0" '
             'Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>')
@@ -74,7 +67,7 @@ def main():
         z.writestr("[Content_Types].xml", ctypes)
         z.writestr("_rels/.rels", rels)
         z.writestr("3D/3dmodel.model", model)
-        z.writestr("Metadata/model_settings.config", cfg)
+        z.writestr("Metadata/Slic3r_PE_model.config", cfg)
     print(path, os.path.getsize(path) // 1024, "KiB")
 
 
