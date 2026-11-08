@@ -75,7 +75,7 @@ JOIN_SCREWS = [(-33.5, -33.5), (33.5, -33.5), (-33.5, 33.5)]   # bosses on A, sc
 # Heat-set brass inserts M3, length 4, OD 5 (seller listing). Hole 4.2: rule of thumb ~0.8 under OD, not a
 # seller figure; socket-test.stl has 4.0 / 4.2 / 4.4 to check. Screws: M3 x 8 button head (ISO 7380) from below.
 INSERT_L, INSERT_D = 4.0, 4.2
-JOIN_PAD = 2.0                    # B's floor thickened around each screw so the head can sit in a recess
+JOIN_PAD = 0.0                    # 0: matches the B half already printed (v1); 2.0 would thicken B's floor for a deeper head recess
 PINS = [(0.0, 36.4), (36.4, 0.0), (31.5, 31.5)]                # B's back/right walls -> A's top plate
 
 C = np.array([0.0, 0.0, HALF])
@@ -283,10 +283,11 @@ def build():
         parts["A"]["cut"].append(cyl_z(INSERT_D, boss_z - 1, boss_z + INSERT_L + 1.5, x, y))   # insert + room for melt
         parts["A"]["cut"].append(cyl_z(3.2, boss_z, 13.0, x, y))                            # screw run-out
         # B: thickened floor pad, clearance hole, recess for an M3 button head (5.7 x 1.65)
-        parts["B"]["add"].append(cyl_z(9.0, WALL - EPS, WALL + JOIN_PAD, x, y) ^ box(-INNER + 0.2, INNER - 0.2, -INNER + 0.2, INNER - 0.2, 0, CUBE))
+        if JOIN_PAD > 0:
+            parts["B"]["add"].append(cyl_z(9.0, WALL - EPS, WALL + JOIN_PAD, x, y) ^ box(-INNER + 0.2, INNER - 0.2, -INNER + 0.2, INNER - 0.2, 0, CUBE))
         parts["B"]["cut"].append(cyl_z(3.4, -1, WALL + JOIN_PAD + 1, x, y))
-        parts["B"]["cut"].append(cyl_z(6.2, -1, 1.8, x, y))                  # head recess
-        parts["B"]["cut"].append(cyl_z(9.6, WALL + JOIN_PAD + 0.01, 15.0, x, y))   # room for A's boss
+        parts["B"]["cut"].append(cyl_z(6.2, -1, 1.8 if JOIN_PAD > 0 else 1.2, x, y))   # head recess
+        parts["B"]["cut"].append(cyl_z(9.6 if JOIN_PAD > 0 else 9.0, WALL + JOIN_PAD + 0.01, 15.0, x, y))   # room for A's boss
     for x, y in PINS:
         parts["B"]["add"].append(cyl_z(3.0, CUBE - WALL - 6, CUBE - WALL + 2.0, x, y))
         parts["B"]["add"].append(cyl_z(7.0, CUBE - WALL - 6, CUBE - WALL - 0.2, x, y) ^
