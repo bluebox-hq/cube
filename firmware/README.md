@@ -12,9 +12,10 @@ main/
   net/sas.*        shared access signatures (HMAC-SHA256)
   net/dps.*        Device Provisioning Service, symmetric-key individual enrollment
   net/iothub.*     MQTT 3.1.1 over TLS: twin GET/PATCH, reported, D2C events, C2D replies
-  hw/leds.*        4 × 8 WS2812B on GPIO16, patterns from the twin, ≤ 30 % brightness
+  hw/leds.*        3 × 8 WS2812B on GPIO16 (left → back → right), patterns from the twin, ≤ 30 % brightness
   hw/motion.*      QMI8658: lift, put_down, orientation
   ui/              theme, logo (triangle canvas), widgets, screens, navigation
+  ui/rotate.*      turns the UI to match the enclosure (CONFIG_CUBE_DISPLAY_ROTATION, NVS `rot`)
 ```
 
 ## Build

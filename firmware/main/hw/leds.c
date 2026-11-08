@@ -12,13 +12,14 @@ static const char *TAG = "leds";
 
 #define LED_GPIO 16
 #define RING 8
-#define RINGS 4
-#define LED_COUNT (RING * RINGS)
+#define LED_COUNT (RING * 3)
 #define MAX_BRIGHTNESS 0.30f
 #define FPS 30
 
-// Physical chain order vs. twin order (front, back, left, right).
-static const int RING_OFFSET[4] = {0, 16, 24, 8};
+// Twin order (front, back, left, right) -> first LED of that face's ring in the chain.
+// The v2 enclosure has the screen on the front and rings behind the left, back and
+// right logos, chained left (0-7) -> back (8-15) -> right (16-23). Front has no ring.
+static const int RING_OFFSET[4] = {-1, 8, 0, 16};
 
 typedef struct {
     uint8_t r, g, b;
@@ -62,7 +63,10 @@ static void render(float t)
     enabled = s_enabled;
     taskEXIT_CRITICAL(&s_lock);
 
-    for (int f = 0; f < RINGS; f++) {
+    for (int f = 0; f < 4; f++) {
+        if (RING_OFFSET[f] < 0) {
+            continue;
+        }
         rgb_t c = color_rgb(faces[f].color);
         for (int i = 0; i < RING; i++) {
             float level = 0.f;

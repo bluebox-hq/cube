@@ -42,6 +42,21 @@ static esp_err_t save_str(const char *key, const char *value)
     return err;
 }
 
+static esp_err_t save_u8(const char *key, uint8_t value)
+{
+    nvs_handle_t h;
+    esp_err_t err = nvs_open(NS, NVS_READWRITE, &h);
+    if (err != ESP_OK) {
+        return err;
+    }
+    err = nvs_set_u8(h, key, value);
+    if (err == ESP_OK) {
+        err = nvs_commit(h);
+    }
+    nvs_close(h);
+    return err;
+}
+
 static void copy(char *dst, size_t cap, const char *src)
 {
     strlcpy(dst, src ? src : "", cap);
@@ -58,8 +73,11 @@ esp_err_t app_config_init(void)
         return err;
     }
     nvs_handle_t h;
+    s_cfg.display_rotation = CONFIG_CUBE_DISPLAY_ROTATION;
     if (nvs_open(NS, NVS_READONLY, &h) != ESP_OK) {
         memset(&s_cfg, 0, sizeof(s_cfg));
+        s_cfg.display_rotation = CONFIG_CUBE_DISPLAY_ROTATION;
+        normalize_cloud(s_cfg.cloud_url, sizeof(s_cfg.cloud_url), CONFIG_CUBE_CLOUD_URL);
         return ESP_OK;
     }
     load_str(h, "ssid", s_cfg.wifi_ssid, sizeof(s_cfg.wifi_ssid));
@@ -70,6 +88,10 @@ esp_err_t app_config_init(void)
     load_str(h, "hub", s_cfg.assigned_hub, sizeof(s_cfg.assigned_hub));
     load_str(h, "pair", s_cfg.pairing_url, sizeof(s_cfg.pairing_url));
     load_str(h, "cloud", s_cfg.cloud_url, sizeof(s_cfg.cloud_url));
+    uint8_t rot;
+    if (nvs_get_u8(h, "rot", &rot) == ESP_OK && rot <= 3) {
+        s_cfg.display_rotation = rot;
+    }
     nvs_close(h);
     if (!s_cfg.cloud_url[0]) {
         normalize_cloud(s_cfg.cloud_url, sizeof(s_cfg.cloud_url), CONFIG_CUBE_CLOUD_URL);
@@ -204,6 +226,15 @@ esp_err_t app_config_set_pairing_url(const char *url)
     return save_str("pair", s_cfg.pairing_url);
 }
 
+esp_err_t app_config_set_display_rotation(int quarter_turns)
+{
+    if (quarter_turns < 0 || quarter_turns > 3) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    s_cfg.display_rotation = quarter_turns;
+    return save_u8("rot", (uint8_t)quarter_turns);
+}
+
 esp_err_t app_config_erase(void)
 {
     nvs_handle_t h;
@@ -217,5 +248,6 @@ esp_err_t app_config_erase(void)
     }
     nvs_close(h);
     memset(&s_cfg, 0, sizeof(s_cfg));
+    s_cfg.display_rotation = CONFIG_CUBE_DISPLAY_ROTATION;
     return err;
 }

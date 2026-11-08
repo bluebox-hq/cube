@@ -28,6 +28,7 @@
 #include "net/iothub.h"
 #include "net/portal.h"
 #include "net/wifi.h"
+#include "ui/rotate.h"
 #include "ui/ui.h"
 
 static const char *TAG = "cube";
@@ -837,7 +838,8 @@ void app_main(void)
 
     ESP_ERROR_CHECK(app_config_init());
     ESP_ERROR_CHECK(bsp_i2c_init());
-    bsp_display_start();
+    lv_display_t *disp = bsp_display_start();
+    ui_rotate_display(disp, app_config_get()->display_rotation);
     bsp_display_brightness_set(80);
 
     const ui_handlers_t handlers = {

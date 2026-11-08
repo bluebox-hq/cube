@@ -18,6 +18,7 @@ typedef struct {
     char assigned_hub[APP_CFG_STR]; // cached DPS result, e.g. "bbcube.azure-devices.net"
     char pairing_url[256]; // PairingStart URL incl. function key, from the portal or the DPS payload
     char cloud_url[APP_CFG_STR]; // Functions base URL for self-registration (portal or CONFIG_CUBE_CLOUD_URL)
+    int display_rotation; // quarter turns 0-3; CONFIG_CUBE_DISPLAY_ROTATION until changed
 } app_config_t;
 
 esp_err_t app_config_init(void);
@@ -37,4 +38,6 @@ esp_err_t app_config_set_wifi(const char *ssid, const char *pass);
 esp_err_t app_config_set_identity(const char *id_scope, const char *registration_id, const char *device_key);
 esp_err_t app_config_set_assigned_hub(const char *hub);
 esp_err_t app_config_set_pairing_url(const char *url);
+// Quarter turns 0-3; applied at the next boot.
+esp_err_t app_config_set_display_rotation(int quarter_turns);
 esp_err_t app_config_erase(void);

@@ -8,4 +8,13 @@ menu "Bluebox Cube"
             only knows Wi-Fi registers itself there (POST /api/devices/hello). Release builds take
             it from the repository variable CUBE_CLOUD_URL; the setup page can override it.
 
+    config CUBE_DISPLAY_ROTATION
+        int "Display rotation (quarter turns, 0-3)"
+        range 0 3
+        default 1
+        help
+            How far the UI is turned to match the way the board sits in the enclosure.
+            1 = 90 degrees (the v2 enclosure: screen on the front, USB-C up). The value is a
+            default; the owner can change it on the cube's web panel.
+
 endmenu
