@@ -14,11 +14,15 @@ static const char *TAG = "motion";
 #define LIFT_HOLD_MS 100 // movement must last this long to be a lift
 #define STILL_MS 2000 // stillness before put_down
 #define ORIENT_SETTLE_MS 600 // new face must hold this long
+#define TILT_SETTLE_MS 500 // new in-plane gravity direction must hold this long
+#define TILT_MIN_G 0.60f // in-plane gravity below this: the screen lies flat, no direction
+#define TILT_DEAD_DEG 30.f // ignore directions within this of a diagonal
 
 static qmi8658_dev_t s_dev;
 static motion_cb_t s_cb;
 static volatile motion_orientation_t s_orientation = MOTION_UPRIGHT;
 static volatile bool s_lifted;
+static volatile int s_quarter = -1;
 
 // "Upright" is however the cube rests: the first orientation it holds still for
 // REF_LEARN_MS after boot becomes the reference, so the screen may face up or
@@ -46,16 +50,33 @@ static motion_orientation_t classify(float gx, float gy, float gz)
 static void emit(motion_event_type_t type, motion_orientation_t o)
 {
     if (s_cb) {
-        motion_event_t ev = {.type = type, .orientation = o};
+        motion_event_t ev = {.type = type, .orientation = o, .quarter = s_quarter};
         s_cb(&ev);
     }
+}
+
+// Quarter turn of gravity in the board plane, or -1 (flat, or too close to a diagonal to call).
+static int gravity_quarter(float gx, float gy)
+{
+    float in_plane = sqrtf(gx * gx + gy * gy);
+    if (in_plane < TILT_MIN_G) {
+        return -1;
+    }
+    float deg = atan2f(gy, gx) * 180.f / (float)M_PI; // -180..180
+    int q = (int)lroundf(deg / 90.f);
+    float off = fabsf(deg - 90.f * q);
+    if (off > 45.f - TILT_DEAD_DEG) {
+        return -1;
+    }
+    return ((q % 4) + 4) % 4;
 }
 
 static void motion_task(void *arg)
 {
     (void)arg;
-    int moving_ms = 0, still_ms = 0, candidate_ms = 0;
+    int moving_ms = 0, still_ms = 0, candidate_ms = 0, tilt_ms = 0;
     motion_orientation_t candidate = s_orientation;
+    int tilt_candidate = -1;
     TickType_t last = xTaskGetTickCount();
     for (;;) {
         float x, y, z;
@@ -67,6 +88,7 @@ static void motion_task(void *arg)
             if (moving) {
                 moving_ms += SAMPLE_MS;
                 still_ms = 0;
+                tilt_ms = 0;
                 if (!s_lifted && moving_ms >= LIFT_HOLD_MS) {
                     s_lifted = true;
                     ESP_LOGI(TAG, "lift");
@@ -88,6 +110,18 @@ static void motion_task(void *arg)
                     s_has_ref = true;
                     ESP_LOGI(
                         TAG, "rest orientation learned (%.2f, %.2f, %.2f)", s_ref[0], s_ref[1], s_ref[2]);
+                }
+                int q = gravity_quarter(gx, gy);
+                if (q != tilt_candidate) {
+                    tilt_candidate = q;
+                    tilt_ms = 0;
+                } else if (q >= 0 && q != s_quarter) {
+                    tilt_ms += SAMPLE_MS;
+                    if (tilt_ms >= TILT_SETTLE_MS) {
+                        s_quarter = q;
+                        ESP_LOGI(TAG, "gravity quarter %d", q);
+                        emit(MOTION_EVENT_TILT, s_orientation);
+                    }
                 }
                 motion_orientation_t o = classify(gx, gy, gz);
                 if (o != candidate) {
@@ -126,6 +160,11 @@ bool motion_init(i2c_master_bus_handle_t bus, motion_cb_t cb)
 motion_orientation_t motion_orientation(void)
 {
     return s_orientation;
+}
+
+int motion_gravity_quarter(void)
+{
+    return s_quarter;
 }
 
 bool motion_is_lifted(void)

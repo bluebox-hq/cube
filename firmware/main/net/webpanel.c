@@ -16,7 +16,9 @@
 #include "mbedtls/pkcs5.h"
 
 #include "app_config.h"
+#include "hw/motion.h"
 #include "hw/sound.h"
+#include "ui/rotate.h"
 #include "net/logbuf.h"
 #include "net/wifi.h"
 #include "ui/ui.h"
@@ -381,6 +383,8 @@ static esp_err_t status_get(httpd_req_t *req)
     cJSON_AddStringToObject(o, "hub", cfg->assigned_hub);
     cJSON_AddStringToObject(o, "cloud", cfg->cloud_url);
     cJSON_AddNumberToObject(o, "rotation", cfg->display_rotation);
+    cJSON_AddNumberToObject(o, "autoRotate", cfg->auto_rotate);
+    cJSON_AddBoolToObject(o, "uprightLearned", cfg->rotation_ref >= 0);
     cJSON_AddNumberToObject(o, "sound", cfg->sound_level);
     if (s_status_fn) {
         s_status_fn(o);
@@ -439,9 +443,37 @@ static esp_err_t settings_post(httpd_req_t *req)
         cJSON_Delete(in);
         return send_error(req, "400 Bad Request", "sound must be 0 (off), 1 (low) or 2 (medium)");
     }
-    if (rot && rot->valueint != cfg->display_rotation) {
-        saved = app_config_set_display_rotation(rot->valueint);
-        changed = true;
+    const cJSON *ar = cJSON_GetObjectItemCaseSensitive(in, "autoRotate");
+    if (ar &&
+        (!cJSON_IsNumber(ar) || ar->valuedouble != (double)ar->valueint || ar->valueint < 0 ||
+            ar->valueint > 2)) {
+        cJSON_Delete(in);
+        return send_error(
+            req, "400 Bad Request", "autoRotate must be 0 (fixed), 1 (gravity) or 2 (mirrored)");
+    }
+    // Rotation applies at once, without a restart. Setting it also marks the cube's current pose as
+    // upright for auto-rotation (if the screen is standing), so set it while the cube stands.
+    bool rotation_changed = false;
+    if (rot) {
+        if (rot->valueint != cfg->display_rotation) {
+            saved = app_config_set_display_rotation(rot->valueint);
+            rotation_changed = saved == ESP_OK;
+        }
+        int quarter = motion_gravity_quarter();
+        if (saved == ESP_OK && quarter >= 0 && quarter != cfg->rotation_ref) {
+            saved = app_config_set_rotation_ref(quarter);
+            rotation_changed = rotation_changed || saved == ESP_OK;
+        }
+        if (saved == ESP_OK) {
+            ui_set_rotation(rot->valueint);
+        }
+    }
+    if (saved == ESP_OK && ar && ar->valueint != cfg->auto_rotate) {
+        saved = app_config_set_auto_rotate(ar->valueint);
+        rotation_changed = rotation_changed || saved == ESP_OK;
+        if (saved == ESP_OK && ar->valueint == 0) {
+            ui_set_rotation(cfg->display_rotation); // back to the fixed rotation
+        }
     }
     bool sound_changed = false;
     if (saved == ESP_OK && snd && snd->valueint != cfg->sound_level) {
@@ -475,7 +507,7 @@ static esp_err_t settings_post(httpd_req_t *req)
     cJSON_Delete(in);
     cJSON *o = cJSON_CreateObject();
     cJSON_AddBoolToObject(o, "restart", changed);
-    cJSON_AddBoolToObject(o, "saved", changed || sound_changed);
+    cJSON_AddBoolToObject(o, "saved", changed || sound_changed || rotation_changed);
     esp_err_t err = send_json(req, "200 OK", o);
     if (changed) {
         ESP_LOGI(TAG, "settings saved");

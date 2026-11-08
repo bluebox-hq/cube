@@ -93,11 +93,18 @@ dt{color:var(--muted)}dd{margin:0;min-width:0;overflow-wrap:anywhere;font-varian
   <div class="grid">
     <form class="card" id="setform">
       <h2 style="margin-top:0">Cube</h2>
-      <label for="rotation">Screen rotation</label>
+      <label for="rotation">Screen rotation (set it while the cube stands upright)</label>
       <select id="rotation">
         <option value="0">0&deg;</option><option value="1">90&deg; (v2 enclosure)</option>
         <option value="2">180&deg;</option><option value="3">270&deg;</option>
       </select>
+      <label for="autorotate">Auto-rotation</label>
+      <select id="autorotate">
+        <option value="1">Follow gravity</option>
+        <option value="2">Follow gravity, mirrored</option>
+        <option value="0">Fixed</option>
+      </select>
+      <p id="uprighthint">When the cube rests on its left or right side, the picture turns to stay upright. Pick "mirrored" if it turns the wrong way.</p>
       <label for="sound">Boot sound</label>
       <div style="display:flex;gap:8px">
         <select id="sound"><option value="0">Off</option><option value="1">Low</option><option value="2">Medium</option></select>
@@ -184,11 +191,15 @@ async function loadStatus() {
   row(d, 'Firmware', s.firmware);
   row(d, 'Device id', s.deviceId);
   row(d, 'Screen', s.screen + (s.demo ? ' (demo)' : ''));
-  row(d, 'Orientation', s.orientation);
+  row(d, 'Orientation', s.orientation + (s.gravityQuarter >= 0 ? ', screen standing (gravity quarter ' + s.gravityQuarter + ')' : ', screen flat'));
+  row(d, 'Rotation now', (s.currentRotation * 90) + '°');
   row(d, 'Uptime', uptime(s.uptimeS));
   row(d, 'Free memory', Math.round(s.heapFree / 1024) + ' KB internal, ' + Math.round(s.psramFree / 1024) + ' KB PSRAM');
   $('rotation').value = String(s.rotation);
+  $('autorotate').value = String(s.autoRotate);
   $('sound').value = String(s.sound);
+  $('uprighthint').textContent = (s.uprightLearned ? 'Upright pose learned. ' : 'Upright pose not learned yet: set the rotation while the cube stands. ') +
+    'When the cube rests on its left or right side, the picture turns to stay upright. Pick "mirrored" if it turns the wrong way.';
   if (!$('ssid').value) $('ssid').value = s.ssid;
 }
 
@@ -276,7 +287,7 @@ $('open').addEventListener('change', () => { $('wpass').disabled = $('open').che
 
 $('setform').addEventListener('submit', async (ev) => {
   ev.preventDefault();
-  const body = {rotation: Number($('rotation').value), sound: Number($('sound').value), ssid: $('ssid').value};
+  const body = {rotation: Number($('rotation').value), autoRotate: Number($('autorotate').value), sound: Number($('sound').value), ssid: $('ssid').value};
   if ($('cloud').value.trim()) body.cloud = $('cloud').value.trim();
   if ($('open').checked) body.pass = '';
   else if ($('wpass').value) body.pass = $('wpass').value;

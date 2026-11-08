@@ -335,6 +335,8 @@ static void report_properties(void)
     cJSON_AddStringToObject(o, "firmware", FIRMWARE_VERSION);
     cJSON_AddBoolToObject(o, "docked", true);
     cJSON_AddStringToObject(o, "orientation", motion_orientation_name(motion_orientation()));
+    cJSON_AddNumberToObject(o, "gravityQuarter", motion_gravity_quarter());
+    cJSON_AddNumberToObject(o, "currentRotation", ui_rotation());
     cJSON_AddBoolToObject(o, "autoMergePaused", motion_orientation() == MOTION_SIDE);
     cJSON_AddStringToObject(o, "screen", ui_screen_id());
     char *json = cJSON_PrintUnformatted(o);
@@ -540,6 +542,28 @@ static void tick_task(void *arg)
     }
 }
 
+// Turns the UI so that it stays upright when the cube rests on its left or right side.
+// The configured rotation belongs to the upright pose; the gravity quarter seen in that pose
+// is learned once and kept in NVS. Each quarter the cube is turned adds one to the rotation
+// (or subtracts one, in "mirrored" mode, for a board whose IMU is oriented the other way).
+static void apply_auto_rotation(int quarter)
+{
+    const app_config_t *cfg = app_config_get();
+    if (quarter < 0 || cfg->auto_rotate == 0) {
+        return;
+    }
+    if (cfg->rotation_ref < 0) {
+        // The first steady pose with the screen standing is taken as upright. The web panel
+        // re-learns it whenever the rotation is set there.
+        app_config_set_rotation_ref(quarter);
+        ESP_LOGI(TAG, "upright pose learned (gravity quarter %d)", quarter);
+        return;
+    }
+    int sign = cfg->auto_rotate == 2 ? -1 : 1;
+    int r = ((cfg->display_rotation - sign * (quarter - cfg->rotation_ref)) % 4 + 4) % 4;
+    ui_set_rotation(r);
+}
+
 // Runs in the web server's task; reads plain flags only.
 static void panel_status(cJSON *o)
 {
@@ -549,6 +573,8 @@ static void panel_status(cJSON *o)
     cJSON_AddStringToObject(o, "screen", ui_screen_id());
     cJSON_AddBoolToObject(o, "demo", s_demo);
     cJSON_AddStringToObject(o, "orientation", motion_orientation_name(motion_orientation()));
+    cJSON_AddNumberToObject(o, "gravityQuarter", motion_gravity_quarter());
+    cJSON_AddNumberToObject(o, "currentRotation", ui_rotation());
     cJSON_AddStringToObject(o, "resetReason", sound_boot_wanted() ? "power-on" : "restart");
 }
 
@@ -736,6 +762,9 @@ static void handle(const ev_t *ev)
             break;
         case MOTION_EVENT_PUT_DOWN:
             send_simple("put_down");
+            break;
+        case MOTION_EVENT_TILT:
+            apply_auto_rotation(ev->motion.quarter);
             break;
         case MOTION_EVENT_ORIENTATION: {
             cJSON *o = cJSON_CreateObject();

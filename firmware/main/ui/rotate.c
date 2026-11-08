@@ -7,12 +7,21 @@
 
 static const char *TAG = "rotate";
 
+static const lv_display_rotation_t TURNS[] = {
+    LV_DISPLAY_ROTATION_0, LV_DISPLAY_ROTATION_90, LV_DISPLAY_ROTATION_180, LV_DISPLAY_ROTATION_270};
+
+static lv_display_t *s_disp;
 static lv_display_flush_cb_t s_panel_flush;
 static uint8_t *s_buf; // one rotated block; LVGL waits for flush_ready before the next flush
+static int s_quarter;
 
 static void rotated_flush(lv_display_t *disp, const lv_area_t *area, uint8_t *px_map)
 {
     lv_display_rotation_t rotation = lv_display_get_rotation(disp);
+    if (rotation == LV_DISPLAY_ROTATION_0) {
+        s_panel_flush(disp, area, px_map);
+        return;
+    }
     lv_color_format_t cf = lv_display_get_color_format(disp);
     int32_t w = lv_area_get_width(area);
     int32_t h = lv_area_get_height(area);
@@ -33,24 +42,44 @@ static void rotated_flush(lv_display_t *disp, const lv_area_t *area, uint8_t *px
 
 void ui_rotate_display(lv_display_t *disp, int quarter_turns)
 {
-    if (!disp || quarter_turns <= 0 || quarter_turns > 3) {
+    if (!disp || quarter_turns < 0 || quarter_turns > 3) {
         return;
     }
     size_t size = (size_t)BSP_LCD_H_RES * BSP_LCD_V_RES * (BSP_LCD_BITS_PER_PIXEL / 8);
-    // The same kind of memory the adapter draws into: plain PSRAM, not DMA-capable. The SPI driver then
-    // copies each block through the cache into its own DMA buffer. A DMA-capable PSRAM buffer would be
-    // read by DMA straight from PSRAM while the rotated pixels still sit in the cache: the panel shows noise.
+    // The same kind of memory the adapter draws into (plain PSRAM), sized for a whole frame so any
+    // block of any rotation fits.
     s_buf = heap_caps_aligned_alloc(64, size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (!s_buf) {
         ESP_LOGE(TAG, "no memory for the rotation buffer; screen stays unrotated");
         return;
     }
-    static const lv_display_rotation_t turns[] = {
-        LV_DISPLAY_ROTATION_0, LV_DISPLAY_ROTATION_90, LV_DISPLAY_ROTATION_180, LV_DISPLAY_ROTATION_270};
+    s_disp = disp;
     bsp_display_lock((uint32_t)-1);
     s_panel_flush = disp->flush_cb;
-    lv_display_set_flush_cb(disp, rotated_flush);
-    lv_display_set_rotation(disp, turns[quarter_turns]);
+    lv_display_set_flush_cb(disp, rotated_flush); // installed for every rotation, so it can change later
+    lv_display_set_rotation(disp, TURNS[quarter_turns]);
     bsp_display_unlock();
+    s_quarter = quarter_turns;
     ESP_LOGI(TAG, "UI turned %d degrees", quarter_turns * 90);
+}
+
+void ui_set_rotation(int quarter_turns)
+{
+    if (!s_disp || !s_buf || quarter_turns < 0 || quarter_turns > 3 || quarter_turns == s_quarter) {
+        return;
+    }
+    bsp_display_lock((uint32_t)-1);
+    lv_display_set_rotation(s_disp, TURNS[quarter_turns]);
+    // Same resolution both ways on a square panel, so LVGL may not redraw on its own.
+    lv_obj_invalidate(lv_display_get_screen_active(s_disp));
+    lv_obj_invalidate(lv_display_get_layer_top(s_disp));
+    lv_obj_invalidate(lv_display_get_layer_sys(s_disp));
+    bsp_display_unlock();
+    s_quarter = quarter_turns;
+    ESP_LOGI(TAG, "UI turned %d degrees", quarter_turns * 90);
+}
+
+int ui_rotation(void)
+{
+    return s_quarter;
 }
