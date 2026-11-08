@@ -430,10 +430,7 @@ static esp_err_t settings_post(httpd_req_t *req)
         cJSON_Delete(in);
         return send_error(req, "400 Bad Request", "rotation must be 0, 1, 2 or 3");
     }
-    if (rot && rot->valueint != cfg->display_rotation) {
-        saved = app_config_set_display_rotation(rot->valueint);
-        changed = true;
-    }
+    // Every value is checked before anything is saved, so a bad field never leaves part of a request stored.
     // The boot sound level applies at once, without a restart.
     const cJSON *snd = cJSON_GetObjectItemCaseSensitive(in, "sound");
     if (snd &&
@@ -441,6 +438,10 @@ static esp_err_t settings_post(httpd_req_t *req)
             snd->valueint > 2)) {
         cJSON_Delete(in);
         return send_error(req, "400 Bad Request", "sound must be 0 (off), 1 (low) or 2 (medium)");
+    }
+    if (rot && rot->valueint != cfg->display_rotation) {
+        saved = app_config_set_display_rotation(rot->valueint);
+        changed = true;
     }
     bool sound_changed = false;
     if (saved == ESP_OK && snd && snd->valueint != cfg->sound_level) {
