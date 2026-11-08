@@ -22,8 +22,8 @@ static const char *TAG = "sound";
 #define ATTACK_S 0.035f // smooth start, no click
 #define DECAY_S 0.55f
 #define FADE_S 0.06f
-// The mix peaks at about 1.3; scale to 70 % of full scale and let the codec set loudness.
-#define MASTER (0.70f / 1.30f)
+// The mix peaks at about 1.3; scale to 95 % of full scale and let the codec set loudness.
+#define MASTER (0.95f / 1.30f)
 
 static const struct {
     float start_s, hz, gain;
@@ -107,7 +107,9 @@ static void play_task(void *arg)
 
 void sound_play_boot(sound_level_t level)
 {
-    static const int VOLUME[] = {0, 45, 65}; // codec output volume, 0-100
+    // Codec output volume 0-100; esp_codec_dev maps it to about -49.5..0 dB, so 45/65 (the first values)
+    // were -27/-17 dB and barely audible on the small speaker. Now about -10 and -2.5 dB.
+    static const int VOLUME[] = {0, 80, 95};
     if (level <= SOUND_OFF || level > SOUND_MEDIUM) {
         return;
     }
