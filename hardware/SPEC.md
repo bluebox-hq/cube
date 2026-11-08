@@ -6,7 +6,7 @@ Units: mm. "Drawing" = Waveshare's dimension drawing for the ESP32-S3-Touch-AMOL
 
 ## Requirements (agreed with the owner)
 
-1. **Cube 80 × 80 × 80**, with the outer edges and corners **rounded R 3**, except the edges around the left and right faces. Those lie on the print bed and get a **45° chamfer 3**, because a round edge at the bed leans out about 50° from the first layer and curls. Printed on a **Bambu Lab A1** (AMS). Body in navy PLA, walls 2.4 (6 perimeters at 0.42). Inside: 75.2. The battery (68 × 55) sets the minimum.
+1. **Cube 80 × 80 × 80** with a **45° chamfer of 1.5 on every edge and corner**. (v1 mixed R3 rounds with bed-side chamfers; the step where they met looked bad.) Printed on a **Bambu Lab A1** (AMS). Body in navy PLA, walls 2.4 (6 perimeters at 0.42). Inside: 75.2. The battery (68 × 55) sets the minimum. Slicer: elephant foot compensation 0.15.
 2. **Two halves of three walls each**, no lid:
    - **A** = top + front + left;
    - **B** = bottom + back + right.
@@ -98,7 +98,7 @@ Screws: 3 × **M2 × 5** from inside through the enclosure tabs into the standof
 | Board orientation | USB-C up into the top-face slot, PWR/BOOT down (34° either side of vertical), single standoff on the right (seen from the front). v1 print had the board mirrored: USB-C down behind the cradle wall |
 | USB-C cable slot | 14 × 7.2 through the top face, 5.0–12.2 behind the front face |
 | Switch pin slots | 2.6 wide, 5.0–11.0 behind the front face, radial, out through the bottom |
-| Joining | bosses Ø 8 on A at (−33.5, −33.5), (33.5, −33.5), (−33.5, 33.5), starting 0.2 above B's floor, each with a **heat-set brass insert M3 × 4, OD 5** (owned) in a Ø 4.2 × 5.5 hole. The 4.2 is a rule of thumb, about 0.8 under the OD; `socket-test.stl` has 4.0 / 4.2 / 4.4. Bosses are ribbed to A's walls. B (unchanged, so the printed v1 B fits): Ø 3.4 clearance, Ø 6.2 × 1.2 head recess. **Screws: 3 × M3 × 8 button head** from below. The 1.65 head stands about 0.45 proud of the recess: deepen it by hand, use rubber feet, or set `JOIN_PAD = 2.0` in a future B. Pins Ø 3 from B at (0, 36.4), (36.4, 0), (31.5, 31.5) |
+| Joining | bosses Ø 8 on A at (−33.5, −33.5), (33.5, −33.5), (−33.5, 33.5), each with a **heat-set brass insert M3 × 4, OD 5** (owned) in a Ø 4.2 × 5.5 hole. The 4.2 is a rule of thumb, about 0.8 under the OD; `socket-test.stl` has 4.0 / 4.2 / 4.4. Bosses are ribbed to A's walls. B's floor is thickened to 4.4 around each hole: Ø 3.4 clearance and a Ø 6.2 × 1.8 recess, so the head sits flush. **Screws: 3 × M3 × 8 button head (ISO 7380)** from below. v2 A and v2 B belong together; v2 A does not fit the v1 B. Pins Ø 3 from B at (0, 36.4), (36.4, 0), (31.5, 31.5) |
 | Cable clips | C clips for 2.2 wire (r 1.1) and the USB-C lead (r 2.0), sunk 0.6 into the wall |
 | Logos | printed **in place** from a second AMS filament: `half-X-logo-clear.stl` fills each window exactly (no clearance), the counter of the "b" is body colour |
 

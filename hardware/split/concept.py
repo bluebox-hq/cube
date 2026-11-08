@@ -18,7 +18,7 @@ box, cyl_z, cyl_x, rot_z = ex.box, ex.cyl_z, ex.cyl_x, ex.rot_z
 CUBE, HALF, INNER, WALL, EPS = ex.CUBE, ex.HALF, ex.INNER, ex.WALL, ex.EPS
 OUT = os.path.dirname(os.path.abspath(__file__))
 
-EDGE_R = 3.0                     # outer edges and corners rounded
+EDGE_C = 1.5                     # 45 deg chamfer on every outer edge and corner
 RING_PCB_SLOT, RING_LED_SLOT = 2.0, 2.0   # ring PCB (about 1.6) and its LEDs (about 1.6), with play
 RING_LED_D = 30.4                # the LEDs sit inside r 15; the PCB edge (r 16) is held by the strips outside
 # Assembly: solder the wires to the ring, thread them through the small hole in the back plate, pull
@@ -75,7 +75,7 @@ JOIN_SCREWS = [(-33.5, -33.5), (33.5, -33.5), (-33.5, 33.5)]   # bosses on A, sc
 # Heat-set brass inserts M3, length 4, OD 5 (seller listing). Hole 4.2: rule of thumb ~0.8 under OD, not a
 # seller figure; socket-test.stl has 4.0 / 4.2 / 4.4 to check. Screws: M3 x 8 button head (ISO 7380) from below.
 INSERT_L, INSERT_D = 4.0, 4.2
-JOIN_PAD = 0.0                    # 0: matches the B half already printed (v1); 2.0 would thicken B's floor for a deeper head recess
+JOIN_PAD = 2.0                    # B's floor thickened around each screw for a 1.8 deep head recess (0 = v1 B)
 PINS = [(0.0, 36.4), (36.4, 0.0), (31.5, 31.5)]                # B's back/right walls -> A's top plate
 
 C = np.array([0.0, 0.0, HALF])
@@ -116,15 +116,12 @@ def clip_c(x, y, z, axis, r_in, gap_deg=70, length=6.0):
 
 
 def build():
-    corners = [Manifold.sphere(EDGE_R, 48).translate([sx * (HALF - EDGE_R), sy * (HALF - EDGE_R), z])
-               for sx in (-1, 1) for sy in (-1, 1) for z in (EDGE_R, CUBE - EDGE_R)]
-    outer = Manifold.batch_hull(corners)
-    # The edges around the left and right faces lie on the print bed: a round edge there leans out
-    # ~50 deg from the very first layer and curls up. Make those edges a 45 deg chamfer instead.
-    e = EDGE_R
-    pts = [(sx * (HALF - e), sy * HALF, z) for sx in (-1, 1) for sy in (-1, 1) for z in (0.0, CUBE)]
-    pts += [(sx * HALF, sy * (HALF - e), z) for sx in (-1, 1) for sy in (-1, 1) for z in (e, CUBE - e)]
-    outer = outer ^ Manifold.hull_points(pts)
+    # Every edge and corner: the same 45 deg chamfer. (v1: R3 rounds plus chamfers only at the bed edges
+    # printed with a visible step where the two met.) A 45 deg chamfer prints clean in any orientation.
+    c_ = EDGE_C
+    outer = Manifold.batch_hull([box(-HALF, HALF, -HALF + c_, HALF - c_, c_, CUBE - c_),
+                                 box(-HALF + c_, HALF - c_, -HALF, HALF, c_, CUBE - c_),
+                                 box(-HALF + c_, HALF - c_, -HALF + c_, HALF - c_, 0, CUBE)])
     shell = outer - box(-INNER, INNER, -INNER, INNER, WALL, CUBE - WALL)
     blk, _, _, air = ex.chamber_parts()
     wc = ex.window_cuts()
