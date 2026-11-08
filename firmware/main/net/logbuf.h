@@ -12,5 +12,5 @@ void logbuf_init(void);
 // Copies log text written after position `since` (0 = everything still kept)
 // into out (NUL terminated) and returns the position to ask from next time.
 // If the ring already dropped part of what was asked for, the copy starts at
-// the oldest text still kept.
+// the oldest text still kept. More than fits in `cap` comes in later reads.
 uint32_t logbuf_read(uint32_t since, char *out, size_t cap);
