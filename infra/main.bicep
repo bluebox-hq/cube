@@ -39,6 +39,9 @@ param blueboxWorkspaceId string = ''
 @description('Default Bluebox workspace name shown on the cube.')
 param blueboxWorkspaceName string = ''
 
+@description('Entra ID object id of the account that ran the install. Only it may pair a cube with the install-time defaults, and only its cubes read the install-level secrets. Empty = no defaults for anyone.')
+param ownerObjectId string = ''
+
 @description('Default GitHub login of the owner (Assigned to me, merge comments).')
 param ownerGitHubLogin string = ''
 
@@ -186,6 +189,7 @@ resource functions 'Microsoft.Web/sites@2023-12-01' = {
         { name: 'GitHub__AppId', value: gitHubAppId }
         { name: 'Pairing__TenantId', value: pairingTenantId }
         { name: 'Sources__BlueboxMcpUrl', value: blueboxMcpUrl }
+        { name: 'Owner__ObjectId', value: ownerObjectId }
         { name: 'Owner__GitHubLogin', value: ownerGitHubLogin }
         { name: 'Owner__GitHubInstallationId', value: string(ownerGitHubInstallationId) }
         { name: 'Owner__BlueboxWorkspaceId', value: blueboxWorkspaceId }

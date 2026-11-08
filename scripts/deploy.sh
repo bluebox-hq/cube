@@ -108,12 +108,15 @@ esac
 } > "$ENV_FILE"
 
 # ---- infrastructure ------------------------------------------------------------------------
+# The account running this install owns the install-time defaults and the install-level secrets:
+# only it may pair a cube with them (PairingClaim), and only its cubes read them (SourceFactory).
+ME=$(az ad signed-in-user show --query id -o tsv)
 say "deploying $NAME-$CODE in $RG ($LOC)"
 az group create -n "$RG" -l "$LOC" -o none
 CUBE_CLOUD_CODE="$CODE" az deployment group create -g "$RG" -f infra/main.bicep -p infra/main.bicepparam \
   -p name="$NAME" cloudCode="$CODE" pairingClientId="$APPID" gitHubAppId="${GH_APP_ID:-}" \
   -p blueboxMcpUrl="$BLUEBOX_MCP_URL" blueboxWorkspaceId="${BLUEBOX_WORKSPACE_ID:-}" \
-     blueboxWorkspaceName="${BLUEBOX_WORKSPACE_NAME:-}" ownerGitHubLogin="${OWNER_LOGIN:-}" \
+     blueboxWorkspaceName="${BLUEBOX_WORKSPACE_NAME:-}" ownerObjectId="$ME" ownerGitHubLogin="${OWNER_LOGIN:-}" \
      ownerGitHubInstallationId="${OWNER_INSTALLATION_ID:-0}" \
   --query properties.outputs -o json > /tmp/bbcube-outputs.json
 out() { jq -r ".$1.value" /tmp/bbcube-outputs.json; }
@@ -127,7 +130,6 @@ DPS=$(az iot dps list -g "$RG" --query "[0].name" -o tsv)
 az ad app update --id "$APPID" --web-redirect-uris "https://$HOST/.auth/login/aad/callback" --enable-id-token-issuance true
 
 # ---- secrets -------------------------------------------------------------------------------
-ME=$(az ad signed-in-user show --query id -o tsv)
 KVID=$(az keyvault show -n "$KV" --query id -o tsv)
 if ! az role assignment list --assignee "$ME" --scope "$KVID" --query "[?roleDefinitionName=='Key Vault Secrets Officer']" -o tsv | grep -q .; then
   az role assignment create --role "Key Vault Secrets Officer" --assignee "$ME" --scope "$KVID" -o none
@@ -152,13 +154,15 @@ if ! secret_exists github-webhook-secret; then
 fi
 
 # Writes a value to Key Vault through a private temp file: never on a command line, never echoed.
+# Returns az's status; the file is removed either way.
 put_secret() {
-  local name=$1 tmp
+  local name=$1 tmp status=0
   tmp=$(mktemp)
   chmod 600 "$tmp"
   printf '%s' "$2" > "$tmp"
-  az keyvault secret set --vault-name "$KV" -n "$name" -f "$tmp" -o none
+  az keyvault secret set --vault-name "$KV" -n "$name" -f "$tmp" -o none || status=$?
   shred -u "$tmp" 2>/dev/null || rm -f "$tmp"
+  return $status
 }
 # install_secret NAME "question" ENVVAR hidden|visible: asks once, keeps a stored value unless told not to.
 install_secret() {
@@ -170,7 +174,14 @@ install_secret() {
   if [ -z "$value" ] && interactive; then
     if [ "$mode" = hidden ]; then read -rsp "$question (input hidden, empty = skip): " value; echo; else read -rp "$question (empty = skip): " value; fi
   fi
-  [ -n "$value" ] && put_secret "$name" "$value" && echo "  $name stored in Key Vault"
+  if [ -n "$value" ]; then
+    if put_secret "$name" "$value"; then
+      echo "  $name stored in Key Vault"
+    else
+      echo "  $name could NOT be stored in Key Vault (see the error above); nothing was changed. Fix it and run again." >&2
+      exit 1
+    fi
+  fi
   printf -v "$envvar" '%s' ""
 }
 
@@ -236,6 +247,7 @@ cat <<EOF
   Install parameters (change: edit $ENV_FILE or delete a line, then run again)
     GitHub App id        ${GH_APP_ID:-not set}
     GitHub private key   $(secret_exists github-app-private-key && echo "in Key Vault" || echo "not set")
+    Install owner        $ME (only this account pairs with the defaults below)
     Owner login          ${OWNER_LOGIN:-asked on the pairing page}
     Installation id      ${OWNER_INSTALLATION_ID:-asked on the pairing page}
     Bluebox MCP          $BLUEBOX_MCP_URL
