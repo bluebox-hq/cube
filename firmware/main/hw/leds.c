@@ -17,9 +17,11 @@ static const char *TAG = "leds";
 #define FPS 30
 
 // Twin order (front, back, left, right) -> first LED of that face's ring in the chain.
-// The v2 enclosure has the screen on the front and rings behind the left, back and
-// right logos, chained left (0-7) -> back (8-15) -> right (16-23). Front has no ring.
-static const int RING_OFFSET[4] = {-1, 8, 0, 16};
+// The enclosure has the screen on the front, rings behind the left and right logos
+// and under a round window on the top, chained left (0-7) -> top (8-15) -> right (16-23).
+// The twin has no `top`: its `front` colour (the screen side) drives the top ring,
+// and `back` has no ring.
+static const int RING_OFFSET[4] = {8, -1, 0, 16};
 
 typedef struct {
     uint8_t r, g, b;

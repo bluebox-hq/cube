@@ -4,8 +4,9 @@
 
 #include "cube_state.h"
 
-// Three WS2812B rings of 8 LEDs (WCMCU-2812B-8) on GPIO16, behind the left, back and right
-// logos, chained left(0-7) -> back(8-15) -> right(16-23). The twin's `front` has no ring.
+// Three WS2812B rings of 8 LEDs (WCMCU-2812B-8) on GPIO16: left logo, top window, right
+// logo, chained left(0-7) -> top(8-15) -> right(16-23). Twin `front` drives the top ring;
+// twin `back` has no ring.
 // Patterns run in their own task at 30 Hz. Brightness is capped at 30 % of full scale.
 void leds_init(void);
 // Applies the twin's `leds` section (front, back, left, right).
