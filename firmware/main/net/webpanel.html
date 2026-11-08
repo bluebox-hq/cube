@@ -105,6 +105,7 @@ dt{color:var(--muted)}dd{margin:0;min-width:0;overflow-wrap:anywhere;font-varian
       <input id="ssid" maxlength="32" autocomplete="off">
       <label for="wpass">Wi-Fi password</label>
       <input id="wpass" type="password" maxlength="64" autocomplete="off" placeholder="leave empty to keep">
+      <label style="display:flex;gap:8px;align-items:center;text-transform:none;letter-spacing:0"><input id="open" type="checkbox" style="width:auto"> Open network (no password)</label>
       <button class="btn" type="submit">Save and restart</button>
       <div class="msg" id="setmsg"></div>
     </form>
@@ -264,15 +265,18 @@ $('copy').addEventListener('click', async () => {
 
 $('clear').addEventListener('click', () => { $('log').textContent = ''; });
 
+$('open').addEventListener('change', () => { $('wpass').disabled = $('open').checked; });
+
 $('setform').addEventListener('submit', async (ev) => {
   ev.preventDefault();
-  const body = {rotation: Number($('rotation').value), ssid: $('ssid').value.trim()};
+  const body = {rotation: Number($('rotation').value), ssid: $('ssid').value};
   if ($('cloud').value.trim()) body.cloud = $('cloud').value.trim();
-  if ($('wpass').value) body.pass = $('wpass').value;
+  if ($('open').checked) body.pass = '';
+  else if ($('wpass').value) body.pass = $('wpass').value;
   try {
     const r = await api('/api/settings', body);
     say('setmsg', r.restart ? 'Saved. The cube restarts; reload this page in a minute.' : 'Nothing changed.', true);
-    $('wpass').value = '';
+    $('wpass').value = ''; $('open').checked = false;
   } catch (e) { say('setmsg', e.message); }
 });
 

@@ -57,6 +57,25 @@ static esp_err_t save_u8(const char *key, uint8_t value)
     return err;
 }
 
+// Both keys in one commit, so a failure never leaves only one of them saved.
+static esp_err_t save_str2(const char *k1, const char *v1, const char *k2, const char *v2)
+{
+    nvs_handle_t h;
+    esp_err_t err = nvs_open(NS, NVS_READWRITE, &h);
+    if (err != ESP_OK) {
+        return err;
+    }
+    err = nvs_set_str(h, k1, v1);
+    if (err == ESP_OK) {
+        err = nvs_set_str(h, k2, v2);
+    }
+    if (err == ESP_OK) {
+        err = nvs_commit(h);
+    }
+    nvs_close(h);
+    return err;
+}
+
 static void copy(char *dst, size_t cap, const char *src)
 {
     strlcpy(dst, src ? src : "", cap);
@@ -119,10 +138,15 @@ bool app_config_has_identity(void)
 
 esp_err_t app_config_set_wifi(const char *ssid, const char *pass)
 {
-    copy(s_cfg.wifi_ssid, sizeof(s_cfg.wifi_ssid), ssid);
-    copy(s_cfg.wifi_pass, sizeof(s_cfg.wifi_pass), pass);
-    esp_err_t err = save_str("ssid", s_cfg.wifi_ssid);
-    return err == ESP_OK ? save_str("pass", s_cfg.wifi_pass) : err;
+    char new_ssid[sizeof(s_cfg.wifi_ssid)], new_pass[sizeof(s_cfg.wifi_pass)];
+    copy(new_ssid, sizeof(new_ssid), ssid);
+    copy(new_pass, sizeof(new_pass), pass);
+    esp_err_t err = save_str2("ssid", new_ssid, "pass", new_pass);
+    if (err == ESP_OK) { // memory follows storage only after the save worked
+        memcpy(s_cfg.wifi_ssid, new_ssid, sizeof(new_ssid));
+        memcpy(s_cfg.wifi_pass, new_pass, sizeof(new_pass));
+    }
+    return err;
 }
 
 esp_err_t app_config_set_identity(const char *id_scope, const char *registration_id, const char *device_key)
@@ -205,8 +229,13 @@ esp_err_t app_config_set_cloud_url(const char *url)
     if (!url || !url[0]) {
         return ESP_OK; // keep the build default
     }
-    normalize_cloud(s_cfg.cloud_url, sizeof(s_cfg.cloud_url), url);
-    return save_str("cloud", s_cfg.cloud_url);
+    char v[sizeof(s_cfg.cloud_url)];
+    normalize_cloud(v, sizeof(v), url);
+    esp_err_t err = save_str("cloud", v);
+    if (err == ESP_OK) {
+        memcpy(s_cfg.cloud_url, v, sizeof(v));
+    }
+    return err;
 }
 
 esp_err_t app_config_clear_cloud_url(void)
@@ -238,8 +267,13 @@ esp_err_t app_config_set_display_rotation(int quarter_turns)
 
 esp_err_t app_config_set_panel_password(const char *record)
 {
-    copy(s_cfg.panel_pw, sizeof(s_cfg.panel_pw), record);
-    return save_str("panelpw", s_cfg.panel_pw);
+    char v[sizeof(s_cfg.panel_pw)];
+    copy(v, sizeof(v), record);
+    esp_err_t err = save_str("panelpw", v);
+    if (err == ESP_OK) { // the live password changes only once it is stored
+        memcpy(s_cfg.panel_pw, v, sizeof(v));
+    }
+    return err;
 }
 
 esp_err_t app_config_erase(void)

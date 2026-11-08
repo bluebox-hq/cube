@@ -420,26 +420,41 @@ static esp_err_t settings_post(httpd_req_t *req)
     }
     const app_config_t *cfg = app_config_get();
     bool changed = false;
+    esp_err_t saved = ESP_OK;
     const cJSON *rot = cJSON_GetObjectItemCaseSensitive(in, "rotation");
-    if (cJSON_IsNumber(rot) && rot->valueint != cfg->display_rotation) {
-        if (app_config_set_display_rotation(rot->valueint) != ESP_OK) {
-            cJSON_Delete(in);
-            return send_error(req, "400 Bad Request", "rotation must be 0, 1, 2 or 3");
-        }
+    if (rot &&
+        (!cJSON_IsNumber(rot) || rot->valuedouble != (double)rot->valueint || rot->valueint < 0 ||
+            rot->valueint > 3)) {
+        cJSON_Delete(in);
+        return send_error(req, "400 Bad Request", "rotation must be 0, 1, 2 or 3");
+    }
+    if (rot && rot->valueint != cfg->display_rotation) {
+        saved = app_config_set_display_rotation(rot->valueint);
         changed = true;
     }
     const char *cloud = str(in, "cloud");
-    if (cloud && cloud[0]) {
-        app_config_set_cloud_url(cloud);
+    if (saved == ESP_OK && cloud && cloud[0]) {
+        saved = app_config_set_cloud_url(cloud);
         changed = true;
     }
+    // Wi-Fi: a new network name, or a password sent explicitly ("" = open network).
+    // Without `pass` the saved password is kept. The SSID is used exactly as typed.
     const char *ssid = str(in, "ssid");
     const char *pass = str(in, "pass");
-    if (ssid && ssid[0] && (strcmp(ssid, cfg->wifi_ssid) != 0 || (pass && pass[0]))) {
+    if (saved == ESP_OK && ssid && ssid[0] &&
+        (strcmp(ssid, cfg->wifi_ssid) != 0 || (pass && strcmp(pass, cfg->wifi_pass) != 0))) {
         char keep[sizeof(cfg->wifi_pass)];
         strlcpy(keep, cfg->wifi_pass, sizeof(keep));
-        app_config_set_wifi(ssid, pass ? pass : keep);
+        saved = app_config_set_wifi(ssid, pass ? pass : keep);
         changed = true;
+    }
+    if (saved != ESP_OK) {
+        // Earlier settings in this request may be stored; nothing restarts, so the cube keeps running as it
+        // is.
+        ESP_LOGE(TAG, "settings not saved: %s", esp_err_to_name(saved));
+        cJSON_Delete(in);
+        return send_error(
+            req, "500 Internal Server Error", "could not save the settings - nothing restarted");
     }
     cJSON_Delete(in);
     cJSON *o = cJSON_CreateObject();

@@ -96,8 +96,7 @@ uint32_t logbuf_read(uint32_t since, char *out, size_t cap)
     }
     size_t n = head - since;
     if (n > cap - 1) {
-        since = head - (uint32_t)(cap - 1); // the newest text that fits
-        n = cap - 1;
+        n = cap - 1; // the rest comes with the next read, from the returned position
     }
     for (size_t i = 0; i < n; i++) {
         out[i] = s_ring[(since + i) % RING_SIZE];
