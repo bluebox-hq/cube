@@ -57,6 +57,25 @@ static esp_err_t save_u8(const char *key, uint8_t value)
     return err;
 }
 
+// Both keys in one commit, so a failure never leaves only one of them saved.
+static esp_err_t save_str2(const char *k1, const char *v1, const char *k2, const char *v2)
+{
+    nvs_handle_t h;
+    esp_err_t err = nvs_open(NS, NVS_READWRITE, &h);
+    if (err != ESP_OK) {
+        return err;
+    }
+    err = nvs_set_str(h, k1, v1);
+    if (err == ESP_OK) {
+        err = nvs_set_str(h, k2, v2);
+    }
+    if (err == ESP_OK) {
+        err = nvs_commit(h);
+    }
+    nvs_close(h);
+    return err;
+}
+
 static void copy(char *dst, size_t cap, const char *src)
 {
     strlcpy(dst, src ? src : "", cap);
@@ -74,9 +93,11 @@ esp_err_t app_config_init(void)
     }
     nvs_handle_t h;
     s_cfg.display_rotation = CONFIG_CUBE_DISPLAY_ROTATION;
+    s_cfg.sound_level = 1;
     if (nvs_open(NS, NVS_READONLY, &h) != ESP_OK) {
         memset(&s_cfg, 0, sizeof(s_cfg));
         s_cfg.display_rotation = CONFIG_CUBE_DISPLAY_ROTATION;
+        s_cfg.sound_level = 1;
         normalize_cloud(s_cfg.cloud_url, sizeof(s_cfg.cloud_url), CONFIG_CUBE_CLOUD_URL);
         return ESP_OK;
     }
@@ -88,9 +109,14 @@ esp_err_t app_config_init(void)
     load_str(h, "hub", s_cfg.assigned_hub, sizeof(s_cfg.assigned_hub));
     load_str(h, "pair", s_cfg.pairing_url, sizeof(s_cfg.pairing_url));
     load_str(h, "cloud", s_cfg.cloud_url, sizeof(s_cfg.cloud_url));
+    load_str(h, "panelpw", s_cfg.panel_pw, sizeof(s_cfg.panel_pw));
     uint8_t rot;
     if (nvs_get_u8(h, "rot", &rot) == ESP_OK && rot <= 3) {
         s_cfg.display_rotation = rot;
+    }
+    uint8_t snd;
+    if (nvs_get_u8(h, "snd", &snd) == ESP_OK && snd <= 2) {
+        s_cfg.sound_level = snd;
     }
     nvs_close(h);
     if (!s_cfg.cloud_url[0]) {
@@ -118,10 +144,15 @@ bool app_config_has_identity(void)
 
 esp_err_t app_config_set_wifi(const char *ssid, const char *pass)
 {
-    copy(s_cfg.wifi_ssid, sizeof(s_cfg.wifi_ssid), ssid);
-    copy(s_cfg.wifi_pass, sizeof(s_cfg.wifi_pass), pass);
-    esp_err_t err = save_str("ssid", s_cfg.wifi_ssid);
-    return err == ESP_OK ? save_str("pass", s_cfg.wifi_pass) : err;
+    char new_ssid[sizeof(s_cfg.wifi_ssid)], new_pass[sizeof(s_cfg.wifi_pass)];
+    copy(new_ssid, sizeof(new_ssid), ssid);
+    copy(new_pass, sizeof(new_pass), pass);
+    esp_err_t err = save_str2("ssid", new_ssid, "pass", new_pass);
+    if (err == ESP_OK) { // memory follows storage only after the save worked
+        memcpy(s_cfg.wifi_ssid, new_ssid, sizeof(new_ssid));
+        memcpy(s_cfg.wifi_pass, new_pass, sizeof(new_pass));
+    }
+    return err;
 }
 
 esp_err_t app_config_set_identity(const char *id_scope, const char *registration_id, const char *device_key)
@@ -204,8 +235,13 @@ esp_err_t app_config_set_cloud_url(const char *url)
     if (!url || !url[0]) {
         return ESP_OK; // keep the build default
     }
-    normalize_cloud(s_cfg.cloud_url, sizeof(s_cfg.cloud_url), url);
-    return save_str("cloud", s_cfg.cloud_url);
+    char v[sizeof(s_cfg.cloud_url)];
+    normalize_cloud(v, sizeof(v), url);
+    esp_err_t err = save_str("cloud", v);
+    if (err == ESP_OK) {
+        memcpy(s_cfg.cloud_url, v, sizeof(v));
+    }
+    return err;
 }
 
 esp_err_t app_config_clear_cloud_url(void)
@@ -235,6 +271,29 @@ esp_err_t app_config_set_display_rotation(int quarter_turns)
     return save_u8("rot", (uint8_t)quarter_turns);
 }
 
+esp_err_t app_config_set_sound_level(int level)
+{
+    if (level < 0 || level > 2) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    esp_err_t err = save_u8("snd", (uint8_t)level);
+    if (err == ESP_OK) { // memory follows storage, so a failed save can be retried
+        s_cfg.sound_level = level;
+    }
+    return err;
+}
+
+esp_err_t app_config_set_panel_password(const char *record)
+{
+    char v[sizeof(s_cfg.panel_pw)];
+    copy(v, sizeof(v), record);
+    esp_err_t err = save_str("panelpw", v);
+    if (err == ESP_OK) { // the live password changes only once it is stored
+        memcpy(s_cfg.panel_pw, v, sizeof(v));
+    }
+    return err;
+}
+
 esp_err_t app_config_erase(void)
 {
     nvs_handle_t h;
@@ -249,5 +308,6 @@ esp_err_t app_config_erase(void)
     nvs_close(h);
     memset(&s_cfg, 0, sizeof(s_cfg));
     s_cfg.display_rotation = CONFIG_CUBE_DISPLAY_ROTATION;
+    s_cfg.sound_level = 1;
     return err;
 }

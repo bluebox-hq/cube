@@ -1,6 +1,7 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stddef.h>
 
 #include "esp_err.h"
 
@@ -20,6 +21,9 @@ esp_err_t wifi_start_ap(const char *ssid);
 // [{"ssid":..,"rssi":..,"open":..}] strongest first. Returns the count.
 int wifi_scan(char *out, int cap);
 bool wifi_is_connected(void);
+// Station IPv4 address as text ("" when not connected) and signal strength (0 when unknown).
+void wifi_ip(char *out, size_t cap);
+int wifi_rssi(void);
 void wifi_stop(void);
 
 // Blocks up to timeout_ms for an SNTP sync after the station is up.

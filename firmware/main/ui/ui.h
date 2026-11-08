@@ -46,5 +46,8 @@ void ui_hold_result(bool merged, const char *message);
 void ui_set_offline(bool offline);
 void ui_set_paused(bool paused, int prs_waiting);
 void ui_set_docked(bool docked, int battery_pct);
+// A card above every screen for `seconds` (web panel address, its one-time setup code).
+// A new notice replaces the previous one; seconds <= 0 removes it.
+void ui_show_notice(const char *title, const char *text, int seconds);
 // Returns the current screen id for `reported.screen`.
 const char *ui_screen_id(void);

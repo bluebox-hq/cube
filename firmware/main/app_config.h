@@ -19,6 +19,8 @@ typedef struct {
     char pairing_url[256]; // PairingStart URL incl. function key, from the portal or the DPS payload
     char cloud_url[APP_CFG_STR]; // Functions base URL for self-registration (portal or CONFIG_CUBE_CLOUD_URL)
     int display_rotation; // quarter turns 0-3; CONFIG_CUBE_DISPLAY_ROTATION until changed
+    int sound_level; // boot sound: 0 off, 1 low (default), 2 medium
+    char panel_pw[100]; // web panel password as "pbkdf2$<iterations>$<salt b64>$<hash b64>", "" = not set
 } app_config_t;
 
 esp_err_t app_config_init(void);
@@ -40,4 +42,7 @@ esp_err_t app_config_set_assigned_hub(const char *hub);
 esp_err_t app_config_set_pairing_url(const char *url);
 // Quarter turns 0-3; applied at the next boot.
 esp_err_t app_config_set_display_rotation(int quarter_turns);
+esp_err_t app_config_set_sound_level(int level);
+// Stores the web panel's password record (never the password itself).
+esp_err_t app_config_set_panel_password(const char *record);
 esp_err_t app_config_erase(void);
