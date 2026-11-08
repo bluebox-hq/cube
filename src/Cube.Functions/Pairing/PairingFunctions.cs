@@ -19,8 +19,8 @@ namespace Cube.Functions.Pairing;
 /// Pairing (ADR 0002, screens "Step 2/3"). The device never sees a token:
 /// 1. A freshly provisioned cube reports in; the cloud puts a one-time code in its twin and the cube shows it.
 /// 2. On the phone, the owner signs in (App Service authentication, Entra ID) and posts the code,
-///    and, only where the cloud has no install-time default, the GitHub App installation id, the Bluebox
-///    access token and workspace. Secrets go to Key Vault.
+///    and, unless they are the install owner (then the install-time defaults apply), the GitHub App
+///    installation id, the Bluebox access token and workspace. Secrets go to Key Vault.
 /// 3. The cube's first state is written and the code is cleared.
 /// </summary>
 public sealed class PairingFunctions(DeviceStore store, TwinWriter twin, SecretClient secrets, SourceFactory sources, Refresh refresh, RegistryManager registry, IOptions<PairingOptions> options, IOptions<OwnerOptions> owner, ILogger<PairingFunctions> log)
@@ -61,19 +61,23 @@ public sealed class PairingFunctions(DeviceStore store, TwinWriter twin, SecretC
             return new BadRequestObjectResult(new { error = "code is required" });
         }
 
-        // Anything left out falls back to the install-time defaults from scripts/deploy.sh.
-        var defaults = owner.Value;
+        // The install-time defaults from scripts/deploy.sh (installation, login, workspace, and the install-level
+        // Bluebox and Dynatrace secrets) are the install owner's. Only that account may pair with them; anyone
+        // else in the tenant supplies their own installation and token and never touches the owner's data.
+        var isOwner = owner.Value.IsOwner(principal.ObjectId);
+        var defaults = isOwner ? owner.Value : new OwnerOptions();
         var installationId = claim.GitHubInstallationId is > 0 ? claim.GitHubInstallationId.Value : defaults.GitHubInstallationId;
         var login = !string.IsNullOrWhiteSpace(claim.GitHubLogin) ? claim.GitHubLogin.Trim() : defaults.GitHubLogin;
         var hasToken = !string.IsNullOrWhiteSpace(claim.BlueboxToken);
+        var why = isOwner ? "this cloud has no defaults" : "the cloud's defaults belong to the account that installed it";
         if (installationId <= 0 || login.Length == 0)
         {
-            return new BadRequestObjectResult(new { error = "gitHubInstallationId and gitHubLogin are required (this cloud has no defaults)" });
+            return new BadRequestObjectResult(new { error = $"gitHubInstallationId and gitHubLogin are required ({why})" });
         }
 
-        if (!hasToken && !await sources.HasInstallBlueboxTokenAsync(ct))
+        if (!hasToken && !(isOwner && await sources.HasInstallBlueboxTokenAsync(ct)))
         {
-            return new BadRequestObjectResult(new { error = "blueboxToken is required (this cloud has no default)" });
+            return new BadRequestObjectResult(new { error = $"blueboxToken is required ({why})" });
         }
 
         var device = await store.FindByPairingCodeAsync(claim.Code.Trim().ToUpperInvariant(), ct);
@@ -144,7 +148,10 @@ public sealed class PairingFunctions(DeviceStore store, TwinWriter twin, SecretC
         return new OkObjectResult(new { deviceId = device.DeviceId, dynatrace = device.DynatraceConnected });
     }
 
-    /// <summary>What this cloud already knows, so the pairing page can mark fields optional. No secret values.</summary>
+    /// <summary>
+    /// What this cloud already knows for the signed-in user, so the pairing page can mark fields optional.
+    /// Only the install owner has defaults; everyone else gets none. No secret values.
+    /// </summary>
     [Function("PairingDefaults")]
     public async Task<IActionResult> Defaults([HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "pair/defaults")] HttpRequest request, CancellationToken ct)
     {
@@ -155,12 +162,13 @@ public sealed class PairingFunctions(DeviceStore store, TwinWriter twin, SecretC
         }
 
         var o = owner.Value;
+        var isOwner = o.IsOwner(principal.ObjectId);
         return new OkObjectResult(new
         {
-            blueboxToken = await sources.HasInstallBlueboxTokenAsync(ct),
-            gitHub = o.HasGitHub,
-            gitHubLogin = o.HasGitHub ? o.GitHubLogin : null,
-            workspaceName = Blank(o.BlueboxWorkspaceName),
+            blueboxToken = isOwner && await sources.HasInstallBlueboxTokenAsync(ct),
+            gitHub = isOwner && o.HasGitHub,
+            gitHubLogin = isOwner && o.HasGitHub ? o.GitHubLogin : null,
+            workspaceName = isOwner ? Blank(o.BlueboxWorkspaceName) : null,
         });
     }
 

@@ -44,7 +44,7 @@ public sealed class GrailQueryClient
     /// <summary>Runs one query and returns its records. Throws <see cref="GrailQueryException"/> on any failure.</summary>
     public async Task<JsonArray> QueryAsync(string dql, CancellationToken ct)
     {
-        var body = new { query = dql, requestTimeoutMilliseconds = 8000, maxResultRecords = 1000, timezone = "UTC" };
+        var body = new { query = dql, requestTimeoutMilliseconds = 8000, maxResultRecords = DynatraceGrailSource.MaxProblems, timezone = "UTC" };
         using var execute = await http.PostAsJsonAsync(BasePath + "query:execute", body, ct);
         var state = await ReadAsync(execute, ct);
         var deadline = DateTimeOffset.UtcNow + MaxWait;

@@ -60,16 +60,127 @@ public sealed class DynatraceGrailSourceTests
     }
 
     [Fact]
-    public void Telemetry_counts_sources_that_sent_logs_in_the_last_five_minutes()
+    public void Telemetry_counts_hosts_that_sent_logs_in_the_last_five_minutes_and_skips_hostless_logs()
     {
         var now = new DateTimeOffset(2026, 11, 8, 10, 0, 0, TimeSpan.Zero);
         var telemetry = DynatraceGrailSource.ParseTelemetry(Payload("dt_log_series.json"), Payload("dt_log_sources.json"), now);
 
         Assert.Equal(41, telemetry.EventsPerMinute);
-        Assert.Equal(2, telemetry.SourcesOk);
-        Assert.Equal(3, telemetry.SourcesTotal);
-        Assert.Equal(new DateTimeOffset(2026, 11, 8, 9, 59, 10, TimeSpan.Zero), telemetry.LastEventAt);
+        Assert.Equal(1, telemetry.SourcesOk); // B1 at 09:58:30; B2 is 40 minutes old
+        Assert.Equal(2, telemetry.SourcesTotal); // the hostless group is not a source
+        Assert.Equal(new DateTimeOffset(2026, 11, 8, 9, 59, 10, TimeSpan.Zero), telemetry.LastEventAt); // but its time still counts
     }
+
+    [Fact]
+    public async Task Telemetry_is_read_once_per_interval()
+    {
+        var key = "test:" + Guid.NewGuid().ToString("N");
+        var calls = 0;
+        Task<JsonArray> Query(string dql, CancellationToken ct)
+        {
+            calls++;
+            return Task.FromResult(dql.Contains("makeTimeseries", StringComparison.Ordinal) ? Payload("dt_log_series.json") : Payload("dt_log_sources.json"));
+        }
+
+        try
+        {
+            var first = await new DynatraceGrailSource(Query, key).GetTelemetryAsync(TimeSpan.FromHours(1), CancellationToken.None);
+            var second = await new DynatraceGrailSource(Query, key).GetTelemetryAsync(TimeSpan.FromHours(1), CancellationToken.None);
+
+            Assert.Equal(2, calls); // the series and the sources query, once
+            Assert.Same(first, second);
+        }
+        finally
+        {
+            DynatraceGrailSource.ForgetTelemetry(key);
+        }
+    }
+
+    [Fact]
+    public async Task Telemetry_failure_serves_the_last_good_value_and_starts_a_new_interval()
+    {
+        var key = "test:" + Guid.NewGuid().ToString("N");
+        var calls = 0;
+        var fail = false;
+        Task<JsonArray> Query(string dql, CancellationToken ct)
+        {
+            calls++;
+            return fail
+                ? throw new GrailQueryException("synthetic outage")
+                : Task.FromResult(dql.Contains("makeTimeseries", StringComparison.Ordinal) ? Payload("dt_log_series.json") : Payload("dt_log_sources.json"));
+        }
+
+        try
+        {
+            var good = await new DynatraceGrailSource(Query, key).GetTelemetryAsync(TimeSpan.FromHours(1), CancellationToken.None);
+            DynatraceGrailSource.ExpireTelemetry(key);
+            fail = true;
+
+            var stale = await new DynatraceGrailSource(Query, key).GetTelemetryAsync(TimeSpan.FromHours(1), CancellationToken.None);
+            Assert.Same(good, stale);
+            Assert.Equal(3, calls); // the series query failed; the sources query never ran
+
+            await new DynatraceGrailSource(Query, key).GetTelemetryAsync(TimeSpan.FromHours(1), CancellationToken.None);
+            Assert.Equal(3, calls); // the failure started a new interval: no new scan
+        }
+        finally
+        {
+            DynatraceGrailSource.ForgetTelemetry(key);
+        }
+    }
+
+    [Fact]
+    public async Task Telemetry_failure_without_an_earlier_value_is_reported_once_per_interval()
+    {
+        var key = "test:" + Guid.NewGuid().ToString("N");
+        var calls = 0;
+        Task<JsonArray> Query(string dql, CancellationToken ct)
+        {
+            calls++;
+            throw new GrailQueryException("synthetic outage");
+        }
+
+        try
+        {
+            await Assert.ThrowsAsync<GrailQueryException>(() => new DynatraceGrailSource(Query, key).GetTelemetryAsync(TimeSpan.FromHours(1), CancellationToken.None));
+            var again = await Assert.ThrowsAsync<GrailQueryException>(() => new DynatraceGrailSource(Query, key).GetTelemetryAsync(TimeSpan.FromHours(1), CancellationToken.None));
+
+            Assert.Equal(1, calls); // the second refresh did not scan again
+            Assert.Contains("next attempt after", again.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            DynatraceGrailSource.ForgetTelemetry(key);
+        }
+    }
+
+    [Fact]
+    public void Telemetry_cache_key_separates_credentials_and_never_contains_the_token()
+    {
+        var environment = new Uri("https://abc12345.live.dynatrace.com");
+        var a = SourceFactory.TelemetryCacheKey(environment, "dt0s16.SYNTHETIC-A");
+        var b = SourceFactory.TelemetryCacheKey(environment, "dt0s16.SYNTHETIC-B");
+
+        Assert.StartsWith("abc12345.apps.dynatrace.com:", a, StringComparison.Ordinal);
+        Assert.NotEqual(a, b);
+        Assert.DoesNotContain("SYNTHETIC", a, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Problems_query_keeps_the_most_severe_if_it_is_ever_cut()
+    {
+        Assert.Contains("sort event.severity asc", DynatraceGrailSource.ProblemsQuery, StringComparison.Ordinal);
+        Assert.Contains($"limit {DynatraceGrailSource.MaxProblems}", DynatraceGrailSource.ProblemsQuery, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("", "11111111-1111-1111-1111-111111111111", false)]
+    [InlineData("11111111-1111-1111-1111-111111111111", "11111111-1111-1111-1111-111111111111", true)]
+    [InlineData("aaaaaaaa-1111-1111-1111-111111111111", "AAAAAAAA-1111-1111-1111-111111111111", true)]
+    [InlineData("11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222", false)]
+    [InlineData("11111111-1111-1111-1111-111111111111", null, false)]
+    public void Install_defaults_belong_to_the_install_owner_only(string configured, string? signedIn, bool expected) =>
+        Assert.Equal(expected, new Cube.Functions.Infrastructure.OwnerOptions { ObjectId = configured }.IsOwner(signedIn));
 
     [Fact]
     public void Empty_results_are_zero_not_errors()

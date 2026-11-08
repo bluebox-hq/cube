@@ -40,11 +40,17 @@ public sealed class SourcesOptions
 /// <summary>
 /// Install-time defaults collected by <c>scripts/deploy.sh</c>, used when a pairing does not
 /// override them. Non-secret only; the matching secrets are install-level Key Vault entries
-/// (<see cref="SecretNames.InstallBlueboxToken"/>, ...).
+/// (<see cref="SecretNames.InstallBlueboxToken"/>, ...). They belong to the account that ran the
+/// install (<see cref="ObjectId"/>): only that account may pair a cube with them, and only that
+/// account's cubes read the install-level secrets. Anyone else in the tenant pairs with their own
+/// token and installation, as before.
 /// </summary>
 public sealed class OwnerOptions
 {
     public const string Section = "Owner";
+
+    /// <summary>Entra ID object id of the account that ran <c>scripts/deploy.sh</c>; empty = no defaults for anyone.</summary>
+    public string ObjectId { get; set; } = string.Empty;
 
     public string GitHubLogin { get; set; } = string.Empty;
 
@@ -55,6 +61,10 @@ public sealed class OwnerOptions
     public string BlueboxWorkspaceName { get; set; } = string.Empty;
 
     public bool HasGitHub => GitHubInstallationId > 0 && GitHubLogin.Length > 0;
+
+    /// <summary>True when <paramref name="objectId"/> is the install owner. Never true without a configured owner.</summary>
+    public bool IsOwner(string? objectId) =>
+        ObjectId.Length > 0 && string.Equals(ObjectId, objectId, StringComparison.OrdinalIgnoreCase);
 }
 
 public sealed class PairingOptions

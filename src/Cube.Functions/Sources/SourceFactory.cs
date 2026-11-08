@@ -1,4 +1,6 @@
 using System.Net.Http.Headers;
+using System.Security.Cryptography;
+using System.Text;
 using Azure;
 using Azure.Security.KeyVault.Secrets;
 using Cube.Core.Sources;
@@ -9,7 +11,8 @@ namespace Cube.Functions.Sources;
 
 /// <summary>
 /// Builds per-device sources from Key Vault secrets. Secrets never leave this class. A secret stored
-/// for the device at pairing wins; otherwise the install-level one from <c>scripts/deploy.sh</c> is used.
+/// for the device at pairing wins; otherwise, for a cube paired by the install owner, the install-level
+/// one from <c>scripts/deploy.sh</c> is used. Other owners' cubes never see the install-level secrets.
 /// </summary>
 public sealed class SourceFactory(SecretClient secrets, IHttpClientFactory httpFactory, IOptions<SourcesOptions> sources, IOptions<GitHubOptions> gitHub, IOptions<OwnerOptions> owner)
 {
@@ -18,13 +21,14 @@ public sealed class SourceFactory(SecretClient secrets, IHttpClientFactory httpF
     public async Task<IBlueboxSource> BlueboxAsync(DeviceRecord device, CancellationToken ct)
     {
         var token = await SecretAsync(SecretNames.BlueboxToken(device.DeviceId), ct)
-            ?? await SecretAsync(SecretNames.InstallBlueboxToken, ct)
-            ?? throw new InvalidOperationException("no Bluebox token for this cube or this cloud; run scripts/deploy.sh or pair again");
+            ?? (MayUseInstallSecrets(device) ? await SecretAsync(SecretNames.InstallBlueboxToken, ct) : null)
+            ?? throw new InvalidOperationException("no Bluebox token for this cube; pair again with a token, or run scripts/deploy.sh as the owner");
         var http = httpFactory.CreateClient("mcp");
         http.BaseAddress = sources.Value.BlueboxMcpUrl;
         http.Timeout = sources.Value.Timeout;
         http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        var workspace = device.BlueboxWorkspaceId ?? (owner.Value.BlueboxWorkspaceId.Length > 0 ? owner.Value.BlueboxWorkspaceId : null);
+        var workspace = device.BlueboxWorkspaceId
+            ?? (MayUseInstallSecrets(device) && owner.Value.BlueboxWorkspaceId.Length > 0 ? owner.Value.BlueboxWorkspaceId : null);
         if (workspace is not null)
         {
             http.DefaultRequestHeaders.Add("X-Workspace-Id", workspace);
@@ -47,12 +51,15 @@ public sealed class SourceFactory(SecretClient secrets, IHttpClientFactory httpF
     public async Task<bool> HasInstallBlueboxTokenAsync(CancellationToken ct) =>
         await SecretAsync(SecretNames.InstallBlueboxToken, ct) is not null;
 
-    /// <summary>The Dynatrace tier (ADR 0005). Null when neither the cube nor the cloud has a Dynatrace URL and platform token.</summary>
+    /// <summary>
+    /// The Dynatrace tier (ADR 0005). Null when neither the cube nor (for the owner's cubes) the cloud has a
+    /// Dynatrace URL and platform token.
+    /// </summary>
     public async Task<IDynatraceSource?> DynatraceAsync(DeviceRecord device, CancellationToken ct)
     {
         var url = await SecretAsync(SecretNames.DynatraceUrl(device.DeviceId), ct);
         var token = url is null ? null : await SecretAsync(SecretNames.DynatraceCredential(device.DeviceId), ct);
-        if (url is null || token is null)
+        if ((url is null || token is null) && MayUseInstallSecrets(device))
         {
             url = await SecretAsync(SecretNames.InstallDynatraceUrl, ct);
             token = url is null ? null : await SecretAsync(SecretNames.InstallDynatraceCredential, ct);
@@ -66,8 +73,16 @@ public sealed class SourceFactory(SecretClient secrets, IHttpClientFactory httpF
         var http = httpFactory.CreateClient("dynatrace");
         http.Timeout = TimeSpan.FromSeconds(30);
         var client = new GrailQueryClient(http, environment, token.Trim());
-        return new DynatraceGrailSource(client.QueryAsync, GrailQueryClient.PlatformUri(environment).Host);
+        // Cached telemetry is shared only between readers of the same environment with the same credential.
+        return new DynatraceGrailSource(client.QueryAsync, TelemetryCacheKey(environment, token.Trim()));
     }
+
+    /// <summary>Environment host plus a fingerprint of the token: a different or rotated token never reads another's cache.</summary>
+    public static string TelemetryCacheKey(Uri environment, string token) =>
+        GrailQueryClient.PlatformUri(environment).Host + ":" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)))[..16];
+
+    /// <summary>Install-level secrets belong to the account that ran the install; only its own cubes may read them.</summary>
+    private bool MayUseInstallSecrets(DeviceRecord device) => owner.Value.IsOwner(device.OwnerId);
 
     private async Task<string?> SecretAsync(string name, CancellationToken ct)
     {

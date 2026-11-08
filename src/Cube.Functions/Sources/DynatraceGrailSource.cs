@@ -14,20 +14,31 @@ namespace Cube.Functions.Sources;
 /// </summary>
 public sealed class DynatraceGrailSource(Func<string, CancellationToken, Task<JsonArray>> query, string cacheKey) : IDynatraceSource
 {
-    /// <summary>Log queries are billed by data scanned, so telemetry is read at most this often per environment.</summary>
+    /// <summary>
+    /// Log queries are billed by data scanned, so telemetry is read at most this often per cache key
+    /// (environment + credential), whether the read succeeded or failed. The cache lives in the process:
+    /// on a Functions app that scaled out, every instance keeps its own, so the worst case is one pair of
+    /// 1 GB scans per instance per interval.
+    /// </summary>
     public static readonly TimeSpan TelemetryInterval = TimeSpan.FromMinutes(15);
 
-    private static readonly ConcurrentDictionary<string, (DateTimeOffset At, DynatraceTelemetry Value)> TelemetryCache = new();
+    /// <summary>Most problems one query returns; <see cref="GrailQueryClient"/> asks the API for the same number.</summary>
+    public const int MaxProblems = 1000;
+
+    private static readonly ConcurrentDictionary<string, TelemetryEntry> TelemetryCache = new();
+    private static readonly ConcurrentDictionary<string, SemaphoreSlim> TelemetryLocks = new();
     private IReadOnlyList<DynatraceProblem>? problems;
     private IReadOnlyList<string>? affected;
 
     // Latest record per problem (problems are re-emitted on every refresh), then active, non-duplicate ones.
+    // Most severe first (Davis severity 1 is the worst): should an environment have more than MaxProblems
+    // active problems, the ones that drive the findings and the attention counts are the ones kept.
     public const string ProblemsQuery = """
         fetch dt.davis.problems, from: now() - 7d
         | dedup event.id, sort: { timestamp desc }
         | filter not(dt.davis.is_duplicate) and event.status == "ACTIVE"
-        | sort event.start desc
-        | limit 50
+        | sort event.severity asc, event.start desc
+        | limit 1000
         | fields event.id, display_id, event.name, event.category, event.severity, event.start, root_cause_entity_name, affected_entity_ids
         """;
 
@@ -52,18 +63,77 @@ public sealed class DynatraceGrailSource(Func<string, CancellationToken, Task<Js
     public async Task<DynatraceTraffic> GetTrafficAsync(TimeSpan window, CancellationToken cancellationToken) =>
         ParseTraffic(await query(TrafficQuery, cancellationToken));
 
+    /// <summary>
+    /// One pair of log queries per cache key per <see cref="TelemetryInterval"/>: concurrent refreshes wait
+    /// for the one in flight instead of scanning again, and a failure starts the interval too. While it
+    /// lasts, the last good value is served; without one, the failure is reported without a new scan.
+    /// </summary>
     public async Task<DynatraceTelemetry> GetTelemetryAsync(TimeSpan window, CancellationToken cancellationToken)
     {
-        if (TelemetryCache.TryGetValue(cacheKey, out var cached) && DateTimeOffset.UtcNow - cached.At < TelemetryInterval)
+        if (Cached() is { } fresh)
         {
-            return cached.Value;
+            return fresh;
         }
 
-        var now = DateTimeOffset.UtcNow;
-        var telemetry = ParseTelemetry(await query(LogSeriesQuery, cancellationToken), await query(LogSourcesQuery, cancellationToken), now);
-        TelemetryCache[cacheKey] = (now, telemetry);
-        return telemetry;
+        var gate = TelemetryLocks.GetOrAdd(cacheKey, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(cancellationToken);
+        try
+        {
+            if (Cached() is { } filledMeanwhile)
+            {
+                return filledMeanwhile;
+            }
+
+            var now = DateTimeOffset.UtcNow;
+            TelemetryCache.TryGetValue(cacheKey, out var previous);
+            try
+            {
+                var telemetry = ParseTelemetry(await query(LogSeriesQuery, cancellationToken), await query(LogSourcesQuery, cancellationToken), now);
+                TelemetryCache[cacheKey] = new TelemetryEntry(now, telemetry, null);
+                return telemetry;
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                TelemetryCache[cacheKey] = new TelemetryEntry(now, previous?.Value, e.Message);
+                if (previous?.Value is { } stale)
+                {
+                    return stale;
+                }
+
+                throw;
+            }
+        }
+        finally
+        {
+            gate.Release();
+        }
     }
+
+    /// <summary>The cached value while the interval lasts; null when a read is due; throws when the last read failed and no earlier value exists.</summary>
+    private DynatraceTelemetry? Cached()
+    {
+        if (!TelemetryCache.TryGetValue(cacheKey, out var entry) || DateTimeOffset.UtcNow - entry.At >= TelemetryInterval)
+        {
+            return null;
+        }
+
+        return entry.Value
+            ?? throw new GrailQueryException($"telemetry query failed at {entry.At:HH:mm}Z ({entry.Error}); next attempt after {entry.At + TelemetryInterval:HH:mm}Z");
+    }
+
+    /// <summary>Tests only: drops the cached telemetry for one key.</summary>
+    public static void ForgetTelemetry(string cacheKey) => TelemetryCache.TryRemove(cacheKey, out _);
+
+    /// <summary>Tests only: makes the cached telemetry for one key due for a new read while keeping its value.</summary>
+    public static void ExpireTelemetry(string cacheKey)
+    {
+        if (TelemetryCache.TryGetValue(cacheKey, out var entry))
+        {
+            TelemetryCache[cacheKey] = entry with { At = entry.At - TelemetryInterval };
+        }
+    }
+
+    private sealed record TelemetryEntry(DateTimeOffset At, DynatraceTelemetry? Value, string? Error);
 
     public async Task<DynatraceAttention> GetEntitiesNeedingAttentionAsync(CancellationToken cancellationToken)
     {
@@ -140,12 +210,19 @@ public sealed class DynatraceGrailSource(Func<string, CancellationToken, Task<Js
         return new DynatraceTraffic(LastComplete(series), series);
     }
 
+    /// <summary>
+    /// Sources are the hosts that sent logs in the last hour; one is OK when it sent in the last 5 minutes.
+    /// Logs without a host (the <c>dt.entity.host: null</c> group) are not a source, but their time still
+    /// counts for the last event.
+    /// </summary>
     public static DynatraceTelemetry ParseTelemetry(JsonArray seriesRecords, JsonArray sourceRecords, DateTimeOffset now)
     {
         var series = Series(seriesRecords.OfType<JsonObject>().FirstOrDefault(), "events");
-        var lasts = sourceRecords.OfType<JsonObject>().Select(r => Time(r, "last")).OfType<DateTimeOffset>().ToList();
-        var ok = lasts.Count(t => now - t <= TimeSpan.FromMinutes(5));
-        return new DynatraceTelemetry(LastComplete(series), lasts.Count > 0 ? lasts.Max() : null, ok, lasts.Count, series);
+        var groups = sourceRecords.OfType<JsonObject>().Select(r => (Host: Str(r, "dt.entity.host"), Last: Time(r, "last"))).ToList();
+        var lasts = groups.Select(g => g.Last).OfType<DateTimeOffset>().ToList();
+        var hosts = groups.Where(g => !string.IsNullOrWhiteSpace(g.Host)).Select(g => g.Last).OfType<DateTimeOffset>().ToList();
+        var ok = hosts.Count(t => now - t <= TimeSpan.FromMinutes(5));
+        return new DynatraceTelemetry(LastComplete(series), lasts.Count > 0 ? lasts.Max() : null, ok, hosts.Count, series);
     }
 
     public static int Count(JsonArray records) =>
