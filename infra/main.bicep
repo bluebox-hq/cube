@@ -208,7 +208,8 @@ resource auth 'Microsoft.Web/sites/config@2023-12-01' = {
     identityProviders: {
       azureActiveDirectory: {
         enabled: true
-        registration: { openIdIssuer: 'https://login.microsoftonline.com/${pairingTenantId}/v2.0', clientId: pairingClientId }
+        // environment().authentication.loginEndpoint is 'https://login.microsoftonline.com/' in public Azure (trailing slash included).
+        registration: { openIdIssuer: '${environment().authentication.loginEndpoint}${pairingTenantId}/v2.0', clientId: pairingClientId }
         validation: { allowedAudiences: ['api://${pairingClientId}'] }
       }
     }
