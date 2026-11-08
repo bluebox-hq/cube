@@ -28,6 +28,23 @@ param pairingTenantId string = tenant().tenantId
 @description('App registration (client id) used by App Service authentication for the pairing page.')
 param pairingClientId string
 
+// Install-time defaults collected by scripts/deploy.sh. None of these is a secret: the Bluebox
+// access token and the Dynatrace platform token go straight to Key Vault, never through Bicep.
+@description('Bluebox MCP endpoint.')
+param blueboxMcpUrl string = 'https://app.bluebox.ai/v1/mcp'
+
+@description('Default Bluebox workspace id (X-Workspace-Id) for cubes paired without one; empty = the token default.')
+param blueboxWorkspaceId string = ''
+
+@description('Default Bluebox workspace name shown on the cube.')
+param blueboxWorkspaceName string = ''
+
+@description('Default GitHub login of the owner (Assigned to me, merge comments).')
+param ownerGitHubLogin string = ''
+
+@description('Default GitHub App installation id; 0 = none, the pairing page asks for it.')
+param ownerGitHubInstallationId int = 0
+
 var suffix = toLower(uniqueString(resourceGroup().id))
 var storageName = toLower('${name}${suffix}')
 var tags = { project: 'bluebox-cube' }
@@ -168,7 +185,11 @@ resource functions 'Microsoft.Web/sites@2023-12-01' = {
         { name: 'KeyVault__Uri', value: vault.properties.vaultUri }
         { name: 'GitHub__AppId', value: gitHubAppId }
         { name: 'Pairing__TenantId', value: pairingTenantId }
-        { name: 'Sources__BlueboxMcpUrl', value: 'https://app.bluebox.ai/v1/mcp' }
+        { name: 'Sources__BlueboxMcpUrl', value: blueboxMcpUrl }
+        { name: 'Owner__GitHubLogin', value: ownerGitHubLogin }
+        { name: 'Owner__GitHubInstallationId', value: string(ownerGitHubInstallationId) }
+        { name: 'Owner__BlueboxWorkspaceId', value: blueboxWorkspaceId }
+        { name: 'Owner__BlueboxWorkspaceName', value: blueboxWorkspaceName }
       ]
     }
   }
