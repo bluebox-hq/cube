@@ -8,8 +8,9 @@ Azure Functions (.NET 10 isolated). Reads the sources from ADR 0005, projects th
 | `GitHubWebhook` | `POST api/webhooks/github` | verify HMAC, refresh the cubes on that installation |
 | `DeviceEvents` | IoT Hub events | `put_down`, `orientation` (pause), `get_report` → `report`, `issue_hold_token` → `hold_token`, `hold_merge` → `merge_result` |
 | `PairingStart` | `POST api/pair/start/{deviceId}` (function key) | issue a one-time code and put it in the twin |
-| `PairingClaim` | `POST api/pair/claim` (Entra ID via App Service auth) | bind owner, GitHub installation, Bluebox token (+ optional Dynatrace) to the cube |
+| `PairingClaim` | `POST api/pair/claim` (Entra ID via App Service auth) | bind owner, GitHub installation, Bluebox token (+ optional Dynatrace) to the cube; only the code is required when the cloud has install defaults |
+| `PairingDefaults` | `GET api/pair/defaults` (Entra ID via App Service auth) | which install defaults exist (no secret values), so the page can mark fields optional |
 
-Secrets live in Key Vault (`Infrastructure/SecretNames.cs`); the device never receives one. Sources are in `Sources/`: `BlueboxMcpSource` over a minimal MCP client, `GitHubAppSource` over Octokit with GitHub App auth. The Dynatrace tier is a stub until the scopes in `contracts/sources.md` are verified.
+Secrets live in Key Vault (`Infrastructure/SecretNames.cs`); the device never receives one. Sources are in `Sources/`: `BlueboxMcpSource` over a minimal MCP client, `GitHubAppSource` over Octokit with GitHub App auth, `DynatraceGrailSource` over `GrailQueryClient` (DQL on Grail, Platform Storage Query v1, platform token). Each secret is read per device first, then from the install-level entry `scripts/deploy.sh` wrote (`SourceFactory`).
 
 Run locally: copy `local.settings.json.example` to `local.settings.json`, sign in with `az login` (DefaultAzureCredential), `func start`.
