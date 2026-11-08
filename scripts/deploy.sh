@@ -6,8 +6,18 @@
 #   bash scripts/deploy.sh                      # first run picks a free cloud code
 #   GH_APP_ID=123 GH_PEM=~/app.pem bash scripts/deploy.sh
 #
-# Settings live in ~/bbcube.env (SUB, RG, LOC, NAME, CODE, GH_APP_ID, ...). Run in Azure
-# Cloud Shell (Bash) from a clone of the repository.
+# It asks once for every install parameter, so pairing a cube later needs only its code:
+#   GitHub App id and private key, your GitHub login and the App's installation id,
+#   the Bluebox MCP URL, access token and (optional) workspace, and (optional) your
+#   Dynatrace environment URL and platform token.
+# Tokens are typed hidden and go straight to Key Vault (bluebox-token, dynatrace-url,
+# dynatrace-credential): never on a command line, never in ~/bbcube.env or Bicep.
+# On a re-run each stored token is kept unless you answer "n" to "keep it?".
+# Without a terminal (CI) the values come from the environment: BLUEBOX_TOKEN,
+# DYNATRACE_URL, DYNATRACE_TOKEN; anything missing is skipped.
+#
+# Settings live in ~/bbcube.env (SUB, RG, LOC, NAME, CODE, GH_APP_ID, OWNER_LOGIN, ...).
+# Run in Azure Cloud Shell (Bash) from a clone of the repository.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -21,6 +31,16 @@ LOC="${LOC:-northeurope}"
 NAME="${NAME:-bbcube}"
 ALPHABET="abcdefghjkmnpqrstuvwxyz23456789" # no i, l, o, 0, 1: nothing to confuse on the cube
 say() { printf '\n== %s\n' "$*"; }
+interactive() { [ -t 0 ]; }
+# ask VAR "question" [default]: keeps a value already set (environment or ~/bbcube.env).
+ask() {
+  local var=$1 question=$2 default=${3:-} answer=""
+  [ -n "${!var:-}" ] && return 0
+  if interactive; then
+    read -rp "$question${default:+ [$default]}: " answer
+  fi
+  printf -v "$var" '%s' "${answer:-$default}"
+}
 
 az account set --subscription "$SUB"
 az extension add --upgrade -n azure-iot -y -o none 2>/dev/null || true
@@ -68,33 +88,41 @@ if [ -z "${GH_APP_ID:-}" ]; then
   done
 fi
 
-cat > "$ENV_FILE" <<EOF
-SUB=$SUB
-RG=$RG
-LOC=$LOC
-NAME=$NAME
-CODE=$CODE
-APPID=$APPID
-GH_APP_ID=${GH_APP_ID:-}
-EOF
+# ---- install parameters (not secret) --------------------------------------------------------
+say "install parameters (Enter = default or leave empty; asked only once, kept in $ENV_FILE)"
+ask GH_APP_ID "GitHub App id (empty = set it later)"
+ask OWNER_LOGIN "Your GitHub login (for 'Assigned to me' and merge comments; empty = ask on the pairing page)"
+ask OWNER_INSTALLATION_ID "GitHub App installation id (github.com/settings/installations/<id>; empty = ask on the pairing page)"
+ask BLUEBOX_MCP_URL "Bluebox MCP URL" "https://app.bluebox.ai/v1/mcp"
+ask BLUEBOX_WORKSPACE_ID "Bluebox workspace id (optional, empty = the token's default)"
+ask BLUEBOX_WORKSPACE_NAME "Bluebox workspace name shown on the cube (optional)"
+case "${OWNER_INSTALLATION_ID:-}" in
+  '' | *[!0-9]*) [ -n "${OWNER_INSTALLATION_ID:-}" ] && echo "  installation id must be a number; ignored" >&2; OWNER_INSTALLATION_ID="" ;;
+esac
+
+{
+  printf 'SUB=%q\nRG=%q\nLOC=%q\nNAME=%q\nCODE=%q\nAPPID=%q\nGH_APP_ID=%q\n' \
+    "$SUB" "$RG" "$LOC" "$NAME" "$CODE" "$APPID" "${GH_APP_ID:-}"
+  printf 'OWNER_LOGIN=%q\nOWNER_INSTALLATION_ID=%q\nBLUEBOX_MCP_URL=%q\nBLUEBOX_WORKSPACE_ID=%q\nBLUEBOX_WORKSPACE_NAME=%q\n' \
+    "${OWNER_LOGIN:-}" "${OWNER_INSTALLATION_ID:-}" "$BLUEBOX_MCP_URL" "${BLUEBOX_WORKSPACE_ID:-}" "${BLUEBOX_WORKSPACE_NAME:-}"
+} > "$ENV_FILE"
 
 # ---- infrastructure ------------------------------------------------------------------------
 say "deploying $NAME-$CODE in $RG ($LOC)"
 az group create -n "$RG" -l "$LOC" -o none
 CUBE_CLOUD_CODE="$CODE" az deployment group create -g "$RG" -f infra/main.bicep -p infra/main.bicepparam \
   -p name="$NAME" cloudCode="$CODE" pairingClientId="$APPID" gitHubAppId="${GH_APP_ID:-}" \
+  -p blueboxMcpUrl="$BLUEBOX_MCP_URL" blueboxWorkspaceId="${BLUEBOX_WORKSPACE_ID:-}" \
+     blueboxWorkspaceName="${BLUEBOX_WORKSPACE_NAME:-}" ownerGitHubLogin="${OWNER_LOGIN:-}" \
+     ownerGitHubInstallationId="${OWNER_INSTALLATION_ID:-0}" \
   --query properties.outputs -o json > /tmp/bbcube-outputs.json
 out() { jq -r ".$1.value" /tmp/bbcube-outputs.json; }
 FUNC=$(out functionsName); HOST=$(out functionsHostName); KV=$(out keyVaultName); SCOPE=$(out dpsIdScope)
 DPS=$(az iot dps list -g "$RG" --query "[0].name" -o tsv)
-cat >> "$ENV_FILE" <<EOF
-FUNC=$FUNC
-HOST=$HOST
-KV=$KV
-SCOPE=$SCOPE
-DPS=$DPS
-DEVICE=\${DEVICE:-cube-01}
-EOF
+{
+  printf 'FUNC=%q\nHOST=%q\nKV=%q\nSCOPE=%q\nDPS=%q\n' "$FUNC" "$HOST" "$KV" "$SCOPE" "$DPS"
+  echo 'DEVICE=${DEVICE:-cube-01}'
+} >> "$ENV_FILE"
 
 az ad app update --id "$APPID" --web-redirect-uris "https://$HOST/.auth/login/aad/callback" --enable-id-token-issuance true
 
@@ -108,6 +136,10 @@ fi
 secret_exists() { az keyvault secret show --vault-name "$KV" -n "$1" -o none 2>/dev/null; }
 
 PEM="${GH_PEM:-$(ls "$HOME"/*bluebox-cube*.private-key.pem 2>/dev/null | head -1 || true)}"
+if [ -z "$PEM" ] && ! secret_exists github-app-private-key && interactive; then
+  read -rp "Path to the GitHub App private key .pem (empty = later): " PEM
+  PEM="${PEM/#\~/$HOME}"
+fi
 if [ -n "$PEM" ] && [ -f "$PEM" ]; then
   az keyvault secret set --vault-name "$KV" -n github-app-private-key -f "$PEM" -o none && rm -f "$PEM"
   say "GitHub App private key stored in Key Vault, local file removed"
@@ -117,6 +149,59 @@ if ! secret_exists github-webhook-secret; then
   WEBHOOK_SECRET_NEW=$(openssl rand -hex 32)
   az keyvault secret set --vault-name "$KV" -n github-webhook-secret --value "$WEBHOOK_SECRET_NEW" -o none
   printf '%s\n' "$WEBHOOK_SECRET_NEW" > "$HOME/webhook.secret"
+fi
+
+# Writes a value to Key Vault through a private temp file: never on a command line, never echoed.
+put_secret() {
+  local name=$1 tmp
+  tmp=$(mktemp)
+  chmod 600 "$tmp"
+  printf '%s' "$2" > "$tmp"
+  az keyvault secret set --vault-name "$KV" -n "$name" -f "$tmp" -o none
+  shred -u "$tmp" 2>/dev/null || rm -f "$tmp"
+}
+# install_secret NAME "question" ENVVAR hidden|visible: asks once, keeps a stored value unless told not to.
+install_secret() {
+  local name=$1 question=$2 envvar=$3 mode=$4 value="${!3:-}" keep=""
+  if secret_exists "$name"; then
+    [ -z "$value" ] && { interactive || return 0; read -rp "$question is stored in Key Vault. Keep it? [Y/n] " keep; }
+    case "$keep" in n | N | no | No) ;; *) [ -z "$value" ] && return 0 ;; esac
+  fi
+  if [ -z "$value" ] && interactive; then
+    if [ "$mode" = hidden ]; then read -rsp "$question (input hidden, empty = skip): " value; echo; else read -rp "$question (empty = skip): " value; fi
+  fi
+  [ -n "$value" ] && put_secret "$name" "$value" && echo "  $name stored in Key Vault"
+  printf -v "$envvar" '%s' ""
+}
+
+say "tokens (stored in Key Vault only)"
+install_secret bluebox-token "Bluebox access token (Bluebox > Account > Access tokens)" BLUEBOX_TOKEN hidden
+install_secret dynatrace-url "Dynatrace environment URL, e.g. https://abc12345.apps.dynatrace.com (optional)" DYNATRACE_URL visible
+if secret_exists dynatrace-url; then
+  install_secret dynatrace-credential "Dynatrace platform token (scopes: storage:buckets:read, storage:events:read, storage:metrics:read, storage:entities:read, storage:logs:read)" DYNATRACE_TOKEN hidden
+fi
+
+# Checks a token without putting it on a command line: curl reads the header from a private file.
+check_token() {
+  local name=$1 url=$2 body=$3 tmp status
+  tmp=$(mktemp)
+  chmod 600 "$tmp"
+  printf 'Authorization: Bearer %s\n' "$(az keyvault secret show --vault-name "$KV" -n "$name" --query value -o tsv)" > "$tmp"
+  status=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$url" -H @"$tmp" -H 'Content-Type: application/json' \
+    -H 'Accept: application/json, text/event-stream' -H 'MCP-Protocol-Version: 2025-06-18' -d "$body" || true)
+  shred -u "$tmp" 2>/dev/null || rm -f "$tmp"
+  echo "$status"
+}
+BLUEBOX_OK="not set"
+if secret_exists bluebox-token; then
+  s=$(check_token bluebox-token "$BLUEBOX_MCP_URL" '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"bluebox-cube-deploy","version":"1"}}}')
+  case "$s" in 2??) BLUEBOX_OK="stored, accepted by Bluebox" ;; *) BLUEBOX_OK="stored, but Bluebox answered $s - check the token" ;; esac
+fi
+DYNATRACE_OK="not set (optional)"
+if secret_exists dynatrace-url && secret_exists dynatrace-credential; then
+  DT_HOST=$(az keyvault secret show --vault-name "$KV" -n dynatrace-url --query value -o tsv | sed -E 's#^https?://##; s#/.*##; s#\.live\.dynatrace\.com$#.apps.dynatrace.com#')
+  s=$(check_token dynatrace-credential "https://$DT_HOST/platform/storage/query/v1/query:execute" '{"query":"fetch dt.entity.service | limit 1","requestTimeoutMilliseconds":5000}')
+  case "$s" in 2??) DYNATRACE_OK="stored, query accepted by $DT_HOST" ;; *) DYNATRACE_OK="stored, but $DT_HOST answered $s - check the URL and the token scopes" ;; esac
 fi
 
 # ---- Functions code ------------------------------------------------------------------------
@@ -147,6 +232,16 @@ cat <<EOF
   Functions      https://$HOST   $( [ -n "$ok" ] && echo "(answering)" || echo "(NOT answering yet - check the app in the portal)" )
   Pairing page   https://$HOST/api/pair
   Webhook URL    https://$HOST/api/webhooks/github   <- set it in the GitHub App settings
+
+  Install parameters (change: edit $ENV_FILE or delete a line, then run again)
+    GitHub App id        ${GH_APP_ID:-not set}
+    GitHub private key   $(secret_exists github-app-private-key && echo "in Key Vault" || echo "not set")
+    Owner login          ${OWNER_LOGIN:-asked on the pairing page}
+    Installation id      ${OWNER_INSTALLATION_ID:-asked on the pairing page}
+    Bluebox MCP          $BLUEBOX_MCP_URL
+    Bluebox workspace    ${BLUEBOX_WORKSPACE_NAME:-${BLUEBOX_WORKSPACE_ID:-token default}}
+    Bluebox token        $BLUEBOX_OK
+    Dynatrace            $DYNATRACE_OK
 EOF
 [ -n "$WEBHOOK_SECRET_NEW" ] && echo "  Webhook secret (new, also in ~/webhook.secret): copy it into the GitHub App now"
 [ -z "${GH_APP_ID:-}" ] && echo "  GitHub App id not set yet: run again with GH_APP_ID=<id> GH_PEM=<file.pem>"
