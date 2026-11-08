@@ -74,9 +74,11 @@ esp_err_t app_config_init(void)
     }
     nvs_handle_t h;
     s_cfg.display_rotation = CONFIG_CUBE_DISPLAY_ROTATION;
+    s_cfg.sound_level = 1;
     if (nvs_open(NS, NVS_READONLY, &h) != ESP_OK) {
         memset(&s_cfg, 0, sizeof(s_cfg));
         s_cfg.display_rotation = CONFIG_CUBE_DISPLAY_ROTATION;
+        s_cfg.sound_level = 1;
         normalize_cloud(s_cfg.cloud_url, sizeof(s_cfg.cloud_url), CONFIG_CUBE_CLOUD_URL);
         return ESP_OK;
     }
@@ -92,6 +94,10 @@ esp_err_t app_config_init(void)
     uint8_t rot;
     if (nvs_get_u8(h, "rot", &rot) == ESP_OK && rot <= 3) {
         s_cfg.display_rotation = rot;
+    }
+    uint8_t snd;
+    if (nvs_get_u8(h, "snd", &snd) == ESP_OK && snd <= 2) {
+        s_cfg.sound_level = snd;
     }
     nvs_close(h);
     if (!s_cfg.cloud_url[0]) {
@@ -236,6 +242,15 @@ esp_err_t app_config_set_display_rotation(int quarter_turns)
     return save_u8("rot", (uint8_t)quarter_turns);
 }
 
+esp_err_t app_config_set_sound_level(int level)
+{
+    if (level < 0 || level > 2) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    s_cfg.sound_level = level;
+    return save_u8("snd", (uint8_t)level);
+}
+
 esp_err_t app_config_set_panel_password(const char *record)
 {
     copy(s_cfg.panel_pw, sizeof(s_cfg.panel_pw), record);
@@ -256,5 +271,6 @@ esp_err_t app_config_erase(void)
     nvs_close(h);
     memset(&s_cfg, 0, sizeof(s_cfg));
     s_cfg.display_rotation = CONFIG_CUBE_DISPLAY_ROTATION;
+    s_cfg.sound_level = 1;
     return err;
 }

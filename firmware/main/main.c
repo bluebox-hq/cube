@@ -23,6 +23,7 @@
 #include "demo.h"
 #include "hw/leds.h"
 #include "hw/motion.h"
+#include "hw/sound.h"
 #include "net/cloud.h"
 #include "net/dps.h"
 #include "net/iothub.h"
@@ -548,6 +549,7 @@ static void panel_status(cJSON *o)
     cJSON_AddStringToObject(o, "screen", ui_screen_id());
     cJSON_AddBoolToObject(o, "demo", s_demo);
     cJSON_AddStringToObject(o, "orientation", motion_orientation_name(motion_orientation()));
+    cJSON_AddStringToObject(o, "resetReason", sound_boot_wanted() ? "power-on" : "restart");
 }
 
 // ------------------------------------------------------------------ main loop
@@ -864,6 +866,9 @@ void app_main(void)
     lv_display_t *disp = bsp_display_start();
     ui_rotate_display(disp, app_config_get()->display_rotation);
     bsp_display_brightness_set(80);
+    if (sound_boot_wanted()) {
+        sound_play_boot(app_config_get()->sound_level); // runs alongside the logo animation
+    }
 
     const ui_handlers_t handlers = {
         .on_get_report = ui_get_report,

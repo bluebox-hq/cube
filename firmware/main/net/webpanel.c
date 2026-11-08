@@ -16,6 +16,7 @@
 #include "mbedtls/pkcs5.h"
 
 #include "app_config.h"
+#include "hw/sound.h"
 #include "net/logbuf.h"
 #include "net/wifi.h"
 #include "ui/ui.h"
@@ -380,6 +381,7 @@ static esp_err_t status_get(httpd_req_t *req)
     cJSON_AddStringToObject(o, "hub", cfg->assigned_hub);
     cJSON_AddStringToObject(o, "cloud", cfg->cloud_url);
     cJSON_AddNumberToObject(o, "rotation", cfg->display_rotation);
+    cJSON_AddNumberToObject(o, "sound", cfg->sound_level);
     if (s_status_fn) {
         s_status_fn(o);
     }
@@ -428,6 +430,10 @@ static esp_err_t settings_post(httpd_req_t *req)
         }
         changed = true;
     }
+    // The boot sound level applies at once, without a restart.
+    const cJSON *snd = cJSON_GetObjectItemCaseSensitive(in, "sound");
+    bool sound_changed = cJSON_IsNumber(snd) && snd->valueint != cfg->sound_level &&
+        app_config_set_sound_level(snd->valueint) == ESP_OK;
     const char *cloud = str(in, "cloud");
     if (cloud && cloud[0]) {
         app_config_set_cloud_url(cloud);
@@ -444,6 +450,7 @@ static esp_err_t settings_post(httpd_req_t *req)
     cJSON_Delete(in);
     cJSON *o = cJSON_CreateObject();
     cJSON_AddBoolToObject(o, "restart", changed);
+    cJSON_AddBoolToObject(o, "saved", changed || sound_changed);
     esp_err_t err = send_json(req, "200 OK", o);
     if (changed) {
         ESP_LOGI(TAG, "settings saved");
@@ -480,6 +487,15 @@ static esp_err_t password_post(httpd_req_t *req)
     return err;
 }
 
+static esp_err_t sound_test_post(httpd_req_t *req)
+{
+    if (!guard(req, true)) {
+        return ESP_OK;
+    }
+    sound_play_boot(app_config_get()->sound_level ? app_config_get()->sound_level : SOUND_LOW);
+    return send_json(req, "200 OK", cJSON_CreateObject());
+}
+
 static esp_err_t restart_post(httpd_req_t *req)
 {
     if (!guard(req, true)) {
@@ -498,7 +514,7 @@ esp_err_t webpanel_start(webpanel_status_fn status_fn)
     }
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.stack_size = 8192; // PBKDF2 and cJSON
-    cfg.max_uri_handlers = 12;
+    cfg.max_uri_handlers = 14;
     cfg.lru_purge_enable = true;
     esp_err_t err = httpd_start(&s_httpd, &cfg);
     if (err != ESP_OK) {
@@ -517,6 +533,7 @@ esp_err_t webpanel_start(webpanel_status_fn status_fn)
         {.uri = "/api/settings", .method = HTTP_POST, .handler = settings_post},
         {.uri = "/api/password", .method = HTTP_POST, .handler = password_post},
         {.uri = "/api/restart", .method = HTTP_POST, .handler = restart_post},
+        {.uri = "/api/sound/test", .method = HTTP_POST, .handler = sound_test_post},
     };
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++) {
         httpd_register_uri_handler(s_httpd, &uris[i]);

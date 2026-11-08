@@ -98,6 +98,12 @@ dt{color:var(--muted)}dd{margin:0;min-width:0;overflow-wrap:anywhere;font-varian
         <option value="0">0&deg;</option><option value="1">90&deg; (v2 enclosure)</option>
         <option value="2">180&deg;</option><option value="3">270&deg;</option>
       </select>
+      <label for="sound">Boot sound</label>
+      <div style="display:flex;gap:8px">
+        <select id="sound"><option value="0">Off</option><option value="1">Low</option><option value="2">Medium</option></select>
+        <button class="btn ghost" id="testsound" type="button" style="margin:0;white-space:nowrap">Play</button>
+      </div>
+      <p>Plays after a power-on only. Restarts and crashes stay silent.</p>
       <label for="cloud">Cloud code or URL</label>
       <input id="cloud" maxlength="120" autocomplete="off" placeholder="leave empty to keep">
       <p>Used only until the cube is registered with your cloud.</p>
@@ -105,7 +111,7 @@ dt{color:var(--muted)}dd{margin:0;min-width:0;overflow-wrap:anywhere;font-varian
       <input id="ssid" maxlength="32" autocomplete="off">
       <label for="wpass">Wi-Fi password</label>
       <input id="wpass" type="password" maxlength="64" autocomplete="off" placeholder="leave empty to keep">
-      <button class="btn" type="submit">Save and restart</button>
+      <button class="btn" type="submit">Save</button>
       <div class="msg" id="setmsg"></div>
     </form>
     <div>
@@ -181,6 +187,7 @@ async function loadStatus() {
   row(d, 'Uptime', uptime(s.uptimeS));
   row(d, 'Free memory', Math.round(s.heapFree / 1024) + ' KB internal, ' + Math.round(s.psramFree / 1024) + ' KB PSRAM');
   $('rotation').value = String(s.rotation);
+  $('sound').value = String(s.sound);
   if (!$('ssid').value) $('ssid').value = s.ssid;
 }
 
@@ -266,12 +273,12 @@ $('clear').addEventListener('click', () => { $('log').textContent = ''; });
 
 $('setform').addEventListener('submit', async (ev) => {
   ev.preventDefault();
-  const body = {rotation: Number($('rotation').value), ssid: $('ssid').value.trim()};
+  const body = {rotation: Number($('rotation').value), sound: Number($('sound').value), ssid: $('ssid').value.trim()};
   if ($('cloud').value.trim()) body.cloud = $('cloud').value.trim();
   if ($('wpass').value) body.pass = $('wpass').value;
   try {
     const r = await api('/api/settings', body);
-    say('setmsg', r.restart ? 'Saved. The cube restarts; reload this page in a minute.' : 'Nothing changed.', true);
+    say('setmsg', r.restart ? 'Saved. The cube restarts; reload this page in a minute.' : r.saved ? 'Saved.' : 'Nothing changed.', true);
     $('wpass').value = '';
   } catch (e) { say('setmsg', e.message); }
 });
@@ -280,6 +287,11 @@ $('pwform').addEventListener('submit', async (ev) => {
   ev.preventDefault();
   try { await api('/api/password', {current: $('curpw').value, next: $('nextpw').value}); $('curpw').value = $('nextpw').value = ''; say('pwmsg', 'Password changed. Other browsers are signed out.', true); }
   catch (e) { say('pwmsg', e.message); }
+});
+
+$('testsound').addEventListener('click', async () => {
+  try { await api('/api/settings', {sound: Number($('sound').value)}); await api('/api/sound/test', {}); say('setmsg', 'Playing on the cube.', true); }
+  catch (e) { say('setmsg', e.message); }
 });
 
 $('restart').addEventListener('click', async () => {

@@ -14,6 +14,7 @@ idf_component_register(
         "net/iothub.c"
         "hw/leds.c"
         "hw/motion.c"
+        "hw/sound.c"
         "ui/theme.c"
         "ui/logo.c"
         "ui/widgets.c"
