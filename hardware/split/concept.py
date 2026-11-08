@@ -51,10 +51,15 @@ USB_DEPTH = (5.0, 12.2)          # plug overmould around the receptacle (centre 
 USB_W = 14.0
 # Two TS12-050 tact switches (12.0 x 12.0, H 5.0, travel 0.3) under the TOP face, wired in parallel to the
 # board's PWR and BOOT. The top face has a flexure pad over each (U-cut, hinge towards the back); a nub
-# under the pad rests on the switch. Each switch slides into a channel from the -x side, legs down.
-BUTTONS = [(-16.0, 8.0), (16.0, 8.0)]       # (x, y) on the top face: PWR left, BOOT right
+# under the pad rests on the switch. Each switch is pushed straight in from inside, legs pointing into the
+# cube, legs towards front/back; two hooks (left/right) catch the bottom edge of its body.
+BUTTONS = [(-14.0, 8.0), (14.0, 8.0)]       # (x, y) on the top face: PWR left, BOOT right
 SW, SW_H = 12.0, 5.0
-PAD, PAD_GAP, PAD_T, NUB_D, NUB_L = 10.0, 0.6, 1.2, 5.0, 2.0
+PAD, PAD_GAP, PAD_T, NUB_D, NUB_L = 10.0, 0.6, 1.0, 5.0, 2.0
+ARM_W, ARM_L = 5.0, 8.0          # the pad hangs on this arm (softer than a pad-wide hinge)
+NUB_GAP = 0.3                    # actuator top below the nub (switch travel 0.3 +- 0.15)
+SW_PLAY = 0.35                   # per side around the 12.0 body (FDM walls print thick)
+HOOK_T, HOOK_W, HOOK_LIP, HOOK_LIP_H = 1.2, 7.0, 0.6, 1.2
 STANDOFFS = [(-x, y) for x, y in [(0.0, 20.50), (13.75, -14.70), (-13.75, -14.70)]]   # drawing -> screen side
 # battery: Akyga Li-Pol 3500 mAh 1S, 68 x 55 x 6.7 mm
 BAT_L, BAT_W, BAT_T = 68.0, 55.0, 6.7          # Akyga 3500 mAh 1S
@@ -211,25 +216,38 @@ def build():
     parts["B"]["cut"] += [to_front(m) for m in pin_cuts]
 
     # --- TS12 buttons in the top face (part A)
+    # v1 print: the switch could not slide into its channel (0.15 play, 0.1 under the nub, approach blocked)
+    # and the 10 x 10 pad on a 10 mm hinge was too stiff. Now: the switch is pushed STRAIGHT IN from inside
+    # the cube and two snap hooks catch the bottom edge of its body (the 5.0 height is the only dimension
+    # we rely on); the pad hangs on a narrow 1.0 mm arm.
     top_in = CUBE - WALL
     for bx, by in BUTTONS:
         h = PAD / 2
-        u = box(bx - h - PAD_GAP, bx + h + PAD_GAP, by - h - PAD_GAP, by + h, top_in - 1, CUBE + 1)
-        u = u - box(bx - h, bx + h, by - h, by + h + 1, top_in - 2, CUBE + 2)          # hinge stays at +y
+        # flexure: pad + arm towards the back (+y), U-cut all round except the far end of the arm
+        u = (box(bx - h - PAD_GAP, bx + h + PAD_GAP, by - h - PAD_GAP, by + h, top_in - 1, CUBE + 1)
+             + box(bx - ARM_W / 2 - PAD_GAP, bx + ARM_W / 2 + PAD_GAP, by + h - EPS, by + h + ARM_L, top_in - 1, CUBE + 1))
+        u = u - box(bx - h, bx + h, by - h, by + h + EPS, top_in - 2, CUBE + 2) \
+              - box(bx - ARM_W / 2, bx + ARM_W / 2, by + h - 1, by + h + ARM_L + 1, top_in - 2, CUBE + 2)
         parts["A"]["cut"].append(u)
-        parts["A"]["cut"].append(box(bx - h, bx + h, by - h, by + h, top_in - 1, CUBE - PAD_T))   # thin pad
+        # thin the pad and the arm from inside
+        parts["A"]["cut"].append(box(bx - h, bx + h, by - h, by + h, top_in - 1, CUBE - PAD_T))
+        parts["A"]["cut"].append(box(bx - ARM_W / 2, bx + ARM_W / 2, by + h - EPS, by + h + ARM_L, top_in - 1, CUBE - PAD_T))
         pad_under = CUBE - PAD_T
         nub_bot = pad_under - NUB_L
         parts["A"]["after"].append(cyl_z(NUB_D, nub_bot, pad_under + EPS, bx, by))
-        sw_bot = nub_bot - 0.1 - SW_H                       # switch body bottom; actuator top 0.1 under the nub
-        c0, c1 = SW / 2 + 0.15, SW / 2 + 0.15 + 1.6        # channel half-width, outer
-        z0 = sw_bot - 1.2
-        for sy in (-1, 1):
-            ya, yb = sorted((by + sy * c0, by + sy * c1))
-            parts["A"]["add"].append(box(bx - c1, bx + c1, ya, yb, z0, top_in + EPS))           # side wall
-            ya, yb = sorted((by + sy * 5.0, by + sy * (c0 + EPS)))
-            parts["A"]["add"].append(box(bx - c1, bx + c1, ya, yb, z0, sw_bot))                 # rail
-        parts["A"]["add"].append(box(bx + c0, bx + c1, by - c1, by + c1, z0, top_in + EPS))                       # end stop at +x
+        sw_bot = nub_bot - NUB_GAP - SW_H                   # switch body bottom; actuator top NUB_GAP under the nub
+        c0 = SW / 2 + SW_PLAY
+        for sx in (-1, 1):
+            # hook arm hanging from the top plate on the left and right of the switch
+            xa, xb = sorted((bx + sx * c0, bx + sx * (c0 + HOOK_T)))
+            parts["A"]["add"].append(box(xa, xb, by - HOOK_W / 2, by + HOOK_W / 2, sw_bot - HOOK_LIP_H, top_in + EPS))
+            # lip under the switch body, with a lead-in on the bottom so it snaps over the body edge
+            xi, xo = bx + sx * (c0 - HOOK_LIP), bx + sx * (c0 + EPS)
+            lip = Manifold.hull_points([(xo, y, z) for y in (by - HOOK_W / 2, by + HOOK_W / 2)
+                                        for z in (sw_bot - HOOK_LIP_H, sw_bot)]
+                                       + [(xi, y, sw_bot) for y in (by - HOOK_W / 2, by + HOOK_W / 2)]
+                                       + [(xi, y, sw_bot - 0.01) for y in (by - HOOK_W / 2, by + HOOK_W / 2)])
+            parts["A"]["add"].append(lip)
 
     # --- battery tray on the floor of B: four corner guides, a strap slot each side
     def sbox(x0, x1, y0, y1, z0, z1):

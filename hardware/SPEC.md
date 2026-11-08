@@ -83,7 +83,7 @@ Screws: 3 × **M2 × 5** from inside through the enclosure tabs into the standof
 | Body | **12.0 × 12.0**, height **5.0** (with actuator), THT | seller |
 | Travel / force | 0.3 ± 0.15 / 160 ± 50 gf, return ≥ 40 gf; 12 V / 50 mA; 80 000 cycles | seller |
 | Wiring | each in **parallel** to the board's own switch: two wires soldered to the pads of the on-board PWR / BOOT (each shorts its line to GND) | schematic |
-| Enclosure | under the **top face**, at x = −16 (PWR) and x = +16 (BOOT), y = +8. The top face has a **flexure pad** 10 × 10 over each switch: a 0.6 U-cut, hinged towards the back, thinned to 1.2, with a Ø 5 × 2.0 nub resting 0.1 above the actuator. The switch slides into a channel from the −x side, legs down (legs at ±x, wires out between the rails); 12.3 wide (0.15 play), a stop at +x, rails 1.15 wide under the body, body bottom 5.0 below the actuator top. A dab of hot glue keeps it from sliding back out. The paper-clip slots in the bottom stay as a fallback. |
+| Enclosure | under the **top face**, at x = −14 (PWR) and x = +14 (BOOT), y = +8. **Pushed straight in from inside**, legs into the cube and towards front/back. Two snap hooks on its left and right (1.2 thick, 7 wide, 0.6 lip with a lead-in) catch the bottom edge of the body, so only the 5.0 height is relied on. 0.35 play per side. Above it is a **flexure pad** 10 × 10 on a 5 × 8 arm towards the back, 1.0 thick, with a Ø 5 × 2.0 nub 0.3 above the actuator. v1 print: a sliding channel with 0.15 play and 0.1 under the nub; the switch would not go in, and the pad on a 10 mm hinge was too stiff. |
 
 ### Owned, not used
 
