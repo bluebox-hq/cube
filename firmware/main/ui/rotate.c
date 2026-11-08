@@ -3,7 +3,6 @@
 #include "bsp/esp32_s3_touch_amoled_1_75.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
-#include "soc/soc_caps.h"
 #include "src/display/lv_display_private.h"
 
 static const char *TAG = "rotate";
@@ -32,12 +31,10 @@ void ui_rotate_display(lv_display_t *disp, int quarter_turns)
         return;
     }
     size_t size = (size_t)BSP_LCD_H_RES * BSP_LCD_V_RES * (BSP_LCD_BITS_PER_PIXEL / 8);
-    // Same kind of memory the adapter draws from: PSRAM the panel's SPI DMA can read, cache-line aligned.
-    uint32_t caps = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT;
-#if SOC_PSRAM_DMA_CAPABLE
-    caps |= MALLOC_CAP_DMA;
-#endif
-    s_buf = heap_caps_aligned_alloc(64, size, caps);
+    // The same kind of memory the adapter draws into: plain PSRAM, not DMA-capable. The SPI driver then
+    // copies each block through the cache into its own DMA buffer. A DMA-capable PSRAM buffer would be
+    // read by DMA straight from PSRAM while the rotated pixels still sit in the cache: the panel shows noise.
+    s_buf = heap_caps_aligned_alloc(64, size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (!s_buf) {
         ESP_LOGE(TAG, "no memory for the rotation buffer; screen stays unrotated");
         return;
