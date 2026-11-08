@@ -36,12 +36,15 @@ STACK_T = 10.40                  # glass front -> end of the M2 standoffs (6.90 
 CLEAR = 0.25                     # radial play in the pocket
 TAB_T, TAB_D = 2.0, 6.0          # screw tabs under the standoffs; M2 x 5 screws from inside
 SCREW_HOLE = 2.4
-# M2 standoffs, drawing frame (USB-C at +x): (0, 20.50), (+-13.75, -14.70).
-# Built as if on the top face, then turned onto the front face: USB-C points up, PWR/BOOT down, 34 deg either side.
-BOARD_ROT = 90.0                 # drawing +x (USB-C) -> up once the plate is turned to the front
+# Waveshare's drawing shows the board from its BACK (component side). Seen from the screen side it is
+# mirrored: USB-C at -x (180 deg), PWR/BOOT at +-34 deg around +x. (v1 print used the drawing as a front
+# view, so the USB-C ended up pointing down behind the cradle wall.)
+# Built as if on the top face (screen side up), then turned onto the front face:
+# USB-C points up into the top-face slot, PWR/BOOT down, 34 deg either side.
+BOARD_ROT = -90.0                # screen-side 180 deg (USB-C) -> up once the plate is turned to the front
 SCREEN_FACE = "front"
-# Access to the board itself (drawing: PWR at 180-34 deg, BOOT at 180+34 deg, USB-C at 0 deg)
-SWITCH_ANGLES = (180.0 - 34.0, 180.0 + 34.0)
+# Access to the board itself, screen-side frame (drawing angles mirrored: 180 - a)
+SWITCH_ANGLES = (34.0, -34.0)
 SWITCH_DEPTH = (5.0, 11.0)       # behind the glass front; a slot, so the exact actuator depth does not matter
 PIN_W = 2.6                      # paper clip / SIM tool
 USB_DEPTH = (5.0, 12.2)          # plug overmould around the receptacle (centre about 8.6 behind the glass)
@@ -52,7 +55,7 @@ USB_W = 14.0
 BUTTONS = [(-16.0, 8.0), (16.0, 8.0)]       # (x, y) on the top face: PWR left, BOOT right
 SW, SW_H = 12.0, 5.0
 PAD, PAD_GAP, PAD_T, NUB_D, NUB_L = 10.0, 0.6, 1.2, 5.0, 2.0
-STANDOFFS = [(0.0, 20.50), (13.75, -14.70), (-13.75, -14.70)]
+STANDOFFS = [(-x, y) for x, y in [(0.0, 20.50), (13.75, -14.70), (-13.75, -14.70)]]   # drawing -> screen side
 # battery: Akyga Li-Pol 3500 mAh 1S, 68 x 55 x 6.7 mm
 BAT_L, BAT_W, BAT_T = 68.0, 55.0, 6.7          # Akyga 3500 mAh 1S
 # USB-C panel socket in the back wall, low

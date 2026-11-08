@@ -36,7 +36,7 @@ Units: mm. "Drawing" = Waveshare's dimension drawing for the ESP32-S3-Touch-AMOL
 | PCB | Ø 46.00 | drawing |
 | Stack from the glass front | 0.60 / 1.10 / 2.05 (glass layers), 6.90 to PCB back, **10.40 to the end of the standoffs** | drawing |
 | Mounting | 3 × **M2 standoffs, H 3.5**, on the back | drawing |
-| Standoff positions (USB-C at +x, centre 0,0) | (0, +20.50), (+13.75, −14.70), (−13.75, −14.70) | drawing |
+| Standoff positions, **drawing = back (component) side**, USB-C at +x, centre 0,0; seen from the screen side everything is mirrored (USB-C at −x) | (0, +20.50), (+13.75, −14.70), (−13.75, −14.70) | drawing |
 | Plain holes | 2 × Ø 1.80; one at (+15.00, +16.50), the other near (−12.8, −18.7) (read off the drawing, not dimensioned) | drawing |
 | USB-C | on the +x rim, axis y = 0, front of the receptacle 23.80 from centre; receptacle about 7.0–10.2 behind the glass | drawing / side view (estimated) |
 | PWR, BOOT | side-actuated switches on the −x rim, 34° above (PWR) and below (BOOT) the x axis | drawing |
@@ -95,7 +95,7 @@ Screws: 3 × **M2 × 5** from inside through the enclosure tabs into the standof
 |---|---|
 | Screen pocket | Ø 49.46 (glass + 0.25 per side), through the front wall into a cradle tube |
 | Screw tabs | 3 × Ø 6, 2.0 thick, top face 10.40 behind the front face, Ø 2.4 holes |
-| Board orientation | USB-C up, PWR/BOOT down (34° either side of vertical) |
+| Board orientation | USB-C up into the top-face slot, PWR/BOOT down (34° either side of vertical), single standoff on the right (seen from the front). v1 print had the board mirrored: USB-C down behind the cradle wall |
 | USB-C cable slot | 14 × 7.2 through the top face, 5.0–12.2 behind the front face |
 | Switch pin slots | 2.6 wide, 5.0–11.0 behind the front face, radial, out through the bottom |
 | Joining | bosses Ø 8 on A at (−33.5, −33.5), (33.5, −33.5), (−33.5, 33.5), pilot Ø 2.5 for 3 mm screws, ribbed to A's walls; pins Ø 3 from B at (0, 36.4), (36.4, 0), (31.5, 31.5) |
