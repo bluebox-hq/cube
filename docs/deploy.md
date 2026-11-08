@@ -42,12 +42,15 @@ Tokens never appear on a command line, in `~/bbcube.env`, in Bicep parameters or
 
 A token stored at pairing for one cube (section 8) wins over the install-level one. Without it, the cube uses the cloud's.
 
+The install-time defaults and the install-level secrets belong to the account that ran `deploy.sh` (its Entra ID object id goes to the app setting `Owner__ObjectId`). Only that account may pair a cube with just the code, and only its cubes read `bluebox-token`, `dynatrace-url` and `dynatrace-credential`. Anyone else in the tenant pairs as before, with their own installation id, login and Bluebox token, and never reaches the owner's data. To hand the cloud to another account, run `deploy.sh` as that account.
+
 **Dynatrace platform token** (optional tier, ADR 0005): create it under *Account Management → My platform tokens* (`https://myaccount.dynatrace.com/platformTokens`) for the environment, with the scopes `storage:buckets:read`, `storage:events:read`, `storage:metrics:read`, `storage:entities:read` and `storage:logs:read`. The token only reaches what its user may read. The cloud reads Davis problems, `dt.service.request.count`, services and hosts every minute. It reads logs (telemetry) at most every 15 minutes with `scanLimitGBytes: 1`, because log queries are billed by the data they scan.
 
 **Rotating a token:** run `bash scripts/deploy.sh` again and answer `n` to "Keep it?", or set it directly. The next poll, within a minute, uses the new value; nothing needs re-pairing.
 
 ```sh
-read -rs T && printf '%s' "$T" > /tmp/t && az keyvault secret set --vault-name <kv-name> -n bluebox-token -f /tmp/t -o none; shred -u /tmp/t; unset T
+# A subshell with a private temp file (0600, random name, removed on exit); the token never reaches a command line.
+(umask 077; f=$(mktemp) && trap 'shred -u "$f" 2>/dev/null || rm -f "$f"' EXIT && read -rsp 'token: ' t && printf '%s' "$t" > "$f" && unset t && az keyvault secret set --vault-name <kv-name> -n bluebox-token -f "$f" -o none)
 ```
 
 The sections below are the same steps by hand.
@@ -182,7 +185,7 @@ az keyvault secret set --vault-name <kv-name> -n github-webhook-secret --value "
 
 For the whole cloud, written by `scripts/deploy.sh` (section 0): `bluebox-token`, and optionally `dynatrace-url`, `dynatrace-credential`.
 
-Per device, written by `PairingClaim` only when the pairing overrides the cloud's values, never by hand: `bluebox-token-<device-id>`, `dynatrace-url-<device-id>`, `dynatrace-credential-<device-id>`. A per-device secret wins over the install-level one (`SourceFactory`). Key Vault secret names allow only letters, digits and dashes, so choose a device id like `cube-01`.
+Per device, written by `PairingClaim` only when the pairing overrides the cloud's values, never by hand: `bluebox-token-<device-id>`, `dynatrace-url-<device-id>`, `dynatrace-credential-<device-id>`. A per-device secret wins over the install-level one, and the install-level one is read only for cubes paired by the install owner (`SourceFactory`, `Owner__ObjectId`). Key Vault secret names allow only letters, digits and dashes, so choose a device id like `cube-01`.
 
 ## 6. Functions: settings, deployment, local run
 
