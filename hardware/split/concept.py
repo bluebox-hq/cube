@@ -72,6 +72,10 @@ SOCK_D = 12.2                    # 12 mm mounting hole + 0.2 for FDM shrinkage o
 SOCK_X, SOCK_Z = 27.5, 16.5      # flange clear of the rounded edge and the back logo; body clear of the battery
 # joint
 JOIN_SCREWS = [(-33.5, -33.5), (33.5, -33.5), (-33.5, 33.5)]   # bosses on A, screws from the bottom; clear of battery and pin slots
+# Heat-set brass inserts M3, length 4, OD 5 (seller listing). Hole 4.2: rule of thumb ~0.8 under OD, not a
+# seller figure; socket-test.stl has 4.0 / 4.2 / 4.4 to check. Screws: M3 x 8 button head (ISO 7380) from below.
+INSERT_L, INSERT_D = 4.0, 4.2
+JOIN_PAD = 2.0                    # B's floor thickened around each screw so the head can sit in a recess
 PINS = [(0.0, 36.4), (36.4, 0.0), (31.5, 31.5)]                # B's back/right walls -> A's top plate
 
 C = np.array([0.0, 0.0, HALF])
@@ -269,16 +273,20 @@ def build():
 
     # --- joint: bosses on A, screws from the bottom; pins from B into A's top plate
     for x, y in JOIN_SCREWS:
-        parts["A"]["add"].append(cyl_z(8.0, WALL + 0.2, 14.0, x, y))
+        boss_z = WALL + JOIN_PAD + 0.2
+        parts["A"]["add"].append(cyl_z(8.0, boss_z, 14.0, x, y))
         # ribs to the A walls nearby (front y=-INNER, left x=-INNER) so the boss is not an island
         if y - 4 < -INNER + 6:
-            parts["A"]["add"].append(box(x - 2, x + 2, -INNER - EPS, y, WALL + 0.2, 14.0))
+            parts["A"]["add"].append(box(x - 2, x + 2, -INNER - EPS, y, boss_z, 14.0))
         if x - 4 < -INNER + 6:
-            parts["A"]["add"].append(box(-INNER - EPS, x, y - 2, y + 2, WALL + 0.2, 14.0))
-        parts["A"]["cut"].append(cyl_z(2.5, WALL - 1, 12.0, x, y))           # pilot for a 3 mm screw
-        parts["B"]["cut"].append(cyl_z(3.4, -1, WALL + 1, x, y))
-        parts["B"]["cut"].append(cyl_z(6.2, -1, 1.2, x, y))                  # head recess
-        parts["B"]["cut"].append(cyl_z(9.0, WALL + 0.01, 15.0, x, y))         # room for A's boss
+            parts["A"]["add"].append(box(-INNER - EPS, x, y - 2, y + 2, boss_z, 14.0))
+        parts["A"]["cut"].append(cyl_z(INSERT_D, boss_z - 1, boss_z + INSERT_L + 1.5, x, y))   # insert + room for melt
+        parts["A"]["cut"].append(cyl_z(3.2, boss_z, 13.0, x, y))                            # screw run-out
+        # B: thickened floor pad, clearance hole, recess for an M3 button head (5.7 x 1.65)
+        parts["B"]["add"].append(cyl_z(9.0, WALL - EPS, WALL + JOIN_PAD, x, y) ^ box(-INNER + 0.2, INNER - 0.2, -INNER + 0.2, INNER - 0.2, 0, CUBE))
+        parts["B"]["cut"].append(cyl_z(3.4, -1, WALL + JOIN_PAD + 1, x, y))
+        parts["B"]["cut"].append(cyl_z(6.2, -1, 1.8, x, y))                  # head recess
+        parts["B"]["cut"].append(cyl_z(9.6, WALL + JOIN_PAD + 0.01, 15.0, x, y))   # room for A's boss
     for x, y in PINS:
         parts["B"]["add"].append(cyl_z(3.0, CUBE - WALL - 6, CUBE - WALL + 2.0, x, y))
         parts["B"]["add"].append(cyl_z(7.0, CUBE - WALL - 6, CUBE - WALL - 0.2, x, y) ^

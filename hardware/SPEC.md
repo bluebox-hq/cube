@@ -98,7 +98,7 @@ Screws: 3 × **M2 × 5** from inside through the enclosure tabs into the standof
 | Board orientation | USB-C up into the top-face slot, PWR/BOOT down (34° either side of vertical), single standoff on the right (seen from the front). v1 print had the board mirrored: USB-C down behind the cradle wall |
 | USB-C cable slot | 14 × 7.2 through the top face, 5.0–12.2 behind the front face |
 | Switch pin slots | 2.6 wide, 5.0–11.0 behind the front face, radial, out through the bottom |
-| Joining | bosses Ø 8 on A at (−33.5, −33.5), (33.5, −33.5), (−33.5, 33.5), pilot Ø 2.5 for 3 mm screws, ribbed to A's walls; pins Ø 3 from B at (0, 36.4), (36.4, 0), (31.5, 31.5) |
+| Joining | bosses Ø 8 on A at (−33.5, −33.5), (33.5, −33.5), (−33.5, 33.5), each with a **heat-set brass insert M3 × 4, OD 5** (owned) in a Ø 4.2 × 5.5 hole. The 4.2 is a rule of thumb, about 0.8 under the OD, not a seller figure; `socket-test.stl` has 4.0 / 4.2 / 4.4 to check. Bosses are ribbed to A's walls. B's floor is thickened to 4.4 around each hole: Ø 3.4 clearance and a Ø 6.2 × 1.8 recess. **Screws: 3 × M3 × 8 button head (ISO 7380)** from below. Pins Ø 3 from B at (0, 36.4), (36.4, 0), (31.5, 31.5) |
 | Cable clips | C clips for 2.2 wire (r 1.1) and the USB-C lead (r 2.0), sunk 0.6 into the wall |
 | Logos | printed **in place** from a second AMS filament: `half-X-logo-clear.stl` fills each window exactly (no clearance), the counter of the "b" is body colour |
 
