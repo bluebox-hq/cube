@@ -117,9 +117,11 @@ esac
 # still on $NAME-plan would make the deployment of $NAME-$CODE fail, so it has to go first. Its
 # GitHub App id was read above and is already in $ENV_FILE; Key Vault, IoT Hub, DPS and the secrets
 # stay as they are. Nothing is deleted without a "y" at the prompt.
+PLAN_ID="/subscriptions/$SUB/resourceGroups/$RG/providers/Microsoft.Web/serverfarms/$NAME-plan"
 ON_PLAN=$(az functionapp list -g "$RG" -o json 2>/dev/null \
-  | jq -r --arg plan "/$NAME-plan" --arg new "$NAME-$CODE" \
-      '.[] | select(((.appServicePlanId // "") | ascii_downcase | endswith($plan | ascii_downcase)) and .name != $new) | .name' \
+  | jq -r --arg plan "$PLAN_ID" --arg new "$NAME-$CODE" \
+      '.[] | select(((.appServicePlanId // "") | ascii_downcase) == ($plan | ascii_downcase)
+                    and (.name | ascii_downcase) != ($new | ascii_downcase)) | .name' \
   || true) # no resource group yet = nothing on the plan
 for app in $ON_PLAN; do
   echo
