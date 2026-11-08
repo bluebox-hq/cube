@@ -6,6 +6,8 @@ idf_component_register(
         "cube_state.c"
         "net/wifi.c"
         "net/portal.c"
+        "net/logbuf.c"
+        "net/webpanel.c"
         "net/sas.c"
         "net/dps.c"
         "net/cloud.c"
@@ -21,6 +23,7 @@ idf_component_register(
     INCLUDE_DIRS "."
     EMBED_TXTFILES
         "net/portal.html"
+        "net/webpanel.html"
         "../../contracts/examples/tier-mcp-dynatrace.json"
         "../../contracts/examples/incident.json"
         "../../contracts/examples/tier-mcp-only.json"

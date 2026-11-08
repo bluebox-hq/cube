@@ -88,6 +88,7 @@ esp_err_t app_config_init(void)
     load_str(h, "hub", s_cfg.assigned_hub, sizeof(s_cfg.assigned_hub));
     load_str(h, "pair", s_cfg.pairing_url, sizeof(s_cfg.pairing_url));
     load_str(h, "cloud", s_cfg.cloud_url, sizeof(s_cfg.cloud_url));
+    load_str(h, "panelpw", s_cfg.panel_pw, sizeof(s_cfg.panel_pw));
     uint8_t rot;
     if (nvs_get_u8(h, "rot", &rot) == ESP_OK && rot <= 3) {
         s_cfg.display_rotation = rot;
@@ -233,6 +234,12 @@ esp_err_t app_config_set_display_rotation(int quarter_turns)
     }
     s_cfg.display_rotation = quarter_turns;
     return save_u8("rot", (uint8_t)quarter_turns);
+}
+
+esp_err_t app_config_set_panel_password(const char *record)
+{
+    copy(s_cfg.panel_pw, sizeof(s_cfg.panel_pw), record);
+    return save_str("panelpw", s_cfg.panel_pw);
 }
 
 esp_err_t app_config_erase(void)

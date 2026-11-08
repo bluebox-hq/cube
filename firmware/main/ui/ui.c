@@ -652,6 +652,61 @@ void ui_set_demo(bool demo)
     unlock();
 }
 
+static lv_obj_t *s_notice;
+static lv_timer_t *s_notice_timer;
+
+static void notice_close(void)
+{
+    if (s_notice_timer) {
+        lv_timer_delete(s_notice_timer);
+        s_notice_timer = NULL;
+    }
+    if (s_notice) {
+        lv_obj_delete(s_notice);
+        s_notice = NULL;
+    }
+}
+
+static void notice_expired(lv_timer_t *t)
+{
+    (void)t;
+    s_notice_timer = NULL; // one-shot: LVGL deletes it after this call
+    if (s_notice) {
+        lv_obj_delete(s_notice);
+        s_notice = NULL;
+    }
+}
+
+void ui_show_notice(const char *title, const char *text, int seconds)
+{
+    lock();
+    notice_close();
+    if (seconds > 0) {
+        s_notice = lv_obj_create(lv_layer_top());
+        lv_obj_remove_style_all(s_notice);
+        lv_obj_set_size(s_notice, 330, LV_SIZE_CONTENT);
+        lv_obj_set_style_bg_color(s_notice, C(C_SURFACE), 0);
+        lv_obj_set_style_bg_opa(s_notice, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_color(s_notice, C(C_BLUE), 0);
+        lv_obj_set_style_border_width(s_notice, 2, 0);
+        lv_obj_set_style_radius(s_notice, 24, 0);
+        lv_obj_set_style_pad_all(s_notice, 18, 0);
+        lv_obj_set_style_pad_row(s_notice, 6, 0);
+        lv_obj_set_flex_flow(s_notice, LV_FLEX_FLOW_COLUMN);
+        lv_obj_set_flex_align(s_notice, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_t *t = theme_label(s_notice, title, F_16, C_BLUE_TEXT);
+        lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_t *b = theme_label(s_notice, text, F_24, C_TEXT);
+        lv_obj_set_width(b, 294);
+        lv_label_set_long_mode(b, LV_LABEL_LONG_MODE_WRAP);
+        lv_obj_set_style_text_align(b, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_align(s_notice, LV_ALIGN_BOTTOM_MID, 0, -70);
+        s_notice_timer = lv_timer_create(notice_expired, (uint32_t)seconds * 1000, NULL);
+        lv_timer_set_repeat_count(s_notice_timer, 1);
+    }
+    unlock();
+}
+
 const char *ui_screen_id(void)
 {
     return s_screen_id;

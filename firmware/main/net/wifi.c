@@ -157,6 +157,22 @@ bool wifi_is_connected(void)
     return s_connected;
 }
 
+void wifi_ip(char *out, size_t cap)
+{
+    esp_netif_ip_info_t info;
+    if (s_connected && s_sta_netif && esp_netif_get_ip_info(s_sta_netif, &info) == ESP_OK) {
+        snprintf(out, cap, IPSTR, IP2STR(&info.ip));
+    } else if (cap) {
+        out[0] = '\0';
+    }
+}
+
+int wifi_rssi(void)
+{
+    wifi_ap_record_t ap;
+    return s_connected && esp_wifi_sta_get_ap_info(&ap) == ESP_OK ? ap.rssi : 0;
+}
+
 void wifi_stop(void)
 {
     s_want_sta = false;

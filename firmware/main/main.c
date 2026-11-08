@@ -26,7 +26,9 @@
 #include "net/cloud.h"
 #include "net/dps.h"
 #include "net/iothub.h"
+#include "net/logbuf.h"
 #include "net/portal.h"
+#include "net/webpanel.h"
 #include "net/wifi.h"
 #include "ui/rotate.h"
 #include "ui/ui.h"
@@ -537,6 +539,17 @@ static void tick_task(void *arg)
     }
 }
 
+// Runs in the web server's task; reads plain flags only.
+static void panel_status(cJSON *o)
+{
+    cJSON_AddStringToObject(o, "firmware", FIRMWARE_VERSION);
+    cJSON_AddBoolToObject(o, "wifi", s_wifi_up);
+    cJSON_AddBoolToObject(o, "iothub", s_hub_up);
+    cJSON_AddStringToObject(o, "screen", ui_screen_id());
+    cJSON_AddBoolToObject(o, "demo", s_demo);
+    cJSON_AddStringToObject(o, "orientation", motion_orientation_name(motion_orientation()));
+}
+
 // ------------------------------------------------------------------ main loop
 
 static void set_phase(ui_phase_t phase)
@@ -565,7 +578,15 @@ static void handle(const ev_t *ev)
     case EV_WIFI:
         s_wifi_up = ev->flag;
         if (s_wifi_up) {
+            static bool announced;
             ui_set_status("connected to Wi-Fi");
+            if (webpanel_start(panel_status) == ESP_OK && !announced) {
+                announced = true; // once per boot: where to find the panel
+                char ip[16], url[32];
+                wifi_ip(ip, sizeof(ip));
+                snprintf(url, sizeof(url), "http://%s", ip);
+                ui_show_notice("Web panel", url, 15);
+            }
         }
         break;
     case EV_HUB:
@@ -797,6 +818,7 @@ static void handle(const ev_t *ev)
             snprintf(note, sizeof(note), "Couldn't join \"%s\". Check the network and password.",
                 app_config_get()->wifi_ssid);
             ESP_LOGW(TAG, "%s", note);
+            webpanel_stop(); // the setup page takes port 80
             wifi_stop();
             ap_name(s_ap_ssid, sizeof(s_ap_ssid));
             wifi_start_ap(s_ap_ssid);
@@ -831,6 +853,7 @@ static void ap_name(char *out, size_t cap)
 
 void app_main(void)
 {
+    logbuf_init(); // first, so the web panel shows the whole boot
     ESP_LOGI(TAG, "Bluebox Cube %s", FIRMWARE_VERSION);
     s_queue = xQueueCreate(16, sizeof(ev_t));
     s_net_bits = xEventGroupCreate();

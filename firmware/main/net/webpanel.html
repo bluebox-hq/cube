@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bluebox Cube</title>
+<style>
+:root{--bg:#000020;--surface:#12152A;--line:#1E2236;--text:#EEF0F5;--muted:#8B90A0;--blue:#1F4FD6;--link:#8FB0FF;--ok:#6EE7A0;--warn:#F5C451;--bad:#FF7A7A}
+*{box-sizing:border-box}
+body{font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);margin:0;padding:20px 16px 48px}
+main{max-width:860px;margin:0 auto}
+h1{font-size:22px;margin:0}
+h2{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:24px 0 8px}
+p{color:var(--muted);font-size:14px;line-height:1.45;margin:6px 0}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+nav{display:flex;gap:6px;flex-wrap:wrap}
+nav button{background:var(--surface);border:1px solid var(--line);color:var(--muted);border-radius:18px;padding:8px 14px;font-size:14px;cursor:pointer}
+nav button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
+label{display:block;margin:14px 0 6px;color:var(--muted);font-size:13px}
+input,select{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--text);font-size:16px}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--link);outline-offset:1px}
+.btn{margin-top:16px;padding:12px 20px;border:0;border-radius:24px;background:var(--blue);color:#fff;font-size:15px;font-weight:600;cursor:pointer}
+.btn.ghost{background:var(--surface);border:1px solid var(--line);color:var(--text)}
+.btn.danger{background:#7F1D1D}
+.card{padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.narrow{max-width:420px}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 18px;margin:0;font-size:15px}
+dt{color:var(--muted)}dd{margin:0;min-width:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.on{background:var(--ok)}.off{background:var(--bad)}
+#log{height:60vh;overflow:auto;white-space:pre-wrap;word-break:break-word;font:12.5px/1.45 ui-monospace,Menlo,Consolas,monospace;margin:0}
+.lw{color:var(--warn)}.le{color:var(--bad)}.ld{color:var(--muted)}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.bar .btn{margin:0;padding:8px 14px;font-size:13px}
+.msg{min-height:20px;font-size:14px;margin-top:10px}
+.msg.err{color:var(--bad)}.msg.ok{color:var(--ok)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>Bluebox Cube</h1>
+  <nav id="tabs" hidden>
+    <button data-tab="status" aria-pressed="true">Status</button>
+    <button data-tab="logs" aria-pressed="false">Logs</button>
+    <button data-tab="settings" aria-pressed="false">Settings</button>
+    <button id="logout">Sign out</button>
+  </nav>
+</header>
+
+<section id="setup" class="card narrow" hidden>
+  <p>No password yet. Show a code on the cube, type it here and pick a password for this panel.</p>
+  <button class="btn ghost" id="showcode" type="button">Show a code on the cube</button>
+  <form id="setupform">
+    <label for="code">Code from the screen</label>
+    <input id="code" inputmode="numeric" maxlength="7" autocomplete="one-time-code" required>
+    <label for="newpw">New password (8 characters or more)</label>
+    <input id="newpw" type="password" minlength="8" maxlength="64" autocomplete="new-password" required>
+    <button class="btn" type="submit">Set password</button>
+  </form>
+  <div class="msg" id="setupmsg"></div>
+</section>
+
+<section id="login" class="card narrow" hidden>
+  <form id="loginform">
+    <label for="pw">Password</label>
+    <input id="pw" type="password" autocomplete="current-password" required>
+    <button class="btn" type="submit">Sign in</button>
+  </form>
+  <div class="msg" id="loginmsg"></div>
+</section>
+
+<section id="status" hidden>
+  <div class="grid">
+    <div class="card"><h2 style="margin-top:0">Connection</h2><dl id="conn"></dl></div>
+    <div class="card"><h2 style="margin-top:0">Device</h2><dl id="dev"></dl></div>
+  </div>
+</section>
+
+<section id="logs" hidden>
+  <div class="bar">
+    <button class="btn ghost" id="pause" type="button">Pause</button>
+    <button class="btn ghost" id="copy" type="button">Copy</button>
+    <button class="btn ghost" id="clear" type="button">Clear view</button>
+    <p id="logstate" style="margin:0"></p>
+  </div>
+  <pre class="card" id="log"></pre>
+</section>
+
+<section id="settings" hidden>
+  <div class="grid">
+    <form class="card" id="setform">
+      <h2 style="margin-top:0">Cube</h2>
+      <label for="rotation">Screen rotation</label>
+      <select id="rotation">
+        <option value="0">0&deg;</option><option value="1">90&deg; (v2 enclosure)</option>
+        <option value="2">180&deg;</option><option value="3">270&deg;</option>
+      </select>
+      <label for="cloud">Cloud code or URL</label>
+      <input id="cloud" maxlength="120" autocomplete="off" placeholder="leave empty to keep">
+      <p>Used only until the cube is registered with your cloud.</p>
+      <label for="ssid">Wi-Fi network</label>
+      <input id="ssid" maxlength="32" autocomplete="off">
+      <label for="wpass">Wi-Fi password</label>
+      <input id="wpass" type="password" maxlength="64" autocomplete="off" placeholder="leave empty to keep">
+      <button class="btn" type="submit">Save and restart</button>
+      <div class="msg" id="setmsg"></div>
+    </form>
+    <div>
+      <form class="card" id="pwform">
+        <h2 style="margin-top:0">Panel password</h2>
+        <label for="curpw">Current password</label>
+        <input id="curpw" type="password" autocomplete="current-password" required>
+        <label for="nextpw">New password</label>
+        <input id="nextpw" type="password" minlength="8" maxlength="64" autocomplete="new-password" required>
+        <button class="btn" type="submit">Change password</button>
+        <div class="msg" id="pwmsg"></div>
+      </form>
+      <div class="card" style="margin-top:14px">
+        <h2 style="margin-top:0">Restart</h2>
+        <p>Restarts the cube. Settings and pairing stay.</p>
+        <button class="btn danger" id="restart" type="button">Restart now</button>
+        <div class="msg" id="rsmsg"></div>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const views = ['setup', 'login', 'status', 'logs', 'settings'];
+let tab = 'status', logNext = 0, logPaused = false, timer = null;
+
+async function api(path, body) {
+  const opt = {headers: {'X-Cube': '1'}, credentials: 'same-origin'};
+  if (body !== undefined) {
+    opt.method = 'POST';
+    opt.headers['Content-Type'] = 'application/json';
+    opt.body = JSON.stringify(body);
+  }
+  const r = await fetch(path, opt);
+  let data = {};
+  try { data = await r.json(); } catch (e) {}
+  if (r.status === 401 && path !== '/api/login' && path !== '/api/password') { start(); throw new Error('signed out'); }
+  if (!r.ok) throw new Error(data.error || ('HTTP ' + r.status));
+  return data;
+}
+
+function say(id, text, ok) { const m = $(id); m.textContent = text; m.className = 'msg ' + (ok ? 'ok' : 'err'); }
+
+function show(name) {
+  views.forEach((v) => { $(v).hidden = v !== name; });
+  $('tabs').hidden = !['status', 'logs', 'settings'].includes(name);
+  document.querySelectorAll('#tabs [data-tab]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.tab === name));
+}
+
+function row(dl, label, value, state) {
+  const dt = document.createElement('dt'); dt.textContent = label;
+  const dd = document.createElement('dd');
+  if (state !== undefined) { const d = document.createElement('span'); d.className = 'dot ' + (state ? 'on' : 'off'); dd.append(d); }
+  dd.append(value === undefined || value === '' ? '-' : String(value));
+  dl.append(dt, dd);
+}
+
+function uptime(s) { const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return (d ? d + 'd ' : '') + h + 'h ' + m + 'm'; }
+
+async function loadStatus() {
+  const s = await api('/api/status');
+  const c = $('conn'), d = $('dev'); c.textContent = ''; d.textContent = '';
+  row(c, 'Wi-Fi', s.ssid + (s.rssi ? ' (' + s.rssi + ' dBm)' : ''), !!s.wifi);
+  row(c, 'IP address', s.ip);
+  row(c, 'IoT Hub', s.hub || 'not registered', !!s.iothub);
+  row(c, 'Cloud', s.cloud);
+  row(d, 'Firmware', s.firmware);
+  row(d, 'Device id', s.deviceId);
+  row(d, 'Screen', s.screen + (s.demo ? ' (demo)' : ''));
+  row(d, 'Orientation', s.orientation);
+  row(d, 'Uptime', uptime(s.uptimeS));
+  row(d, 'Free memory', Math.round(s.heapFree / 1024) + ' KB internal, ' + Math.round(s.psramFree / 1024) + ' KB PSRAM');
+  $('rotation').value = String(s.rotation);
+  if (!$('ssid').value) $('ssid').value = s.ssid;
+}
+
+function addLog(text) {
+  const log = $('log');
+  const atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 8;
+  text.replace(/\x1b\[[0-9;]*m/g, '').split('\n').forEach((line) => {
+    if (!line) return;
+    const el = document.createElement('div');
+    el.textContent = line;
+    if (/^W \(/.test(line)) el.className = 'lw';
+    else if (/^E \(/.test(line)) el.className = 'le';
+    else if (/^[DV] \(/.test(line)) el.className = 'ld';
+    log.append(el);
+  });
+  while (log.childElementCount > 2000) log.firstChild.remove();
+  if (atEnd) log.scrollTop = log.scrollHeight;
+}
+
+async function loadLogs() {
+  if (logPaused) return;
+  const r = await api('/api/logs?since=' + logNext);
+  logNext = r.next;
+  if (r.text) addLog(r.text);
+  $('logstate').textContent = 'Live, newest at the bottom';
+}
+
+function poll() {
+  clearTimeout(timer);
+  const run = tab === 'logs' ? loadLogs : tab === 'status' ? loadStatus : null;
+  if (!run) return;
+  run().catch(() => {}).finally(() => { timer = setTimeout(poll, tab === 'logs' ? 2000 : 5000); });
+}
+
+function open(name) { tab = name; show(name); if (name === 'settings') loadStatus().catch(() => {}); poll(); }
+
+async function start() {
+  clearTimeout(timer);
+  try {
+    const s = await api('/api/session');
+    if (s.signedIn) open(tab);
+    else show(s.passwordSet ? 'login' : 'setup');
+  } catch (e) {
+    show('login'); say('loginmsg', 'The cube did not answer: ' + e.message);
+  }
+}
+
+document.querySelectorAll('#tabs [data-tab]').forEach((b) => b.addEventListener('click', () => open(b.dataset.tab)));
+
+$('showcode').addEventListener('click', async () => {
+  try { await api('/api/setup/code', {}); say('setupmsg', 'The code is on the cube\'s screen for 5 minutes.', true); $('code').focus(); }
+  catch (e) { say('setupmsg', e.message); }
+});
+
+$('setupform').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  try { await api('/api/setup', {code: $('code').value.replace(/\D/g, ''), password: $('newpw').value}); $('newpw').value = ''; open('status'); }
+  catch (e) { say('setupmsg', e.message); }
+});
+
+$('loginform').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  say('loginmsg', 'Checking...', true);
+  try { await api('/api/login', {password: $('pw').value}); $('pw').value = ''; $('loginmsg').textContent = ''; open('status'); }
+  catch (e) { say('loginmsg', e.message); }
+});
+
+$('logout').addEventListener('click', async () => { try { await api('/api/logout', {}); } catch (e) {} start(); });
+
+$('pause').addEventListener('click', () => {
+  logPaused = !logPaused;
+  $('pause').textContent = logPaused ? 'Resume' : 'Pause';
+  $('logstate').textContent = logPaused ? 'Paused' : 'Live, newest at the bottom';
+});
+
+$('copy').addEventListener('click', async () => {
+  const text = $('log').innerText;
+  try { await navigator.clipboard.writeText(text); $('logstate').textContent = 'Copied'; }
+  catch (e) { const r = document.createRange(); r.selectNodeContents($('log')); getSelection().removeAllRanges(); getSelection().addRange(r); $('logstate').textContent = 'Selected - press Ctrl+C'; }
+});
+
+$('clear').addEventListener('click', () => { $('log').textContent = ''; });
+
+$('setform').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const body = {rotation: Number($('rotation').value), ssid: $('ssid').value.trim()};
+  if ($('cloud').value.trim()) body.cloud = $('cloud').value.trim();
+  if ($('wpass').value) body.pass = $('wpass').value;
+  try {
+    const r = await api('/api/settings', body);
+    say('setmsg', r.restart ? 'Saved. The cube restarts; reload this page in a minute.' : 'Nothing changed.', true);
+    $('wpass').value = '';
+  } catch (e) { say('setmsg', e.message); }
+});
+
+$('pwform').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  try { await api('/api/password', {current: $('curpw').value, next: $('nextpw').value}); $('curpw').value = $('nextpw').value = ''; say('pwmsg', 'Password changed. Other browsers are signed out.', true); }
+  catch (e) { say('pwmsg', e.message); }
+});
+
+$('restart').addEventListener('click', async () => {
+  try { await api('/api/restart', {}); say('rsmsg', 'Restarting. Reload this page in a minute.', true); }
+  catch (e) { say('rsmsg', e.message); }
+});
+
+start();
+</script>
+</body>
+</html>
