@@ -276,8 +276,11 @@ esp_err_t app_config_set_sound_level(int level)
     if (level < 0 || level > 2) {
         return ESP_ERR_INVALID_ARG;
     }
-    s_cfg.sound_level = level;
-    return save_u8("snd", (uint8_t)level);
+    esp_err_t err = save_u8("snd", (uint8_t)level);
+    if (err == ESP_OK) { // memory follows storage, so a failed save can be retried
+        s_cfg.sound_level = level;
+    }
+    return err;
 }
 
 esp_err_t app_config_set_panel_password(const char *record)

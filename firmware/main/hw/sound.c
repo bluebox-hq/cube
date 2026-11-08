@@ -113,6 +113,10 @@ void sound_play_boot(sound_level_t level)
     }
     if (!s_busy) {
         s_busy = xSemaphoreCreateBinary();
+        if (!s_busy) {
+            ESP_LOGW(TAG, "no memory; sound skipped");
+            return;
+        }
         xSemaphoreGive(s_busy);
     }
     if (xSemaphoreTake(s_busy, 0) != pdTRUE) {

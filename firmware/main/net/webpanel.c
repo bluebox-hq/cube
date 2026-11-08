@@ -436,8 +436,17 @@ static esp_err_t settings_post(httpd_req_t *req)
     }
     // The boot sound level applies at once, without a restart.
     const cJSON *snd = cJSON_GetObjectItemCaseSensitive(in, "sound");
-    bool sound_changed = cJSON_IsNumber(snd) && snd->valueint != cfg->sound_level &&
-        app_config_set_sound_level(snd->valueint) == ESP_OK;
+    if (snd &&
+        (!cJSON_IsNumber(snd) || snd->valuedouble != (double)snd->valueint || snd->valueint < 0 ||
+            snd->valueint > 2)) {
+        cJSON_Delete(in);
+        return send_error(req, "400 Bad Request", "sound must be 0 (off), 1 (low) or 2 (medium)");
+    }
+    bool sound_changed = false;
+    if (saved == ESP_OK && snd && snd->valueint != cfg->sound_level) {
+        saved = app_config_set_sound_level(snd->valueint);
+        sound_changed = saved == ESP_OK;
+    }
     const char *cloud = str(in, "cloud");
     if (saved == ESP_OK && cloud && cloud[0]) {
         saved = app_config_set_cloud_url(cloud);
