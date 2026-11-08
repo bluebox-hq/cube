@@ -16,7 +16,7 @@ jobs:
   hygiene:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
       - name: EditorConfig
         uses: editorconfig-checker/action-editorconfig-checker@v2
@@ -51,11 +51,11 @@ jobs:
   dotnet:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: sln
         run: echo "present=$(ls *.sln 2>/dev/null | head -1)" >> "$GITHUB_OUTPUT"
       - if: steps.sln.outputs.present != ''
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
       - if: steps.sln.outputs.present != ''
@@ -67,14 +67,14 @@ jobs:
       - if: steps.sln.outputs.present != ''
         run: dotnet test --no-build --logger trx --results-directory TestResults
       - if: steps.sln.outputs.present != '' && always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with: { name: test-results, path: TestResults }
 
   simulator:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with: { node-version: 22 }
       - run: npm ci --prefix src/Cube.Simulator
       - run: npx --prefix src/Cube.Simulator playwright install --with-deps chromium
@@ -83,7 +83,7 @@ jobs:
   firmware:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: fw
         run: echo "present=$([ -f firmware/CMakeLists.txt ] && echo yes)" >> "$GITHUB_OUTPUT"
       - if: steps.fw.outputs.present == 'yes'
@@ -104,7 +104,7 @@ jobs:
           path: firmware
           command: sh tools/seed-kconfig.sh && idf.py build merge-bin
       - if: steps.fw.outputs.present == 'yes'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: firmware
           if-no-files-found: error
@@ -119,7 +119,7 @@ jobs:
   infra:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: bicep
         run: echo "present=$([ -f infra/main.bicep ] && echo yes)" >> "$GITHUB_OUTPUT"
       - if: steps.bicep.outputs.present == 'yes'

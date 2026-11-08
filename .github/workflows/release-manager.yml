@@ -29,7 +29,7 @@ jobs:
       version: ${{ steps.out.outputs.version }}
       notes: ${{ steps.out.outputs.notes }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
@@ -57,7 +57,7 @@ jobs:
       - id: ai
         if: steps.ctx.outputs.count != '0' && steps.ctx.outputs.tagged != 'yes'
         continue-on-error: true
-        uses: actions/ai-inference@v1
+        uses: actions/ai-inference@v3
         with:
           model: openai/gpt-4.1
           system-prompt-file: .github/release-manager.md
