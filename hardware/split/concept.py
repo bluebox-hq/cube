@@ -224,10 +224,11 @@ def build():
     top_in = CUBE - WALL
     for bx, by in BUTTONS:
         h = PAD / 2
-        # flexure: pad + arm towards the back (+y), U-cut all round except the far end of the arm
-        u = (box(bx - h - PAD_GAP, bx + h + PAD_GAP, by - h - PAD_GAP, by + h, top_in - 1, CUBE + 1)
+        # flexure: pad + arm towards the back (+y), cut all round except the far end of the arm
+        # (v2 STL left the pad's back edge beside the arm uncut, so it still hinged 10 mm wide)
+        u = (box(bx - h - PAD_GAP, bx + h + PAD_GAP, by - h - PAD_GAP, by + h + PAD_GAP, top_in - 1, CUBE + 1)
              + box(bx - ARM_W / 2 - PAD_GAP, bx + ARM_W / 2 + PAD_GAP, by + h - EPS, by + h + ARM_L, top_in - 1, CUBE + 1))
-        u = u - box(bx - h, bx + h, by - h, by + h + EPS, top_in - 2, CUBE + 2) \
+        u = u - box(bx - h, bx + h, by - h, by + h, top_in - 2, CUBE + 2) \
               - box(bx - ARM_W / 2, bx + ARM_W / 2, by + h - 1, by + h + ARM_L + 1, top_in - 2, CUBE + 2)
         parts["A"]["cut"].append(u)
         # thin the pad and the arm from inside
