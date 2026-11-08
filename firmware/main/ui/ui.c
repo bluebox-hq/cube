@@ -41,6 +41,7 @@ static char s_device_id[64];
 static char s_pair_url[256], s_pair_code[16];
 static int s_pair_seconds;
 static char s_status[96];
+static char s_cloud_code[4];
 
 static screen_t s_scr; // current content screen
 static lv_obj_t *s_overlay; // offline / paused overlay above the content
@@ -112,7 +113,7 @@ static void hold_done(lv_anim_t *a)
     const cs_pr_t *pr = pr_at(s_detail_index);
     if (pr && s_h.on_hold_complete) {
         if (s_scr.footer) {
-            lv_label_set_text(s_scr.footer, "merging…");
+            lv_label_set_text(s_scr.footer, "merging...");
         }
         s_h.on_hold_complete(pr);
     }
@@ -192,6 +193,52 @@ static void show_message(const char *symbol, uint32_t color, const char *title, 
     render(1);
 }
 
+static void on_demo_button(lv_event_t *e)
+{
+    (void)e;
+    if (tapped() && s_h.on_demo) {
+        s_h.on_demo();
+    }
+}
+
+static void on_code_key(lv_event_t *e)
+{
+    lv_obj_t *kb = lv_event_get_target(e);
+    uint32_t id = lv_buttonmatrix_get_selected_button(kb);
+    const char *txt = id == LV_BUTTONMATRIX_BUTTON_NONE ? NULL : lv_buttonmatrix_get_button_text(kb, id);
+    if (!txt) {
+        return;
+    }
+    size_t n = strlen(s_cloud_code);
+    if (!strcmp(txt, LV_SYMBOL_BACKSPACE)) {
+        if (n > 0) {
+            s_cloud_code[n - 1] = '\0';
+        }
+    } else if (!strcmp(txt, "OK")) {
+        if (n == 3 && s_h.on_cloud_code) {
+            char code[4];
+            for (int i = 0; i < 4; i++) {
+                code[i] = (char)((s_cloud_code[i] >= 'A' && s_cloud_code[i] <= 'Z') ? s_cloud_code[i] + 32
+                                                                                    : s_cloud_code[i]);
+            }
+            s_h.on_cloud_code(code);
+        }
+        return;
+    } else if (n < 3 && strlen(txt) == 1) {
+        s_cloud_code[n] = txt[0];
+        s_cloud_code[n + 1] = '\0';
+    }
+    n = strlen(s_cloud_code);
+    for (int i = 0; i < 3; i++) {
+        if (s_scr.slots[i]) {
+            char c[2] = {i < (int)n ? s_cloud_code[i] : '\0', '\0'};
+            lv_label_set_text(s_scr.slots[i], c);
+            lv_obj_set_style_border_color(
+                lv_obj_get_parent(s_scr.slots[i]), C(i == (int)n ? C_BLUE : C_LINE2), 0);
+        }
+    }
+}
+
 static void on_report_button(lv_event_t *e)
 {
     if (!tapped()) {
@@ -231,7 +278,7 @@ static void on_gesture(lv_event_t *e)
 {
     (void)e;
     lv_dir_t dir = lv_indev_get_gesture_dir(lv_indev_active());
-    if (s_phase != UI_PHASE_LIVE || s_paused) {
+    if (s_phase != UI_PHASE_LIVE) {
         return;
     }
     if (s_detail != DETAIL_NONE) {
@@ -279,7 +326,10 @@ static screen_t build_content(lv_obj_t *parent)
         return screen_boot(parent);
     case UI_PHASE_SETUP_WIFI:
         set_screen_id("setup_wifi");
-        return screen_setup_wifi(parent, s_ap_ssid);
+        return screen_setup_wifi(parent, s_ap_ssid, on_demo_button);
+    case UI_PHASE_CLOUD_CODE:
+        set_screen_id("cloud_code");
+        return screen_cloud_code(parent, s_cloud_code, s_status, on_code_key);
     case UI_PHASE_CONNECTING:
         set_screen_id("connecting");
         return screen_connecting(parent, s_status);
@@ -294,7 +344,7 @@ static screen_t build_content(lv_obj_t *parent)
     }
     if (!s_have_state) {
         set_screen_id("connecting");
-        return screen_connecting(parent, "waiting for the first state…");
+        return screen_connecting(parent, "waiting for the first state...");
     }
     switch (s_detail) {
     case DETAIL_REPORT_LOADING: {
@@ -371,10 +421,7 @@ static void render_overlay(void)
         return;
     }
     lv_obj_t *parent = lv_screen_active();
-    if (s_paused) {
-        s_overlay = screen_paused(parent, s_paused_prs).root;
-        set_screen_id("paused");
-    } else if (s_offline) {
+    if (s_offline) {
         s_overlay =
             screen_offline(parent, s_have_state ? s_state.updated_at : 0, time(NULL), s_wifi_ssid).root;
         set_screen_id("offline");
@@ -446,6 +493,9 @@ void ui_set_phase(ui_phase_t phase)
     lock();
     if (phase != s_phase) {
         s_phase = phase;
+        if (phase == UI_PHASE_CLOUD_CODE) {
+            s_cloud_code[0] = '\0';
+        }
         if (phase == UI_PHASE_LIVE) {
             s_detail = DETAIL_NONE;
         }
@@ -554,10 +604,28 @@ void ui_set_offline(bool offline)
 void ui_set_paused(bool paused, int prs_waiting)
 {
     lock();
+    static lv_obj_t *banner;
     if (paused != s_paused || prs_waiting != s_paused_prs) {
         s_paused = paused;
         s_paused_prs = prs_waiting;
-        render_overlay();
+        // A banner, not an overlay: browsing keeps working, only hold-to-merge stops.
+        if (banner) {
+            lv_obj_delete(banner);
+            banner = NULL;
+        }
+        if (paused) {
+            char text[48];
+            if (prs_waiting > 0) {
+                snprintf(text, sizeof(text), LV_SYMBOL_PAUSE "  Auto-merge paused - %d waiting", prs_waiting);
+            } else {
+                snprintf(text, sizeof(text), LV_SYMBOL_PAUSE "  Auto-merge paused");
+            }
+            banner = theme_chip(lv_layer_top(), text, C_AMBER, C_AMBER_FILL);
+            lv_obj_align(banner, LV_ALIGN_TOP_MID, 0, 46);
+        }
+        if (s_phase == UI_PHASE_LIVE && s_detail == DETAIL_MERGE && !s_holding) {
+            render(0);
+        }
     }
     unlock();
 }
@@ -567,6 +635,20 @@ void ui_set_docked(bool docked, int battery_pct)
     (void)battery_pct;
     lock();
     s_docked = docked;
+    unlock();
+}
+
+void ui_set_demo(bool demo)
+{
+    static lv_obj_t *badge;
+    lock();
+    if (demo && !badge) {
+        badge = theme_chip(lv_layer_top(), "DEMO", C_AMBER, C_AMBER_FILL);
+        lv_obj_align(badge, LV_ALIGN_TOP_MID, 0, 18);
+    } else if (!demo && badge) {
+        lv_obj_delete(badge);
+        badge = NULL;
+    }
     unlock();
 }
 

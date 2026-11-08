@@ -1,6 +1,12 @@
 #include "app_config.h"
 
+#include <stdio.h>
 #include <string.h>
+
+#include "esp_mac.h"
+#include "esp_random.h"
+#include "mbedtls/base64.h"
+#include "sdkconfig.h"
 
 #include "esp_log.h"
 #include "nvs.h"
@@ -10,6 +16,8 @@ static const char *TAG = "cfg";
 static const char *NS = "cube";
 
 static app_config_t s_cfg;
+
+static void normalize_cloud(char *dst, size_t cap, const char *in);
 
 static void load_str(nvs_handle_t h, const char *key, char *dst, size_t cap)
 {
@@ -34,6 +42,21 @@ static esp_err_t save_str(const char *key, const char *value)
     return err;
 }
 
+static esp_err_t save_u8(const char *key, uint8_t value)
+{
+    nvs_handle_t h;
+    esp_err_t err = nvs_open(NS, NVS_READWRITE, &h);
+    if (err != ESP_OK) {
+        return err;
+    }
+    err = nvs_set_u8(h, key, value);
+    if (err == ESP_OK) {
+        err = nvs_commit(h);
+    }
+    nvs_close(h);
+    return err;
+}
+
 static void copy(char *dst, size_t cap, const char *src)
 {
     strlcpy(dst, src ? src : "", cap);
@@ -50,8 +73,11 @@ esp_err_t app_config_init(void)
         return err;
     }
     nvs_handle_t h;
+    s_cfg.display_rotation = CONFIG_CUBE_DISPLAY_ROTATION;
     if (nvs_open(NS, NVS_READONLY, &h) != ESP_OK) {
         memset(&s_cfg, 0, sizeof(s_cfg));
+        s_cfg.display_rotation = CONFIG_CUBE_DISPLAY_ROTATION;
+        normalize_cloud(s_cfg.cloud_url, sizeof(s_cfg.cloud_url), CONFIG_CUBE_CLOUD_URL);
         return ESP_OK;
     }
     load_str(h, "ssid", s_cfg.wifi_ssid, sizeof(s_cfg.wifi_ssid));
@@ -61,7 +87,15 @@ esp_err_t app_config_init(void)
     load_str(h, "key", s_cfg.device_key, sizeof(s_cfg.device_key));
     load_str(h, "hub", s_cfg.assigned_hub, sizeof(s_cfg.assigned_hub));
     load_str(h, "pair", s_cfg.pairing_url, sizeof(s_cfg.pairing_url));
+    load_str(h, "cloud", s_cfg.cloud_url, sizeof(s_cfg.cloud_url));
+    uint8_t rot;
+    if (nvs_get_u8(h, "rot", &rot) == ESP_OK && rot <= 3) {
+        s_cfg.display_rotation = rot;
+    }
     nvs_close(h);
+    if (!s_cfg.cloud_url[0]) {
+        normalize_cloud(s_cfg.cloud_url, sizeof(s_cfg.cloud_url), CONFIG_CUBE_CLOUD_URL);
+    }
     ESP_LOGI(TAG, "wifi=%s identity=%s hub=%s", app_config_has_wifi() ? "yes" : "no",
         app_config_has_identity() ? "yes" : "no", s_cfg.assigned_hub[0] ? s_cfg.assigned_hub : "-");
     return ESP_OK;
@@ -109,6 +143,77 @@ esp_err_t app_config_set_identity(const char *id_scope, const char *registration
     return err;
 }
 
+bool app_config_has_device_key(void)
+{
+    return s_cfg.registration_id[0] && s_cfg.device_key[0];
+}
+
+esp_err_t app_config_ensure_self_identity(void)
+{
+    if (app_config_has_device_key()) {
+        return ESP_OK;
+    }
+    uint8_t mac[6];
+    esp_read_mac(mac, ESP_MAC_WIFI_STA);
+    snprintf(s_cfg.registration_id, sizeof(s_cfg.registration_id), "cube-%02x%02x%02x%02x%02x%02x", mac[0],
+        mac[1], mac[2], mac[3], mac[4], mac[5]);
+    uint8_t key[32];
+    esp_fill_random(key, sizeof(key));
+    size_t n = 0;
+    if (mbedtls_base64_encode(
+            (unsigned char *)s_cfg.device_key, sizeof(s_cfg.device_key), &n, key, sizeof(key)) != 0) {
+        return ESP_FAIL;
+    }
+    s_cfg.device_key[n] = '\0';
+    memset(key, 0, sizeof(key));
+    esp_err_t err = save_str("regid", s_cfg.registration_id);
+    return err == ESP_OK ? save_str("key", s_cfg.device_key) : err;
+}
+
+// "k7p" (cloud code from scripts/deploy.sh), "name", "name.azurewebsites.net" or a full URL.
+static void normalize_cloud(char *dst, size_t cap, const char *in)
+{
+    char v[APP_CFG_STR];
+    size_t j = 0;
+    for (size_t i = 0; in[i] && j + 1 < sizeof(v); i++) {
+        if (in[i] != ' ') {
+            v[j++] = (in[i] >= 'A' && in[i] <= 'Z' && !strstr(in, "://")) ? (char)(in[i] + 32) : in[i];
+        }
+    }
+    v[j] = '\0';
+    bool code = j == 3;
+    for (size_t i = 0; code && i < j; i++) {
+        code = (v[i] >= 'a' && v[i] <= 'z') || (v[i] >= '0' && v[i] <= '9');
+    }
+    if (code) {
+        snprintf(dst, cap, "https://bbcube-%s.azurewebsites.net", v);
+        return;
+    }
+    const char *scheme = strstr(v, "://") ? "" : "https://";
+    const char *host = strstr(v, "://") ? strstr(v, "://") + 3 : v;
+    const char *suffix = (!host[0] || strchr(host, '.')) ? "" : ".azurewebsites.net";
+    snprintf(dst, cap, "%s%s%s", v[0] ? scheme : "", v, v[0] ? suffix : "");
+    size_t n = strlen(dst);
+    while (n > 0 && dst[n - 1] == '/') {
+        dst[--n] = '\0';
+    }
+}
+
+esp_err_t app_config_set_cloud_url(const char *url)
+{
+    if (!url || !url[0]) {
+        return ESP_OK; // keep the build default
+    }
+    normalize_cloud(s_cfg.cloud_url, sizeof(s_cfg.cloud_url), url);
+    return save_str("cloud", s_cfg.cloud_url);
+}
+
+esp_err_t app_config_clear_cloud_url(void)
+{
+    s_cfg.cloud_url[0] = '\0';
+    return save_str("cloud", "");
+}
+
 esp_err_t app_config_set_assigned_hub(const char *hub)
 {
     copy(s_cfg.assigned_hub, sizeof(s_cfg.assigned_hub), hub);
@@ -119,6 +224,15 @@ esp_err_t app_config_set_pairing_url(const char *url)
 {
     copy(s_cfg.pairing_url, sizeof(s_cfg.pairing_url), url);
     return save_str("pair", s_cfg.pairing_url);
+}
+
+esp_err_t app_config_set_display_rotation(int quarter_turns)
+{
+    if (quarter_turns < 0 || quarter_turns > 3) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    s_cfg.display_rotation = quarter_turns;
+    return save_u8("rot", (uint8_t)quarter_turns);
 }
 
 esp_err_t app_config_erase(void)
@@ -134,5 +248,6 @@ esp_err_t app_config_erase(void)
     }
     nvs_close(h);
     memset(&s_cfg, 0, sizeof(s_cfg));
+    s_cfg.display_rotation = CONFIG_CUBE_DISPLAY_ROTATION;
     return err;
 }

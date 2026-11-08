@@ -13,11 +13,14 @@ typedef struct {
     lv_obj_t *status; // status label on connecting / paired screens
     lv_obj_t *code; // pairing code label
     lv_obj_t *footer;
+    lv_obj_t *slots[3]; // cloud code characters
 } screen_t;
 
 screen_t screen_boot(lv_obj_t *parent);
-screen_t screen_setup_wifi(lv_obj_t *parent, const char *ap_ssid);
+screen_t screen_setup_wifi(lv_obj_t *parent, const char *ap_ssid, lv_event_cb_t on_demo);
 screen_t screen_connecting(lv_obj_t *parent, const char *status);
+// Three-character cloud code (scripts/deploy.sh prints it). Keys deliver LV_EVENT_VALUE_CHANGED.
+screen_t screen_cloud_code(lv_obj_t *parent, const char *typed, const char *note, lv_event_cb_t on_key);
 screen_t screen_pairing(lv_obj_t *parent, const char *url, const char *code, int seconds_left);
 screen_t screen_paired(
     lv_obj_t *parent, const cube_state_t *state, const char *wifi_ssid, const char *device_id);

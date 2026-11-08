@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bluebox Cube setup</title>
+<style>
+body{font-family:system-ui,-apple-system,sans-serif;background:#000020;color:#EEF0F5;margin:0;padding:24px;max-width:520px}
+h1{font-size:22px;margin:0 0 6px}
+p{color:#8B90A0;font-size:14px;line-height:1.4;margin:6px 0}
+label{display:block;margin:16px 0 6px;color:#8B90A0;font-size:13px;letter-spacing:.04em;text-transform:uppercase}
+input,select{width:100%;box-sizing:border-box;padding:12px;border:1px solid #1E2236;border-radius:10px;background:#12152A;color:#EEF0F5;font-size:17px}
+button{margin-top:24px;width:100%;padding:15px;border:0;border-radius:29px;background:#1F4FD6;color:#fff;font-size:17px;font-weight:600}
+.card{margin-top:18px;padding:12px 14px;border:1px solid #1E2236;border-radius:12px;background:#12152A;font-size:15px}
+.ok{color:#6EE7A0}.warn{color:#F5C451}
+details{margin-top:18px;color:#8B90A0;font-size:14px}summary{cursor:pointer;padding:6px 0}
+.row{display:flex;gap:8px}.row select{flex:1}.row button{margin:0;width:auto;padding:0 16px;border-radius:10px;background:#12152A;border:1px solid #1E2236}
+</style>
+</head>
+<body>
+<h1>Bluebox Cube</h1>
+<p>Step 1 of 2 &middot; pick your Wi-Fi. Bluebox and GitHub tokens are never entered here.</p>
+<p id="note" class="warn"></p>
+
+<form id="f" method="post" action="/save">
+  <label for="net">Wi-Fi network</label>
+  <div class="row">
+    <select id="net"><option value="">Scanning&hellip;</option></select>
+    <button type="button" id="rescan" aria-label="Scan again">&#8635;</button>
+  </div>
+  <input id="other" placeholder="Network name" maxlength="32" style="display:none;margin-top:8px" autocomplete="off">
+  <label for="pass">Wi-Fi password</label>
+  <input id="pass" name="pass" type="password" maxlength="64" autocomplete="current-password">
+
+  <div class="card" id="idcard"></div>
+  <details id="manual">
+    <summary>Advanced</summary>
+    <label for="cloud">Cloud code</label><input id="cloud" name="cloud" maxlength="120" placeholder="3 characters, e.g. K7P (or a Functions URL)" autocomplete="off" autocapitalize="characters">
+    <p>The fields below are only for a manual DPS identity.</p>
+    <label for="scope">DPS ID scope</label><input id="scope" name="scope" maxlength="15" placeholder="0ne00XXXXXX" autocomplete="off">
+    <label for="regid">Device id</label><input id="regid" name="regid" maxlength="120" autocomplete="off">
+    <label for="key">Enrollment key</label><input id="key" name="key" type="password" maxlength="120" autocomplete="off">
+    <label for="pair">Pairing start URL (optional)</label><input id="pair" name="pair" maxlength="250" autocomplete="off">
+  </details>
+  <input type="hidden" id="ssid" name="ssid">
+  <button id="go">Save and restart</button>
+  <p id="err" class="warn"></p>
+</form>
+
+<script>
+const $ = id => document.getElementById(id);
+// Identity from the setup QR: http://192.168.4.1/#s=<scope>&d=<device>&k=<key>&p=<pairing url>
+// The fragment never leaves the phone.
+const h = new URLSearchParams(location.hash.slice(1));
+if (h.get('s') && h.get('d') && h.get('k')) {
+  $('scope').value = h.get('s'); $('regid').value = h.get('d'); $('key').value = h.get('k'); $('pair').value = h.get('p') || '';
+  history.replaceState(null, '', '/');
+}
+let saved = null; // what the cube already knows (/info)
+const esc = v => String(v || '').replace(/[<>&"]/g, '');
+function idState() {
+  const typed = $('scope').value && $('regid').value && $('key').value;
+  let cloud = ($('cloud').value || (saved && saved.cloud) || '').trim();
+  if (/^[a-z0-9]{3}$/i.test(cloud)) cloud = 'bbcube-' + cloud.toLowerCase();
+  if (cloud && !cloud.includes('://')) cloud = 'https://' + cloud;
+  if (cloud && !cloud.replace(/^https?:\/\//, '').split('/')[0].includes('.')) cloud = cloud.replace(/\/+$/, '') + '.azurewebsites.net';
+  let html, ok = true; // ok stays true: without a cloud the cube asks for the code itself
+  if (typed) html = '<span class="ok">&#10003; Device identity loaded</span> &middot; ' + esc($('regid').value);
+  else if (saved && saved.identity) html = '<span class="ok">&#10003; Device identity saved on the cube</span> &middot; ' + esc(saved.device);
+  else if (cloud) html = '<span class="ok">&#10003; Registers itself</span> with ' + esc(cloud.replace(/^https?:\/\//, '')) + ' after it joins Wi-Fi. Then approve the code on its screen.';
+  else html = 'After it joins Wi-Fi the cube asks for your <b>cloud code</b> (3 characters from the deployment). You can also enter it under Advanced.';
+  $('idcard').innerHTML = html;
+  return ok;
+}
+idState();
+fetch('/info').then(r => r.json()).then(i => {
+  saved = i; idState();
+  if (i.note) $('note').textContent = i.note;
+}).catch(() => {});
+['scope','regid','key','cloud'].forEach(i => $(i).addEventListener('input', idState));
+
+async function scan() {
+  const sel = $('net');
+  sel.innerHTML = '<option value="">Scanning&hellip;</option>';
+  try {
+    const list = await (await fetch('/scan' + (scan.n++ ? '?r=1' : ''))).json();
+    sel.innerHTML = '';
+    for (const n of list) {
+      const o = document.createElement('option');
+      o.value = n.ssid; o.textContent = n.ssid + (n.open ? ' (open)' : '') + '  ' + (n.rssi > -60 ? '●●●' : n.rssi > -72 ? '●●○' : '●○○');
+      sel.appendChild(o);
+    }
+  } catch (e) { sel.innerHTML = ''; }
+  const o = document.createElement('option'); o.value = '__other'; o.textContent = 'Other network…'; sel.appendChild(o);
+  sel.dispatchEvent(new Event('change'));
+}
+scan.n = 0;
+$('net').addEventListener('change', () => { $('other').style.display = $('net').value === '__other' ? 'block' : 'none'; });
+$('rescan').addEventListener('click', scan);
+scan();
+
+$('f').addEventListener('submit', e => {
+  const ssid = $('net').value === '__other' ? $('other').value.trim() : $('net').value;
+  $('ssid').value = ssid;
+  if (!ssid) { e.preventDefault(); $('err').textContent = 'Pick a Wi-Fi network.'; return; }
+  idState();
+});
+</script>
+</body>
+</html>

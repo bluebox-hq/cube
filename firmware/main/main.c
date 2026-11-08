@@ -20,12 +20,15 @@
 
 #include "app_config.h"
 #include "cube_state.h"
+#include "demo.h"
 #include "hw/leds.h"
 #include "hw/motion.h"
+#include "net/cloud.h"
 #include "net/dps.h"
 #include "net/iothub.h"
 #include "net/portal.h"
 #include "net/wifi.h"
+#include "ui/rotate.h"
 #include "ui/ui.h"
 
 static const char *TAG = "cube";
@@ -50,6 +53,11 @@ typedef enum {
     EV_HOLD_CANCEL,
     EV_SCREEN,
     EV_MOTION,
+    EV_DEMO,
+    EV_SELF_PAIRING, // self-registration: code from DeviceHello, page URL in s_self_pair_url
+    EV_SELF_APPROVED,
+    EV_NEED_CLOUD_CODE, // no cloud address, or it did not answer: s_cloud_note says why
+    EV_CLOUD_CODE, // typed on the cube, in ev.text
     EV_TICK
 } ev_type_t;
 
@@ -79,6 +87,7 @@ typedef struct {
 static QueueHandle_t s_queue;
 static EventGroupHandle_t s_net_bits;
 #define BIT_WIFI_UP BIT0
+#define BIT_CLOUD_SET BIT1
 
 static cube_state_t s_pending_state; // written by the MQTT task, consumed by main under s_state_lock
 static cube_report_t s_pending_report;
@@ -90,6 +99,9 @@ static ui_phase_t s_phase = UI_PHASE_BOOT;
 static bool s_wifi_up, s_hub_up;
 static int s_offline_s;
 static char s_ap_ssid[32];
+static int s_join_s;
+#define JOIN_TIMEOUT_S 45
+static void ap_name(char *out, size_t cap);
 
 static struct {
     bool active;
@@ -102,6 +114,13 @@ static struct {
 } s_hold;
 
 static int s_request_counter;
+
+static char s_self_pair_url[160];
+static char s_cloud_note[128];
+
+static bool s_demo;
+static int s_demo_idx;
+static int s_demo_s;
 
 static void post(const ev_t *ev)
 {
@@ -240,6 +259,18 @@ static void ui_hold_cancel(void)
     post_type(EV_HOLD_CANCEL);
 }
 
+static void ui_demo(void)
+{
+    post_type(EV_DEMO);
+}
+
+static void ui_cloud_code(const char *code)
+{
+    ev_t ev = {.type = EV_CLOUD_CODE};
+    strlcpy(ev.text, code, sizeof(ev.text));
+    post(&ev);
+}
+
 static void ui_screen_changed(const char *id)
 {
     ev_t ev = {.type = EV_SCREEN};
@@ -268,6 +299,10 @@ static void on_wifi(bool connected)
 
 static void send_event(cJSON *obj)
 {
+    if (s_demo) {
+        cJSON_Delete(obj); // demo mode never talks to the cloud
+        return;
+    }
     char at[32];
     iso_now(at, sizeof(at));
     cJSON_AddStringToObject(obj, "at", at);
@@ -290,6 +325,9 @@ static void send_simple(const char *type)
 
 static void report_properties(void)
 {
+    if (s_demo) {
+        return;
+    }
     cJSON *o = cJSON_CreateObject();
     cJSON_AddStringToObject(o, "firmware", FIRMWARE_VERSION);
     cJSON_AddBoolToObject(o, "docked", true);
@@ -379,15 +417,66 @@ static void net_task(void *arg)
     const app_config_t *cfg = app_config_get();
     xEventGroupWaitBits(s_net_bits, BIT_WIFI_UP, pdFALSE, pdTRUE, portMAX_DELAY);
 
-    ui_set_status("setting the clock…");
+    ui_set_status("setting the clock...");
     while (!wifi_sync_time(15000)) {
         xEventGroupWaitBits(s_net_bits, BIT_WIFI_UP, pdFALSE, pdTRUE, portMAX_DELAY);
     }
 
     char hub[128];
     strlcpy(hub, cfg->assigned_hub, sizeof(hub));
+    if (!hub[0] && !app_config_has_identity()) {
+        // Self-registration: the cube makes its own id and key and waits for the owner's approval.
+        app_config_ensure_self_identity();
+        ui_set_identity(cfg->wifi_ssid, cfg->registration_id);
+        int failures = 0;
+        while (!hub[0]) {
+            if (!cfg->cloud_url[0]) {
+                // No cloud baked in or saved: the owner types the code scripts/deploy.sh printed.
+                xEventGroupClearBits(s_net_bits, BIT_CLOUD_SET);
+                post_type(EV_NEED_CLOUD_CODE);
+                xEventGroupWaitBits(s_net_bits, BIT_CLOUD_SET, pdTRUE, pdTRUE, portMAX_DELAY);
+                failures = 0;
+            }
+            ui_set_status("registering with your cloud...");
+            cloud_hello_t r;
+            if (cloud_hello(cfg->cloud_url, cfg->registration_id, cfg->device_key, &r)) {
+                if (r.status == CLOUD_APPROVED) {
+                    app_config_set_assigned_hub(r.hub);
+                    strlcpy(hub, r.hub, sizeof(hub));
+                    post_type(EV_SELF_APPROVED);
+                    break;
+                }
+                strlcpy(s_self_pair_url, r.pair_url, sizeof(s_self_pair_url));
+                ev_t ev = {.type = EV_SELF_PAIRING};
+                strlcpy(ev.pairing.code, r.code, sizeof(ev.pairing.code));
+                ev.pairing.expires_at = r.expires_at;
+                post(&ev);
+                vTaskDelay(pdMS_TO_TICKS(5000));
+            } else {
+                char line[128];
+                snprintf(line, sizeof(line), "%s - retrying", r.error);
+                ui_set_status(line);
+                if (++failures >= 3 && r.status == CLOUD_ERROR) {
+                    // Most likely a wrong code: forget it and ask again.
+                    const char *host =
+                        strstr(cfg->cloud_url, "://") ? strstr(cfg->cloud_url, "://") + 3 : cfg->cloud_url;
+                    char name[48];
+                    strlcpy(name, host, sizeof(name));
+                    char *dot = strchr(name, '.');
+                    if (dot) {
+                        *dot = '\0';
+                    }
+                    snprintf(s_cloud_note, sizeof(s_cloud_note), "%s did not answer - check the code", name);
+                    app_config_clear_cloud_url();
+                    continue;
+                }
+                vTaskDelay(pdMS_TO_TICKS(15000));
+            }
+            xEventGroupWaitBits(s_net_bits, BIT_WIFI_UP, pdFALSE, pdTRUE, portMAX_DELAY);
+        }
+    }
     while (!hub[0]) {
-        ui_set_status("registering with Azure…");
+        ui_set_status("registering with Azure...");
         dps_result_t r;
         char err[96];
         if (dps_register(cfg->dps_id_scope, cfg->registration_id, cfg->device_key, &r, err, sizeof(err))) {
@@ -399,19 +488,19 @@ static void net_task(void *arg)
         } else {
             ESP_LOGE(TAG, "DPS: %s", err);
             char line[128];
-            snprintf(line, sizeof(line), "%s · retrying", err);
+            snprintf(line, sizeof(line), "%s - retrying", err);
             ui_set_status(line);
             vTaskDelay(pdMS_TO_TICKS(30000));
             xEventGroupWaitBits(s_net_bits, BIT_WIFI_UP, pdFALSE, pdTRUE, portMAX_DELAY);
         }
     }
 
-    ui_set_status("connecting to IoT Hub…");
+    ui_set_status("connecting to IoT Hub...");
     ui_set_identity(cfg->wifi_ssid, cfg->registration_id);
     const iothub_callbacks_t cb = {
         .on_connected = on_hub_connected, .on_desired = on_desired, .on_message = on_message};
     if (!iothub_start(hub, cfg->registration_id, cfg->device_key, &cb)) {
-        ui_set_status("IoT Hub client failed · restart the cube");
+        ui_set_status("IoT Hub client failed - restart the cube");
     }
     vTaskDelete(NULL);
 }
@@ -484,12 +573,16 @@ static void handle(const ev_t *ev)
         if (s_hub_up) {
             s_offline_s = 0;
             ui_set_offline(false);
-            ui_set_status("waiting for the first state…");
+            ui_set_status("waiting for the first state...");
             report_properties();
         }
         break;
     case EV_TWIN_EMPTY:
-        if (!s_have_state) {
+        if (!s_have_state && !app_config_has_identity()) {
+            // Self-registered and approved: the cloud writes the first state right after the claim.
+            set_phase(UI_PHASE_CONNECTING);
+            ui_set_status("approved - waiting for the first state...");
+        } else if (!s_have_state) {
             set_phase(UI_PHASE_PAIRING);
             char page[160];
             pairing_page_url(page, sizeof(page));
@@ -529,6 +622,12 @@ static void handle(const ev_t *ev)
         xSemaphoreGive(s_state_lock);
         break;
     case EV_GET_REPORT: {
+        if (s_demo) {
+            cube_report_t rep;
+            demo_report(&s_state, ev->text, &rep);
+            ui_show_report(&rep);
+            break;
+        }
         cJSON *o = cJSON_CreateObject();
         char rid[CS_SHORT];
         next_request_id(rid, sizeof(rid));
@@ -563,7 +662,7 @@ static void handle(const ev_t *ev)
             if (!strcmp(why, "paused")) {
                 text = "auto-merge is paused";
             } else if (!strcmp(why, "sha_mismatch")) {
-                text = "the PR changed — look again";
+                text = "the PR changed - look again";
             } else if (!strcmp(why, "not_ready")) {
                 text = "not ready any more";
             }
@@ -578,6 +677,12 @@ static void handle(const ev_t *ev)
         break;
     case EV_HOLD_COMPLETE:
         if (!s_hold.active) {
+            break;
+        }
+        if (s_demo) {
+            s_hold.active = false;
+            ui_hold_result(true, "Demo: nothing was merged.");
+            leds_all(CS_LED_GREEN, CS_PAT_PULSE);
             break;
         }
         if (s_hold.token_ready) {
@@ -625,11 +730,81 @@ static void handle(const ev_t *ev)
         }
         }
         break;
+    case EV_SELF_PAIRING: {
+        static char shown[16];
+        if (!s_have_state && strcmp(shown, ev->pairing.code) != 0) {
+            strlcpy(shown, ev->pairing.code, sizeof(shown));
+            int left = (int)(ev->pairing.expires_at - time(NULL));
+            set_phase(UI_PHASE_PAIRING);
+            ui_set_pairing_info(s_self_pair_url, ev->pairing.code, left > 0 ? left : 0);
+            leds_all(CS_LED_BLUE, CS_PAT_BREATHE);
+        }
+        break;
+    }
+    case EV_NEED_CLOUD_CODE:
+        if (!s_have_state) {
+            set_phase(UI_PHASE_CLOUD_CODE);
+            ui_set_status(s_cloud_note[0] ? s_cloud_note : "from the cloud deployment");
+            leds_all(s_cloud_note[0] ? CS_LED_AMBER : CS_LED_WHITE, CS_PAT_BREATHE);
+        }
+        break;
+    case EV_CLOUD_CODE:
+        app_config_set_cloud_url(ev->text);
+        s_cloud_note[0] = '\0';
+        ESP_LOGI(TAG, "cloud %s", app_config_get()->cloud_url);
+        set_phase(UI_PHASE_CONNECTING);
+        ui_set_status("registering with your cloud...");
+        leds_all(CS_LED_BLUE, CS_PAT_SPIN);
+        xEventGroupSetBits(s_net_bits, BIT_CLOUD_SET);
+        break;
+    case EV_SELF_APPROVED:
+        if (!s_have_state) {
+            set_phase(UI_PHASE_CONNECTING);
+            ui_set_status("approved - connecting to IoT Hub...");
+        }
+        break;
+    case EV_DEMO:
+        if (!s_demo && demo_load(0, &s_state)) {
+            s_demo = true;
+            s_demo_idx = 0;
+            s_demo_s = DEMO_ROTATE_S;
+            s_have_state = true;
+            ESP_LOGI(TAG, "demo mode");
+            ui_set_demo(true);
+            set_phase(UI_PHASE_LIVE);
+            apply_state();
+        }
+        break;
     case EV_TICK:
+        if (s_demo) {
+            if (--s_demo_s <= 0) {
+                s_demo_s = DEMO_ROTATE_S;
+                s_demo_idx = (s_demo_idx + 1) % demo_scenario_count();
+                if (demo_load(s_demo_idx, &s_state)) {
+                    apply_state();
+                }
+            }
+            break; // no offline overlay in demo mode
+        }
         if (paired_splash_s > 0 && --paired_splash_s == 0) {
             set_phase(UI_PHASE_LIVE);
             apply_state();
             paired_splash_s = -1;
+        }
+        if (s_phase == UI_PHASE_CONNECTING && !s_wifi_up && !s_have_state && ++s_join_s == JOIN_TIMEOUT_S) {
+            // Wrong SSID or password: back to the setup page, keeping the identity.
+            char note[96];
+            snprintf(note, sizeof(note), "Couldn't join \"%s\". Check the network and password.",
+                app_config_get()->wifi_ssid);
+            ESP_LOGW(TAG, "%s", note);
+            wifi_stop();
+            ap_name(s_ap_ssid, sizeof(s_ap_ssid));
+            wifi_start_ap(s_ap_ssid);
+            portal_set_note(note);
+            portal_start();
+            ui_set_setup_info(s_ap_ssid);
+            set_phase(UI_PHASE_SETUP_WIFI);
+            leds_all(CS_LED_AMBER, CS_PAT_BREATHE);
         }
         if (s_phase == UI_PHASE_LIVE) {
             if (!s_wifi_up || !s_hub_up) {
@@ -663,7 +838,8 @@ void app_main(void)
 
     ESP_ERROR_CHECK(app_config_init());
     ESP_ERROR_CHECK(bsp_i2c_init());
-    bsp_display_start();
+    lv_display_t *disp = bsp_display_start();
+    ui_rotate_display(disp, app_config_get()->display_rotation);
     bsp_display_brightness_set(80);
 
     const ui_handlers_t handlers = {
@@ -672,6 +848,8 @@ void app_main(void)
         .on_hold_complete = ui_hold_complete,
         .on_hold_cancel = ui_hold_cancel,
         .on_screen = ui_screen_changed,
+        .on_demo = ui_demo,
+        .on_cloud_code = ui_cloud_code,
     };
     ui_init(&handlers);
     leds_init();
@@ -682,27 +860,24 @@ void app_main(void)
     ESP_ERROR_CHECK(wifi_init(on_wifi));
     vTaskDelay(pdMS_TO_TICKS(2400)); // let the boot animation finish
 
-    if (!app_config_has_wifi() || !app_config_has_identity()) {
+    if (!app_config_has_wifi()) {
         ap_name(s_ap_ssid, sizeof(s_ap_ssid));
         wifi_start_ap(s_ap_ssid);
         portal_start();
         ui_set_setup_info(s_ap_ssid);
         set_phase(UI_PHASE_SETUP_WIFI);
         leds_all(CS_LED_WHITE, CS_PAT_BREATHE);
-        // The portal restarts the device once the form is saved.
-        for (;;) {
-            vTaskDelay(portMAX_DELAY);
-        }
+        // The portal restarts the device once the form is saved; "Try demo" works meanwhile.
+    } else {
+        const app_config_t *cfg = app_config_get();
+        char line[96];
+        snprintf(line, sizeof(line), "joining %s...", cfg->wifi_ssid);
+        set_phase(UI_PHASE_CONNECTING);
+        ui_set_status(line);
+        ui_set_identity(cfg->wifi_ssid, cfg->registration_id);
+        wifi_connect(cfg->wifi_ssid, cfg->wifi_pass);
+        xTaskCreate(net_task, "net", 8192, NULL, 5, NULL);
     }
-
-    const app_config_t *cfg = app_config_get();
-    char line[96];
-    snprintf(line, sizeof(line), "joining %s…", cfg->wifi_ssid);
-    set_phase(UI_PHASE_CONNECTING);
-    ui_set_status(line);
-    ui_set_identity(cfg->wifi_ssid, cfg->registration_id);
-    wifi_connect(cfg->wifi_ssid, cfg->wifi_pass);
-    xTaskCreate(net_task, "net", 8192, NULL, 5, NULL);
     xTaskCreate(tick_task, "tick", 2048, NULL, 1, NULL);
 
     ev_t ev;

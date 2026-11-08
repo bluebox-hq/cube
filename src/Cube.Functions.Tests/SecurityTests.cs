@@ -70,4 +70,16 @@ public sealed class SecurityTests
         Assert.DoesNotContain("<script>alert", PairingPage.Render("\"><script>alert(1)</script>"), StringComparison.Ordinal);
         Assert.Contains("value=\"\"", PairingPage.Render(null), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Device_hello_accepts_only_cube_ids_and_32_byte_keys()
+    {
+        var key = Convert.ToBase64String(new byte[32]);
+        Assert.True(DeviceHello.IsValid(new DeviceHello.HelloRequest("cube-a1b2c3d4e5f6", key)));
+        Assert.False(DeviceHello.IsValid(new DeviceHello.HelloRequest("cube-A1B2C3D4E5F6", key)));
+        Assert.False(DeviceHello.IsValid(new DeviceHello.HelloRequest("other-a1b2c3d4e5f6", key)));
+        Assert.False(DeviceHello.IsValid(new DeviceHello.HelloRequest("cube-a1b2c3d4e5f6", Convert.ToBase64String(new byte[16]))));
+        Assert.False(DeviceHello.IsValid(new DeviceHello.HelloRequest("cube-a1b2c3d4e5f6", "not base64!")));
+        Assert.Equal(64, DeviceHello.Hash(key).Length);
+    }
 }

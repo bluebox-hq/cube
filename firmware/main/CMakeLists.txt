@@ -1,12 +1,14 @@
 idf_component_register(
     SRCS
         "main.c"
+        "demo.c"
         "app_config.c"
         "cube_state.c"
         "net/wifi.c"
         "net/portal.c"
         "net/sas.c"
         "net/dps.c"
+        "net/cloud.c"
         "net/iothub.c"
         "hw/leds.c"
         "hw/motion.c"
@@ -14,8 +16,14 @@ idf_component_register(
         "ui/logo.c"
         "ui/widgets.c"
         "ui/screens.c"
+        "ui/rotate.c"
         "ui/ui.c"
     INCLUDE_DIRS "."
+    EMBED_TXTFILES
+        "net/portal.html"
+        "../../contracts/examples/tier-mcp-dynatrace.json"
+        "../../contracts/examples/incident.json"
+        "../../contracts/examples/tier-mcp-only.json"
     REQUIRES
         nvs_flash
         esp_wifi

@@ -2,6 +2,7 @@
 
 #include <string.h>
 
+#include "cJSON.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
 #include "esp_system.h"
@@ -10,6 +11,7 @@
 #include "lwip/sockets.h"
 
 #include "app_config.h"
+#include "net/wifi.h"
 
 static const char *TAG = "portal";
 
@@ -17,26 +19,16 @@ static httpd_handle_t s_httpd;
 static TaskHandle_t s_dns_task;
 static int s_dns_sock = -1;
 
-static const char PAGE[] =
-    "<!doctype html><html><head><meta charset=utf-8><meta name=viewport content='width=device-width'>"
-    "<title>Bluebox Cube setup</title><style>body{font-family:system-ui;background:#000020;color:#EEF0F5;"
-    "margin:0;padding:24px}h1{font-size:20px}label{display:block;margin:14px 0 "
-    "4px;color:#8B90A0;font-size:13px}"
-    "input{width:100%;box-sizing:border-box;padding:10px;border:1px solid #1E2236;border-radius:8px;"
-    "background:#12152A;color:#EEF0F5;font-size:16px}button{margin-top:20px;width:100%;padding:12px;border:0;"
-    "border-radius:8px;background:#2E7BFF;color:#fff;font-size:16px}p{color:#8B90A0;font-size:13px}</style></"
-    "head>"
-    "<body><h1>Bluebox Cube</h1><p>Step 1 of 3 &middot; Wi-Fi and device identity. Tokens for Bluebox or "
-    "GitHub "
-    "are never entered here; they stay in your Azure stack.</p><form method=post action=/save>"
-    "<label>Wi-Fi name (SSID)</label><input name=ssid maxlength=32 required>"
-    "<label>Wi-Fi password</label><input name=pass type=password maxlength=64>"
-    "<label>DPS ID scope</label><input name=scope maxlength=15 placeholder='0ne00XXXXXX' required>"
-    "<label>Device id (registration id)</label><input name=regid maxlength=120 required>"
-    "<label>Enrollment key (base64)</label><input name=key type=password maxlength=120 required>"
-    "<label>Pairing start URL (optional, with function key)</label><input name=pair maxlength=250 "
-    "placeholder='https://&lt;functions&gt;/api/pair/start?code=&lt;key&gt;'>"
-    "<button>Save and restart</button></form></body></html>";
+// net/portal.html, embedded by main/CMakeLists.txt (EMBED_TXTFILES, NUL terminated).
+extern const char PAGE[] asm("_binary_portal_html_start");
+
+static char s_scan[2048] = "[]";
+static char s_note[96];
+
+void portal_set_note(const char *note)
+{
+    strlcpy(s_note, note ? note : "", sizeof(s_note));
+}
 
 static const char DONE[] =
     "<!doctype html><html><head><meta charset=utf-8><style>body{font-family:system-ui;"
@@ -105,6 +97,35 @@ static esp_err_t root_get(httpd_req_t *req)
     return httpd_resp_send(req, PAGE, HTTPD_RESP_USE_STRLEN);
 }
 
+static esp_err_t scan_get(httpd_req_t *req)
+{
+    char q[16];
+    if (httpd_req_get_url_query_str(req, q, sizeof(q)) == ESP_OK && strstr(q, "r=1")) {
+        wifi_scan(s_scan, sizeof(s_scan));
+    }
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    return httpd_resp_send(req, s_scan, HTTPD_RESP_USE_STRLEN);
+}
+
+static esp_err_t info_get(httpd_req_t *req)
+{
+    const app_config_t *cfg = app_config_get();
+    cJSON *o = cJSON_CreateObject();
+    cJSON_AddBoolToObject(o, "identity", app_config_has_identity());
+    cJSON_AddStringToObject(o, "device", app_config_has_identity() ? cfg->registration_id : "");
+    cJSON_AddStringToObject(o, "ssid", cfg->wifi_ssid);
+    cJSON_AddStringToObject(o, "note", s_note);
+    cJSON_AddStringToObject(o, "cloud", cfg->cloud_url);
+    char *json = cJSON_PrintUnformatted(o);
+    cJSON_Delete(o);
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    esp_err_t err = httpd_resp_send(req, json ? json : "{}", HTTPD_RESP_USE_STRLEN);
+    cJSON_free(json);
+    return err;
+}
+
 static esp_err_t any_get(httpd_req_t *req)
 {
     // Captive-portal probes (Android, iOS, Windows) all land here and get redirected.
@@ -133,20 +154,25 @@ static esp_err_t save_post(httpd_req_t *req)
     }
     body[total] = '\0';
 
-    char ssid[33], pass[65], scope[16], regid[APP_CFG_STR], key[APP_CFG_STR], pair[256];
+    char ssid[33], pass[65], scope[16], regid[APP_CFG_STR], key[APP_CFG_STR], pair[256], cloud[APP_CFG_STR];
     form_value(body, "ssid", ssid, sizeof(ssid));
     form_value(body, "pass", pass, sizeof(pass));
     form_value(body, "scope", scope, sizeof(scope));
     form_value(body, "regid", regid, sizeof(regid));
     form_value(body, "key", key, sizeof(key));
     form_value(body, "pair", pair, sizeof(pair));
-    if (!ssid[0] || !scope[0] || !regid[0] || !key[0]) {
+    form_value(body, "cloud", cloud, sizeof(cloud));
+    bool new_identity = scope[0] && regid[0] && key[0];
+    if (!ssid[0]) {
         httpd_resp_set_status(req, "400 Bad Request");
         return httpd_resp_send(req, "missing fields", HTTPD_RESP_USE_STRLEN);
     }
     app_config_set_wifi(ssid, pass);
-    app_config_set_identity(scope, regid, key);
-    app_config_set_pairing_url(pair);
+    app_config_set_cloud_url(cloud);
+    if (new_identity) { // otherwise keep the identity saved earlier
+        app_config_set_identity(scope, regid, key);
+        app_config_set_pairing_url(pair);
+    }
     ESP_LOGI(TAG, "saved wifi=%s regid=%s", ssid, regid);
 
     httpd_resp_set_type(req, "text/html");
@@ -206,6 +232,7 @@ static void dns_task(void *arg)
 
 esp_err_t portal_start(void)
 {
+    wifi_scan(s_scan, sizeof(s_scan)); // once, before a phone joins: scanning hops channels
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.uri_match_fn = httpd_uri_match_wildcard;
     cfg.lru_purge_enable = true;
@@ -215,9 +242,13 @@ esp_err_t portal_start(void)
     }
     const httpd_uri_t root = {.uri = "/", .method = HTTP_GET, .handler = root_get};
     const httpd_uri_t save = {.uri = "/save", .method = HTTP_POST, .handler = save_post};
+    const httpd_uri_t scan = {.uri = "/scan", .method = HTTP_GET, .handler = scan_get};
+    const httpd_uri_t info = {.uri = "/info", .method = HTTP_GET, .handler = info_get};
     const httpd_uri_t any = {.uri = "/*", .method = HTTP_GET, .handler = any_get};
     httpd_register_uri_handler(s_httpd, &root);
     httpd_register_uri_handler(s_httpd, &save);
+    httpd_register_uri_handler(s_httpd, &scan);
+    httpd_register_uri_handler(s_httpd, &info);
     httpd_register_uri_handler(s_httpd, &any);
 
     s_dns_sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);

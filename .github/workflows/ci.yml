@@ -91,6 +91,11 @@ jobs:
         run: |
           pipx install clang-format
           clang-format --dry-run -Werror $(git ls-files 'firmware/**/*.c' 'firmware/**/*.h')
+      - name: Cloud address for self-registration
+        if: steps.fw.outputs.present == 'yes' && vars.CUBE_CLOUD_URL != ''
+        env:
+          CLOUD: ${{ vars.CUBE_CLOUD_URL }}
+        run: printf 'CONFIG_CUBE_CLOUD_URL="%s"\n' "${CLOUD%/}" >> firmware/sdkconfig.defaults
       - if: steps.fw.outputs.present == 'yes'
         uses: espressif/esp-idf-ci-action@v1
         with:

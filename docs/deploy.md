@@ -5,6 +5,25 @@ Placeholders are in `<angle-brackets>`. Nothing here is a secret; secrets go to 
 
 Names used below: `<rg>` resource group, `<name>` the Bicep prefix (default `bbcube`, `infra/main.bicepparam`), `<functions-name>` / `<functions-host>` / `<hub-name>` / `<dps-name>` / `<kv-name>` / `<storage-name>` the Bicep outputs, `<device-id>` the cube's IoT Hub device id (also its DPS registration id).
 
+## 0. Quick path: `scripts/deploy.sh`
+
+In Azure Cloud Shell (Bash), with the GitHub App created (section 3) and its private key uploaded to `~`:
+
+```sh
+git clone https://github.com/pawel-siwek/bluebox-cube.git ~/bluebox-cube 2>/dev/null; cd ~/bluebox-cube && git pull -q
+GH_APP_ID=<github-app-id> bash scripts/deploy.sh
+```
+
+The script does sections 2 and 4–6 in one go and is safe to run again. It picks a random **cloud code**, three characters from `abcdefghjkmnpqrstuvwxyz23456789`, checks that `bbcube-<code>.azurewebsites.net` is free and keeps the code in `~/bbcube.env`, so later runs update the same app. At the end it prints:
+
+```
+CLOUD CODE: K7P
+```
+
+Type that code on the cube when it asks (it asks after joining Wi-Fi, unless the firmware was built with `CUBE_CLOUD_URL`; the repository variable may hold the code too). Then set the GitHub App webhook URL to the printed `https://bbcube-<code>.azurewebsites.net/api/webhooks/github`. Older Functions apps in the resource group are listed, not deleted.
+
+The sections below are the same steps by hand.
+
 ## 1. Prerequisites and local tools
 
 | Tool | Why | Check |
@@ -145,7 +164,7 @@ Settings the code reads (`Infrastructure/Options.cs`, `Program.cs`, `Functions/D
 | `APPLICATIONINSIGHTS_CONNECTION_STRING` | yes | Bicep | telemetry |
 | `IotHub__HostName` | yes (`[Required]`) | Bicep | `RegistryManager` / `ServiceClient` over RBAC |
 | `IotHub__EventsName` | yes | Bicep | Event Hub-compatible name for `%IotHub__EventsName%` in the trigger |
-| `IotHub__Events__fullyQualifiedNamespace` | yes | Bicep | identity-based `Connection = "IotHub__Events"` for the trigger |
+| `IotHub__Events` | yes | Bicep | Key Vault reference to `iothub-events-connection` (the built-in endpoint accepts only a shared access key, not Entra ID) for `Connection = "IotHub__Events"` |
 | `KeyVault__Uri` | yes (`[Required]`) | Bicep | secrets |
 | `GitHub__AppId` | for GitHub | Bicep param | App JWT issuer |
 | `GitHub__BlueboxLogins__0` | no (default `bluebox[bot]`) | hand | logins counted as "by Bluebox" **(verify the real bot login)** |
@@ -194,7 +213,7 @@ The firmware signs `<idScope>/registrations/<registrationId>` with the enrollmen
 
 **Pairing start URL.** The cube asks for its code by POSTing to `<pairing-start-url-without-query>/<registrationId>?<query>` (`main.c`), so the value is `https://<functions-host>/api/pair/start?code=<pairingstart-function-key>` (`PairingStart` is `AuthorizationLevel.Function`, decided). The cube takes it from the setup portal field "Pairing start URL" or from a DPS `registrationState.payload.pairingUrl`, which only a custom allocation policy webhook can return **(verify)** — for the first cube type it into the portal. The phone page is derived from it: the cube's QR encodes `https://<functions-host>/api/pair?code=XXX-XXX` (`PairingPage.cs`, behind Easy Auth, no key in it). Without the URL the cube shows "waiting for a code…" and the owner triggers the code from a laptop (step 8).
 
-Setup portal on the cube (`firmware/README.md`, `portal.c`): join Wi-Fi `Bluebox-Cube-XXXX`, open `http://192.168.4.1/`, enter Wi-Fi name, Wi-Fi password, **DPS ID scope**, **Device id (registration id)** = `<device-id>`, **Enrollment key (base64)** = the primary key, **Pairing start URL** = the URL above (optional).
+Setup portal on the cube (`firmware/README.md`, `net/portal.html`): with the phone, scan the QR on the cube to join `Bluebox-Cube-XXXX`; then run `bash scripts/cube-setup-qr.sh` in Cloud Shell (it reads `~/bbcube.env`) and scan the QR it prints with the same phone. The setup page opens with the DPS ID scope, device id, enrollment key and pairing start URL filled in (they travel in the URL fragment and never reach a server). Pick your Wi-Fi from the scanned list, type its password, Save. The same four values can still be typed by hand under "Enter the device identity by hand".
 
 ## 8. Pairing walkthrough
 
@@ -257,7 +276,7 @@ Do not run `az iot hub monitor-events` while verifying: it reads the same `$Defa
 | `/api/pair/claim` returns 401 with a valid session | `tid` claim ≠ `Pairing__TenantId`, or no `X-MS-CLIENT-PRINCIPAL` (called from a different origin) | sign in with an account from the configured tenant; call from the `/.auth/me` tab |
 | Easy Auth redirect loop / `AADSTS50011` | redirect URI not on the app registration, or ID tokens not enabled | step 4's `az ad app update`; check the exact host in the error |
 | Logs: `403` from Key Vault, hub or storage right after deployment | role assignments not propagated yet | wait 5–10 minutes, `az functionapp restart` |
-| `DeviceEvents` never fires | `IotHub__Events__fullyQualifiedNamespace` missing, Event Hubs Data Receiver role missing on the hub, or another consumer on `$Default` | check settings and roles from step 4; stop `monitor-events` / local `func start` |
+| `DeviceEvents` never fires | the Key Vault reference in `IotHub__Events` not resolving (Functions → Environment variables shows a red status), or another consumer on `$Default` | check settings and roles from step 4; stop `monitor-events` / local `func start` |
 | Webhook delivery red, 401 | secret in GitHub ≠ `github-webhook-secret` | set both to the same value (step 3 and 5) |
 | Webhook 200 `{"refreshed":0}` | installation id in the Table row ≠ the App installation that sent the event | re-pair with the correct id from step 3 |
 | `PairingClaim` 400 "no repositories on that installation" | App installed with no repos selected, or wrong id | GitHub → Settings → Applications → Configure → add repos |

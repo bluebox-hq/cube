@@ -7,6 +7,11 @@ targetScope = 'resourceGroup'
 @maxLength(10)
 param name string = 'bbcube'
 
+@description('Cloud code: three characters the cube is told once. The Functions app becomes <name>-<cloudCode>.azurewebsites.net.')
+@minLength(3)
+@maxLength(3)
+param cloudCode string
+
 @description('Azure region.')
 param location string = resourceGroup().location
 
@@ -110,6 +115,17 @@ resource vault 'Microsoft.KeyVault/vaults@2023-07-01' = {
   }
 }
 
+// The built-in Event Hub-compatible endpoint of IoT Hub does not accept Microsoft Entra ID, only
+// a shared access key, so the DeviceEvents trigger reads it with the hub's `service` policy. The
+// connection string lives in Key Vault and reaches the app as a Key Vault reference.
+resource eventsConnection 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = {
+  parent: vault
+  name: 'iothub-events-connection'
+  properties: {
+    value: 'Endpoint=${hub.properties.eventHubEndpoints.events.endpoint};SharedAccessKeyName=service;SharedAccessKey=${filter(hub.listKeys().value, p => p.keyName == 'service')[0].primaryKey};EntityPath=${hub.properties.eventHubEndpoints.events.path}'
+  }
+}
+
 // ---- functions --------------------------------------------------------------------------------
 
 resource plan 'Microsoft.Web/serverfarms@2023-12-01' = {
@@ -122,7 +138,7 @@ resource plan 'Microsoft.Web/serverfarms@2023-12-01' = {
 }
 
 resource functions 'Microsoft.Web/sites@2023-12-01' = {
-  name: '${name}-func-${suffix}'
+  name: '${name}-${toLower(cloudCode)}'
   location: location
   tags: tags
   kind: 'functionapp,linux'
@@ -148,7 +164,7 @@ resource functions 'Microsoft.Web/sites@2023-12-01' = {
         { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: insights.properties.ConnectionString }
         { name: 'IotHub__HostName', value: hub.properties.hostName }
         { name: 'IotHub__EventsName', value: hub.properties.eventHubEndpoints.events.path }
-        { name: 'IotHub__Events__fullyQualifiedNamespace', value: '${split(hub.properties.eventHubEndpoints.events.endpoint, '/')[2]}' }
+        { name: 'IotHub__Events', value: '@Microsoft.KeyVault(VaultName=${vault.name};SecretName=${eventsConnection.name})' }
         { name: 'KeyVault__Uri', value: vault.properties.vaultUri }
         { name: 'GitHub__AppId', value: gitHubAppId }
         { name: 'Pairing__TenantId', value: pairingTenantId }
@@ -166,7 +182,7 @@ resource auth 'Microsoft.Web/sites/config@2023-12-01' = {
     globalValidation: {
       requireAuthentication: true
       unauthenticatedClientAction: 'RedirectToLoginPage'
-      excludedPaths: ['/api/webhooks/github', '/api/pair/start/*']
+      excludedPaths: ['/api/webhooks/github', '/api/pair/start/*', '/api/devices/hello']
     }
     identityProviders: {
       azureActiveDirectory: {
@@ -183,10 +199,10 @@ resource auth 'Microsoft.Web/sites/config@2023-12-01' = {
 
 var roles = {
   keyVaultSecretsUser: '4633458b-17de-408a-b874-0445c86b69e6'
-  iotHubDataContributor: '4fc6c259-987e-4a07-842e-c05c0cba7bb3'
+  iotHubDataContributor: '4fc6c259-987e-4a07-842e-c321cc9d413f'
   azureEventHubsDataReceiver: 'a638d3c7-ab3a-418d-83e6-5f17a39d4fde'
   storageBlobDataOwner: 'b7e6dc6d-f1e8-4753-8033-0f276bb0955b'
-  storageTableDataContributor: '0a9a7e1f-b9d0-4cc4-a60d-0319b160aebd'
+  storageTableDataContributor: '0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3'
   storageQueueDataContributor: '974c5e8b-45b9-4653-ba55-5f855dd0fb88'
   monitoringMetricsPublisher: '3913510d-42f4-4e42-8a64-420c390055eb'
 }
@@ -223,6 +239,7 @@ resource insightsRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
 
 // ---- outputs ----------------------------------------------------------------------------------
 
+output cloudCode string = toLower(cloudCode)
 output functionsName string = functions.name
 output functionsHostName string = functions.properties.defaultHostName
 output iotHubHostName string = hub.properties.hostName

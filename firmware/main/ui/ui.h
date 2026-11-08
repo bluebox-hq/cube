@@ -10,6 +10,7 @@ typedef enum {
     UI_PHASE_BOOT, // X0 logo animation
     UI_PHASE_SETUP_WIFI, // X4 QR to join the cube's network
     UI_PHASE_CONNECTING, // joining Wi-Fi / provisioning
+    UI_PHASE_CLOUD_CODE, // type the 3-character code from scripts/deploy.sh
     UI_PHASE_PAIRING, // X6 code for the phone
     UI_PHASE_PAIRED, // X7 greeting, waits for the first twin
     UI_PHASE_LIVE // rendering the twin
@@ -24,6 +25,9 @@ typedef struct {
     void (*on_hold_cancel)(void);
     void (*on_screen)(const char *screen_id);
     void (*on_factory_reset)(void);
+    // "Try demo" on the setup screen.
+    void (*on_demo)(void);
+    void (*on_cloud_code)(const char *code); // three characters, lower case
 } ui_handlers_t;
 
 void ui_init(const ui_handlers_t *handlers);
@@ -33,6 +37,8 @@ void ui_set_setup_info(const char *ap_ssid);
 void ui_set_pairing_info(const char *url, const char *code, int seconds_left);
 void ui_set_status(const char *line); // short status on connecting/paired screens
 void ui_set_identity(const char *wifi_ssid, const char *device_id);
+// Shows the DEMO badge above every screen.
+void ui_set_demo(bool demo);
 void ui_set_state(const cube_state_t *state);
 void ui_show_report(const cube_report_t *report);
 void ui_hold_result(bool merged, const char *message);
