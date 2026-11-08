@@ -30,7 +30,7 @@ All logic lives in Azure. The cube only renders the state it receives and report
 
 ## Hardware
 
-Waveshare ESP32-S3-Touch-AMOLED-1.75 (display, touch, IMU, dual mic + AEC, codec, PMIC) · 4 × 8-LED WS2812B rings · 3.7 V Li-Po · pogo-pin dock. Wiring and the dock are in the design docs.
+Waveshare ESP32-S3-Touch-AMOLED-1.75 (display, touch, IMU, dual mic + AEC, codec, PMIC) · 3 × 8-LED WS2812B rings · 3.7 V Li-Po · USB-C charging socket. Enclosure and wiring: `hardware/SPEC.md`.
 
 ## Contributing
 
