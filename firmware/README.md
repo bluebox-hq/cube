@@ -16,7 +16,8 @@ main/
   hw/motion.*      QMI8658: lift, put_down, orientation
   hw/sound.*       boot sound (ES8311 + speaker on SPK), synthesised, power-on only
   ui/              theme, logo (triangle canvas), widgets, screens, navigation
-  ui/rotate.*      turns the UI to match the enclosure (CONFIG_CUBE_DISPLAY_ROTATION, NVS `rot`)
+  ui/rotate.*      turns the UI to match the enclosure (CONFIG_CUBE_DISPLAY_ROTATION, NVS `rot`); auto-rotation
+                   follows gravity when the cube rests on a side (NVS `arot`, upright pose `rotref`)
 ```
 
 ## Build

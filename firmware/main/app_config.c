@@ -94,10 +94,14 @@ esp_err_t app_config_init(void)
     nvs_handle_t h;
     s_cfg.display_rotation = CONFIG_CUBE_DISPLAY_ROTATION;
     s_cfg.sound_level = 1;
+    s_cfg.auto_rotate = 1;
+    s_cfg.rotation_ref = -1;
     if (nvs_open(NS, NVS_READONLY, &h) != ESP_OK) {
         memset(&s_cfg, 0, sizeof(s_cfg));
         s_cfg.display_rotation = CONFIG_CUBE_DISPLAY_ROTATION;
         s_cfg.sound_level = 1;
+        s_cfg.auto_rotate = 1;
+        s_cfg.rotation_ref = -1;
         normalize_cloud(s_cfg.cloud_url, sizeof(s_cfg.cloud_url), CONFIG_CUBE_CLOUD_URL);
         return ESP_OK;
     }
@@ -117,6 +121,14 @@ esp_err_t app_config_init(void)
     uint8_t snd;
     if (nvs_get_u8(h, "snd", &snd) == ESP_OK && snd <= 2) {
         s_cfg.sound_level = snd;
+    }
+    uint8_t ar;
+    if (nvs_get_u8(h, "arot", &ar) == ESP_OK && ar <= 2) {
+        s_cfg.auto_rotate = ar;
+    }
+    uint8_t ref;
+    if (nvs_get_u8(h, "rotref", &ref) == ESP_OK && ref <= 3) {
+        s_cfg.rotation_ref = ref;
     }
     nvs_close(h);
     if (!s_cfg.cloud_url[0]) {
@@ -271,6 +283,46 @@ esp_err_t app_config_set_display_rotation(int quarter_turns)
     return save_u8("rot", (uint8_t)quarter_turns);
 }
 
+esp_err_t app_config_set_auto_rotate(int mode)
+{
+    if (mode < 0 || mode > 2) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    esp_err_t err = save_u8("arot", (uint8_t)mode);
+    if (err == ESP_OK) {
+        s_cfg.auto_rotate = mode;
+    }
+    return err;
+}
+
+esp_err_t app_config_set_rotation_ref(int quarter)
+{
+    if (quarter < -1 || quarter > 3) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    esp_err_t err;
+    if (quarter < 0) {
+        nvs_handle_t h;
+        err = nvs_open(NS, NVS_READWRITE, &h);
+        if (err == ESP_OK) {
+            err = nvs_erase_key(h, "rotref");
+            if (err == ESP_ERR_NVS_NOT_FOUND) {
+                err = ESP_OK;
+            }
+            if (err == ESP_OK) {
+                err = nvs_commit(h);
+            }
+            nvs_close(h);
+        }
+    } else {
+        err = save_u8("rotref", (uint8_t)quarter);
+    }
+    if (err == ESP_OK) {
+        s_cfg.rotation_ref = quarter;
+    }
+    return err;
+}
+
 esp_err_t app_config_set_sound_level(int level)
 {
     if (level < 0 || level > 2) {
@@ -309,5 +361,7 @@ esp_err_t app_config_erase(void)
     memset(&s_cfg, 0, sizeof(s_cfg));
     s_cfg.display_rotation = CONFIG_CUBE_DISPLAY_ROTATION;
     s_cfg.sound_level = 1;
+    s_cfg.auto_rotate = 1;
+    s_cfg.rotation_ref = -1;
     return err;
 }
