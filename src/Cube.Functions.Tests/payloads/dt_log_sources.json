@@ -1,0 +1,5 @@
+[
+  { "dt.entity.host": "HOST-00000000000000B1", "last": "2026-11-08T09:58:30Z" },
+  { "dt.entity.host": "HOST-00000000000000B2", "last": "2026-11-08T09:20:00Z" },
+  { "dt.entity.host": null, "last": "2026-11-08T09:59:10Z" }
+]

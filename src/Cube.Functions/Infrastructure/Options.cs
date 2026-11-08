@@ -37,6 +37,26 @@ public sealed class SourcesOptions
     public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(10);
 }
 
+/// <summary>
+/// Install-time defaults collected by <c>scripts/deploy.sh</c>, used when a pairing does not
+/// override them. Non-secret only; the matching secrets are install-level Key Vault entries
+/// (<see cref="SecretNames.InstallBlueboxToken"/>, ...).
+/// </summary>
+public sealed class OwnerOptions
+{
+    public const string Section = "Owner";
+
+    public string GitHubLogin { get; set; } = string.Empty;
+
+    public long GitHubInstallationId { get; set; }
+
+    public string BlueboxWorkspaceId { get; set; } = string.Empty;
+
+    public string BlueboxWorkspaceName { get; set; } = string.Empty;
+
+    public bool HasGitHub => GitHubInstallationId > 0 && GitHubLogin.Length > 0;
+}
+
 public sealed class PairingOptions
 {
     public const string Section = "Pairing";

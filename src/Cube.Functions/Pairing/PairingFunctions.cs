@@ -19,10 +19,11 @@ namespace Cube.Functions.Pairing;
 /// Pairing (ADR 0002, screens "Step 2/3"). The device never sees a token:
 /// 1. A freshly provisioned cube reports in; the cloud puts a one-time code in its twin and the cube shows it.
 /// 2. On the phone, the owner signs in (App Service authentication, Entra ID) and posts the code,
-///    the GitHub App installation id, the Bluebox access token and workspace. Secrets go to Key Vault.
+///    and, only where the cloud has no install-time default, the GitHub App installation id, the Bluebox
+///    access token and workspace. Secrets go to Key Vault.
 /// 3. The cube's first state is written and the code is cleared.
 /// </summary>
-public sealed class PairingFunctions(DeviceStore store, TwinWriter twin, SecretClient secrets, SourceFactory sources, Refresh refresh, RegistryManager registry, IOptions<PairingOptions> options, ILogger<PairingFunctions> log)
+public sealed class PairingFunctions(DeviceStore store, TwinWriter twin, SecretClient secrets, SourceFactory sources, Refresh refresh, RegistryManager registry, IOptions<PairingOptions> options, IOptions<OwnerOptions> owner, ILogger<PairingFunctions> log)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -55,9 +56,24 @@ public sealed class PairingFunctions(DeviceStore store, TwinWriter twin, SecretC
         }
 
         var claim = await JsonSerializer.DeserializeAsync<ClaimRequest>(request.Body, Json, ct);
-        if (claim is null || string.IsNullOrWhiteSpace(claim.Code) || string.IsNullOrWhiteSpace(claim.BlueboxToken) || claim.GitHubInstallationId <= 0)
+        if (claim is null || string.IsNullOrWhiteSpace(claim.Code))
         {
-            return new BadRequestObjectResult(new { error = "code, blueboxToken and gitHubInstallationId are required" });
+            return new BadRequestObjectResult(new { error = "code is required" });
+        }
+
+        // Anything left out falls back to the install-time defaults from scripts/deploy.sh.
+        var defaults = owner.Value;
+        var installationId = claim.GitHubInstallationId is > 0 ? claim.GitHubInstallationId.Value : defaults.GitHubInstallationId;
+        var login = !string.IsNullOrWhiteSpace(claim.GitHubLogin) ? claim.GitHubLogin.Trim() : defaults.GitHubLogin;
+        var hasToken = !string.IsNullOrWhiteSpace(claim.BlueboxToken);
+        if (installationId <= 0 || login.Length == 0)
+        {
+            return new BadRequestObjectResult(new { error = "gitHubInstallationId and gitHubLogin are required (this cloud has no defaults)" });
+        }
+
+        if (!hasToken && !await sources.HasInstallBlueboxTokenAsync(ct))
+        {
+            return new BadRequestObjectResult(new { error = "blueboxToken is required (this cloud has no default)" });
         }
 
         var device = await store.FindByPairingCodeAsync(claim.Code.Trim().ToUpperInvariant(), ct);
@@ -68,7 +84,7 @@ public sealed class PairingFunctions(DeviceStore store, TwinWriter twin, SecretC
 
         // Verify the GitHub installation belongs to the signed-in user's login before trusting it.
         var auth = await sources.GitHubAuthAsync(ct);
-        var gh = await auth.ForInstallationAsync(claim.GitHubInstallationId, ct);
+        var gh = await auth.ForInstallationAsync(installationId, ct);
         var repos = await gh.GitHubApps.Installation.GetAllRepositoriesForCurrent();
         if (repos.TotalCount == 0)
         {
@@ -99,7 +115,12 @@ public sealed class PairingFunctions(DeviceStore store, TwinWriter twin, SecretC
             await secrets.StartDeleteSecretAsync(SecretNames.PendingDeviceKey(device.DeviceId), ct);
         }
 
-        await secrets.SetSecretAsync(SecretNames.BlueboxToken(device.DeviceId), claim.BlueboxToken.Trim(), ct);
+        // A per-cube token overrides the cloud's; without one the cube uses the install-level secret.
+        if (hasToken)
+        {
+            await secrets.SetSecretAsync(SecretNames.BlueboxToken(device.DeviceId), claim.BlueboxToken!.Trim(), ct);
+        }
+
         if (!string.IsNullOrWhiteSpace(claim.DynatraceUrl) && !string.IsNullOrWhiteSpace(claim.DynatraceCredential))
         {
             await secrets.SetSecretAsync(SecretNames.DynatraceUrl(device.DeviceId), claim.DynatraceUrl.Trim(), ct);
@@ -108,10 +129,10 @@ public sealed class PairingFunctions(DeviceStore store, TwinWriter twin, SecretC
         }
 
         device.OwnerId = principal.ObjectId;
-        device.OwnerLogin = claim.GitHubLogin.Trim();
-        device.GitHubInstallationId = claim.GitHubInstallationId;
-        device.BlueboxWorkspaceId = claim.BlueboxWorkspaceId;
-        device.BlueboxWorkspaceName = claim.BlueboxWorkspaceName;
+        device.OwnerLogin = login;
+        device.GitHubInstallationId = installationId;
+        device.BlueboxWorkspaceId = Blank(claim.BlueboxWorkspaceId) ?? Blank(defaults.BlueboxWorkspaceId);
+        device.BlueboxWorkspaceName = Blank(claim.BlueboxWorkspaceName) ?? Blank(defaults.BlueboxWorkspaceName);
         device.PairingCode = null;
         device.PairingCodeExpiresAt = null;
         device.AwaySince = DateTimeOffset.UtcNow;
@@ -122,6 +143,28 @@ public sealed class PairingFunctions(DeviceStore store, TwinWriter twin, SecretC
         log.LogInformation("Paired {DeviceId} to {Owner}", device.DeviceId, device.OwnerLogin);
         return new OkObjectResult(new { deviceId = device.DeviceId, dynatrace = device.DynatraceConnected });
     }
+
+    /// <summary>What this cloud already knows, so the pairing page can mark fields optional. No secret values.</summary>
+    [Function("PairingDefaults")]
+    public async Task<IActionResult> Defaults([HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "pair/defaults")] HttpRequest request, CancellationToken ct)
+    {
+        var principal = ClientPrincipal.From(request);
+        if (principal is null || (options.Value.TenantId.Length > 0 && !string.Equals(principal.TenantId, options.Value.TenantId, StringComparison.OrdinalIgnoreCase)))
+        {
+            return new UnauthorizedResult();
+        }
+
+        var o = owner.Value;
+        return new OkObjectResult(new
+        {
+            blueboxToken = await sources.HasInstallBlueboxTokenAsync(ct),
+            gitHub = o.HasGitHub,
+            gitHubLogin = o.HasGitHub ? o.GitHubLogin : null,
+            workspaceName = Blank(o.BlueboxWorkspaceName),
+        });
+    }
+
+    private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     /// <summary>6 characters from an unambiguous alphabet, shown as XXX-XXX on the cube.</summary>
     public static string NewCode()
@@ -142,13 +185,14 @@ public sealed class PairingFunctions(DeviceStore store, TwinWriter twin, SecretC
         return sb.ToString();
     }
 
+    /// <summary>Only <c>Code</c> is required when the cloud was installed with defaults (scripts/deploy.sh).</summary>
     public sealed record ClaimRequest(
         string Code,
-        string BlueboxToken,
+        string? BlueboxToken,
         string? BlueboxWorkspaceId,
         string? BlueboxWorkspaceName,
-        long GitHubInstallationId,
-        string GitHubLogin,
+        long? GitHubInstallationId,
+        string? GitHubLogin,
         string? DynatraceUrl,
         string? DynatraceCredential);
 }

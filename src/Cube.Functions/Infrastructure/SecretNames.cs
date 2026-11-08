@@ -1,8 +1,15 @@
 namespace Cube.Functions.Infrastructure;
 
-/// <summary>Key Vault secret names. Per-device secrets are suffixed with the device id.</summary>
+/// <summary>
+/// Key Vault secret names. Per-device secrets are suffixed with the device id and win over the
+/// install-level ones that <c>scripts/deploy.sh</c> stores once for the whole cloud.
+/// </summary>
 public static class SecretNames
 {
+    public const string InstallBlueboxToken = "bluebox-token";
+    public const string InstallDynatraceUrl = "dynatrace-url";
+    public const string InstallDynatraceCredential = "dynatrace-credential";
+
     public const string GitHubAppPrivateKey = "github-app-private-key";
     public const string GitHubWebhookSecret = "github-webhook-secret";
 
