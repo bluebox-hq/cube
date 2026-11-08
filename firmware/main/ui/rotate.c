@@ -22,7 +22,13 @@ static void rotated_flush(lv_display_t *disp, const lv_area_t *area, uint8_t *px
     uint32_t src_stride = lv_draw_buf_width_to_stride(w, cf);
     uint32_t dst_stride = lv_draw_buf_width_to_stride(lv_area_get_width(&panel_area), cf);
     lv_draw_sw_rotate(px_map, s_buf, w, h, src_stride, dst_stride, rotation, cf);
+    // The adapter's flush packs rows using the stride of LVGL's active draw buffer, not of the block it
+    // is given. A rotated block has a different width, so tell it the rotated stride for this call
+    // (the packing runs synchronously inside the call), then put LVGL's value back.
+    uint32_t lvgl_stride = disp->buf_act->header.stride;
+    disp->buf_act->header.stride = dst_stride;
     s_panel_flush(disp, &panel_area, s_buf);
+    disp->buf_act->header.stride = lvgl_stride;
 }
 
 void ui_rotate_display(lv_display_t *disp, int quarter_turns)
