@@ -462,7 +462,16 @@ static void net_task(void *arg)
                 char line[128];
                 snprintf(line, sizeof(line), "%s - retrying", r.error);
                 ui_set_status(line);
-                if (++failures >= 3 && r.status == CLOUD_ERROR) {
+                ESP_LOGW(TAG, "hello failed: %s (HTTP %d)", r.error, r.http_status);
+                // Only a cloud that never answers points at a wrong code. One that answers with an
+                // error (HTTP 4xx/5xx, an unreadable body) exists: keep the code and keep trying,
+                // the status line shows what it said.
+                if (r.status == CLOUD_ERROR && r.http_status < 0) {
+                    failures++;
+                } else {
+                    failures = 0;
+                }
+                if (failures >= 3) {
                     // Most likely a wrong code: forget it and ask again.
                     const char *host =
                         strstr(cfg->cloud_url, "://") ? strstr(cfg->cloud_url, "://") + 3 : cfg->cloud_url;
@@ -580,7 +589,9 @@ static void panel_status(cJSON *o)
     cJSON_AddStringToObject(o, "orientation", motion_orientation_name(motion_orientation()));
     cJSON_AddNumberToObject(o, "gravityQuarter", motion_gravity_quarter());
     cJSON_AddNumberToObject(o, "currentRotation", ui_rotation());
+    cJSON_AddNumberToObject(o, "requestedRotation", ui_rotation_requested());
     cJSON_AddStringToObject(o, "resetReason", sound_boot_wanted() ? "power-on" : "restart");
+    cJSON_AddStringToObject(o, "lastFreeze", ui_liveness_last_freeze()); // "" unless the UI froze last time
 }
 
 // ------------------------------------------------------------------ main loop
@@ -589,9 +600,7 @@ static void set_phase(ui_phase_t phase)
 {
     s_phase = phase;
     ui_set_phase(phase);
-    cJSON_AddNumberToObject(o, "requestedRotation", ui_rotation_requested());
 }
-    cJSON_AddStringToObject(o, "lastFreeze", ui_liveness_last_freeze()); // "" unless the UI froze last time
 
 static void apply_state(void)
 {
@@ -916,6 +925,7 @@ void app_main(void)
         .on_cloud_code = ui_cloud_code,
     };
     ui_init(&handlers);
+    ui_liveness_start(disp); // restarts the cube if the UI ever stops; logs the previous freeze
     leds_init();
     leds_all(CS_LED_BLUE, CS_PAT_SPIN);
     motion_init(bsp_i2c_get_handle(), on_motion);
@@ -925,7 +935,6 @@ void app_main(void)
     vTaskDelay(pdMS_TO_TICKS(2400)); // let the boot animation finish
 
     if (!app_config_has_wifi()) {
-    ui_liveness_start(disp); // restarts the cube if the UI ever stops; logs the previous freeze
         ap_name(s_ap_ssid, sizeof(s_ap_ssid));
         wifi_start_ap(s_ap_ssid);
         portal_start();
