@@ -30,7 +30,7 @@ az keyvault secret set --vault-name <keyVaultName> -n github-webhook-secret --va
 
 Bluebox and Dynatrace credentials are never Bicep parameters. `scripts/deploy.sh` asks for them once and writes them straight to Key Vault (`bluebox-token`, `dynatrace-url`, `dynatrace-credential`). A pairing may add a per-device override. The non-secret install defaults are parameters: `blueboxMcpUrl`, `blueboxWorkspaceId`, `blueboxWorkspaceName`, `ownerObjectId` (the installing account; only it may pair with the defaults and only its cubes read the install-level secrets), `ownerGitHubLogin`, `ownerGitHubInstallationId`. See `docs/deploy.md`, section 0.
 
-Pairing endpoints use App Service authentication with an Entra ID app registration: create one (single tenant, redirect URI `https://<functionsHostName>/.auth/login/aad/callback`, expose an API with id `api://<clientId>`) and pass its client id as `pairingClientId`. The GitHub webhook and the device's `pair/start` route are excluded from authentication; the webhook is HMAC-verified, `pair/start` needs the function key.
+Pairing endpoints use App Service authentication with an Entra ID app registration: create one (single tenant, redirect URI `https://<functionsHostName>/.auth/login/aad/callback`, expose an API with id `api://<clientId>`) and pass its client id as `pairingClientId`. The GitHub webhook, the device's `pair/start` route and the device routes under `/api/devices/*` (`hello`, firmware updates) are excluded from authentication; the webhook is HMAC-verified, `pair/start` needs the function key, and the device routes check the cube's own key in code.
 
 IoT Hub F1 allows one free hub per subscription. If it is taken, deploy with `-p iotHubSku=S1`.
 
