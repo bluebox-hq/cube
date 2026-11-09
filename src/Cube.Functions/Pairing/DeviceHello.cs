@@ -64,6 +64,10 @@ public sealed partial class DeviceHello(DeviceStore store, SecretClient secrets,
         return new OkObjectResult(new HelloResponse("pending", device.PairingCode, device.PairingCodeExpiresAt, page));
     }
 
+    /// <summary>The cube proves it is <paramref name="device"/>: approved in IoT Hub and holding the key whose hash was stored then.</summary>
+    public static bool HoldsKey(DeviceRecord? device, string? key) =>
+        device is { HubRegistered: true } && key is not null && Same(device.KeyHash, Hash(key));
+
     private static bool Same(string? a, string b) =>
         a is not null && CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(a), Encoding.ASCII.GetBytes(b));
 

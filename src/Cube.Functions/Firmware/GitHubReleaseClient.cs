@@ -1,0 +1,139 @@
+using System.Net.Http.Headers;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
+using Cube.Functions.Infrastructure;
+using Cube.Functions.Sources;
+using Microsoft.Extensions.Options;
+
+namespace Cube.Functions.Firmware;
+
+public sealed record ReleaseAsset(long Id, string Name, long Size, string? Digest);
+
+public sealed record FirmwareRelease(string Tag, FirmwareVersion Version, bool Prerelease, string? Body, IReadOnlyList<ReleaseAsset> Assets);
+
+/// <summary>Published releases of the firmware repository and their assets.</summary>
+public interface IFirmwareReleases
+{
+    /// <summary>Published (not draft) releases whose tag is a version; any order.</summary>
+    Task<IReadOnlyList<FirmwareRelease>> ListAsync(CancellationToken ct);
+
+    /// <summary>Starts downloading an asset; the caller reads the body as a stream and disposes the response.</summary>
+    Task<HttpResponseMessage> OpenAssetAsync(long assetId, string? range, CancellationToken ct);
+}
+
+/// <summary>GitHub REST, authenticated as the GitHub App installation that covers the firmware repository.</summary>
+public sealed partial class GitHubReleaseClient(IHttpClientFactory httpFactory, IOptions<FirmwareOptions> options, Func<CancellationToken, Task<string>> installationToken) : IFirmwareReleases
+{
+    public const string HttpClientName = "github";
+
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    /// <summary>The installation token for <see cref="FirmwareOptions.Repository"/>; fails clearly when the cloud has no installation for it.</summary>
+    public static Func<CancellationToken, Task<string>> InstallationToken(SourceFactory sources, IOptions<FirmwareOptions> firmware, IOptions<OwnerOptions> owner) =>
+        async ct =>
+        {
+            var installation = firmware.Value.InstallationId > 0 ? firmware.Value.InstallationId : owner.Value.GitHubInstallationId;
+            if (installation <= 0)
+            {
+                throw new FirmwareNotConfiguredException("Firmware__InstallationId and Owner__GitHubInstallationId are both unset.");
+            }
+
+            var auth = await sources.GitHubAuthAsync(ct);
+            return await auth.InstallationTokenAsync(installation, ct);
+        };
+
+    public async Task<IReadOnlyList<FirmwareRelease>> ListAsync(CancellationToken ct)
+    {
+        using var request = await RequestAsync($"repos/{Repository()}/releases?per_page=50", "application/vnd.github+json", ct);
+        using var response = await Http().SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new FirmwareSourceException($"GitHub answered {(int)response.StatusCode} listing releases of {Repository()}");
+        }
+
+        await using var body = await response.Content.ReadAsStreamAsync(ct);
+        List<ReleaseDto> releases;
+        try
+        {
+            releases = await JsonSerializer.DeserializeAsync<List<ReleaseDto>>(body, Json, ct) ?? [];
+        }
+        catch (JsonException e)
+        {
+            throw new FirmwareSourceException($"GitHub sent an unreadable release list for {Repository()}: {e.Message}");
+        }
+
+        var result = new List<FirmwareRelease>();
+        foreach (var r in releases)
+        {
+            var version = FirmwareVersion.Parse(r.TagName);
+            if (r.Draft || version is null || !version.IsRelease || r.TagName is null)
+            {
+                continue;
+            }
+
+            var assets = (r.Assets ?? []).Where(a => a.Name is not null).Select(a => new ReleaseAsset(a.Id, a.Name!, a.Size, a.Digest)).ToList();
+            result.Add(new FirmwareRelease(r.TagName, version, r.Prerelease, r.Body, assets));
+        }
+
+        return result;
+    }
+
+    public async Task<HttpResponseMessage> OpenAssetAsync(long assetId, string? range, CancellationToken ct)
+    {
+        // GitHub answers with a redirect to a signed download URL; HttpClient follows it and drops the
+        // Authorization header on the way, which the storage host requires.
+        using var request = await RequestAsync($"repos/{Repository()}/releases/assets/{assetId}", "application/octet-stream", ct);
+        if (!string.IsNullOrEmpty(range) && RangeHeaderValue.TryParse(range, out var parsed))
+        {
+            request.Headers.Range = parsed;
+        }
+
+        return await Http().SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+    }
+
+    private HttpClient Http() => httpFactory.CreateClient(HttpClientName);
+
+    private string Repository()
+    {
+        var repo = options.Value.Repository.Trim();
+        if (!RepositoryPattern().IsMatch(repo) || repo.EndsWith("/.", StringComparison.Ordinal) || repo.EndsWith("/..", StringComparison.Ordinal))
+        {
+            throw new FirmwareNotConfiguredException($"Firmware__Repository must be owner/repo, not \"{repo}\".");
+        }
+
+        return repo;
+    }
+
+    [GeneratedRegex("^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$")]
+    private static partial Regex RepositoryPattern();
+
+    private async Task<HttpRequestMessage> RequestAsync(string path, string accept, CancellationToken ct)
+    {
+        var token = await installationToken(ct);
+        var request = new HttpRequestMessage(HttpMethod.Get, new Uri("https://api.github.com/" + path));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        request.Headers.Accept.ParseAdd(accept);
+        request.Headers.UserAgent.ParseAdd("bluebox-cube");
+        request.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
+        return request;
+    }
+
+    private sealed record ReleaseDto(
+        [property: JsonPropertyName("tag_name")] string? TagName,
+        bool Draft,
+        bool Prerelease,
+        string? Body,
+        List<AssetDto>? Assets);
+
+    private sealed record AssetDto(long Id, string? Name, long Size, string? Digest);
+}
+
+/// <summary>The cloud has no GitHub App or no installation for the firmware repository.</summary>
+public sealed class FirmwareNotConfiguredException(string message) : InvalidOperationException(message);
+
+/// <summary>GitHub did not answer as expected.</summary>
+public sealed class FirmwareSourceException(string message) : Exception(message);
+
+/// <summary>A release exists but cannot be offered: image too large, no SHA-256.</summary>
+public sealed class FirmwareReleaseUnusableException(string message) : Exception(message);

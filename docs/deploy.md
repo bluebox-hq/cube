@@ -208,6 +208,7 @@ Settings the code reads (`Infrastructure/Options.cs`, `Program.cs`, `Functions/D
 | `Sources__BlueboxMcpUrl`, `Sources__Timeout` | no (defaults) | Bicep / hand | MCP endpoint, 10 s timeout |
 | `Owner__GitHubLogin`, `Owner__GitHubInstallationId` | no | Bicep (`deploy.sh`) | defaults for pairing; `0` / empty = the pairing page asks |
 | `Owner__BlueboxWorkspaceId`, `Owner__BlueboxWorkspaceName` | no | Bicep (`deploy.sh`) | default Bluebox workspace |
+| `Firmware__Repository`, `Firmware__InstallationId` | no | Bicep param / hand | firmware updates (ADR 0006): repository whose releases are offered (default `pawel-siwek/bluebox-cube`) and the installation that covers it (default `Owner__GitHubInstallationId`); the App needs Contents: Read there |
 
 The two settings the trigger refers to have flat names on purpose.
 On Linux the host cannot resolve a binding setting whose name contains `__` (`'%IotHub__EventsName%' does not resolve to a value`) and does not start; settings read only by the code through options can keep the `Section__Key` form.
