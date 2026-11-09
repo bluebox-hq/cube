@@ -1,0 +1,5 @@
+[
+  { "event.id": "1111111111111111111_1700000000000", "display_id": "P-0000001", "event.name": "Failure rate increase", "event.category": "ERROR", "event.severity": 2, "event.start": "2026-11-08T09:12:00.000000000Z", "root_cause_entity_name": "checkout-service", "affected_entity_ids": ["SERVICE-00000000000000A1", "HOST-00000000000000B1"] },
+  { "event.id": "2222222222222222222_1700000000000", "display_id": "P-0000002", "event.name": "Response time degradation", "event.category": "SLOWDOWN", "event.start": "2026-11-08T08:00:00Z", "affected_entity_ids": ["SERVICE-00000000000000A1", "SERVICE-00000000000000A2"] },
+  { "event.id": "3333333333333333333_1700000000000", "event.name": "Synthetic monitor unavailable", "event.category": "AVAILABILITY", "event.severity": "1", "event.start": "not a time", "affected_entity_ids": "unexpected" }
+]

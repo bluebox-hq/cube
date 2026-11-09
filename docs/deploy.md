@@ -22,6 +22,39 @@ CLOUD CODE: K7P
 
 Type that code on the cube when it asks (it asks after joining Wi-Fi, unless the firmware was built with `CUBE_CLOUD_URL`; the repository variable may hold the code too). Then set the GitHub App webhook URL to the printed `https://bbcube-<code>.azurewebsites.net/api/webhooks/github`. Older Functions apps in the resource group are listed, not deleted.
 
+**Re-deploying next to an older app.** A Flex Consumption plan holds exactly one site, so an older Functions app still on `bbcube-plan` (for example `bbcube-func-<suffix>` from an earlier naming scheme) would make the deployment of `bbcube-<code>` fail with "There is already a site linked to the specified Flex Consumption serverfarm". Before deploying, the script reads `GitHub__AppId` from that app into `~/bbcube.env`, then asks `Delete <app>? [y/N]` and deletes only the Function App on `y` (`az functionapp delete --keep-empty-plan`). On `n`, or without a terminal, it stops and prints the command to run by hand. Key Vault, IoT Hub, DPS and every secret stay as they are.
+
+### Install parameters
+
+The script asks once for everything the cloud needs, so pairing a cube later takes only the code on its screen. Press Enter to skip an optional value; later runs ask only for what is still missing.
+
+| Asked for | Where it goes | Notes |
+| --- | --- | --- |
+| GitHub App id | `~/bbcube.env`, app setting `GitHub__AppId` | section 3 |
+| GitHub App private key (`.pem` path) | Key Vault `github-app-private-key`; the local file is deleted | section 3 |
+| Your GitHub login | `~/bbcube.env`, `Owner__GitHubLogin` | "Assigned to me", merge comments; empty = the pairing page asks |
+| GitHub App installation id | `~/bbcube.env`, `Owner__GitHubInstallationId` | the number in `github.com/settings/installations/<id>`; empty = the pairing page asks |
+| Bluebox MCP URL | `~/bbcube.env`, `Sources__BlueboxMcpUrl` | default `https://app.bluebox.ai/v1/mcp` |
+| Bluebox workspace id / name | `~/bbcube.env`, `Owner__BlueboxWorkspaceId` / `Name` | optional; empty = the token's default workspace |
+| Bluebox access token | Key Vault `bluebox-token` | typed hidden; checked with an MCP `initialize` |
+| Dynatrace environment URL | Key Vault `dynatrace-url` | optional; `https://<id>.apps.dynatrace.com` (a `.live.` URL is mapped to `.apps.`) |
+| Dynatrace platform token | Key Vault `dynatrace-credential` | optional; typed hidden; checked with one Grail query |
+
+Tokens never appear on a command line, in `~/bbcube.env`, in Bicep parameters or in the deployment history: the script writes each through a private temp file that it shreds. Without a terminal (CI), it reads `BLUEBOX_TOKEN`, `DYNATRACE_URL` and `DYNATRACE_TOKEN` from the environment and skips what is missing.
+
+A token stored at pairing for one cube (section 8) wins over the install-level one. Without it, the cube uses the cloud's.
+
+The install-time defaults and the install-level secrets belong to the account that ran `deploy.sh` (its Entra ID object id goes to the app setting `Owner__ObjectId`). Only that account may pair a cube with just the code, and only its cubes read `bluebox-token`, `dynatrace-url` and `dynatrace-credential`. Anyone else in the tenant pairs as before, with their own installation id, login and Bluebox token, and never reaches the owner's data. To hand the cloud to another account, run `deploy.sh` as that account.
+
+**Dynatrace platform token** (optional tier, ADR 0005): create it under *Account Management → My platform tokens* (`https://myaccount.dynatrace.com/platformTokens`) for the environment, with the scopes `storage:buckets:read`, `storage:events:read`, `storage:metrics:read`, `storage:entities:read` and `storage:logs:read`. The token only reaches what its user may read. The cloud reads Davis problems, `dt.service.request.count`, services and hosts every minute. It reads logs (telemetry) at most every 15 minutes with `scanLimitGBytes: 1`, because log queries are billed by the data they scan.
+
+**Rotating a token:** run `bash scripts/deploy.sh` again and answer `n` to "Keep it?", or set it directly. The next poll, within a minute, uses the new value; nothing needs re-pairing.
+
+```sh
+# A subshell with a private temp file (0600, random name, removed on exit); the token never reaches a command line.
+(umask 077; f=$(mktemp) && trap 'shred -u "$f" 2>/dev/null || rm -f "$f"' EXIT && read -rsp 'token: ' t && printf '%s' "$t" > "$f" && unset t && az keyvault secret set --vault-name <kv-name> -n bluebox-token -f "$f" -o none)
+```
+
 The sections below are the same steps by hand.
 
 ## 1. Prerequisites and local tools
@@ -152,7 +185,9 @@ az keyvault secret set --vault-name <kv-name> -n github-app-private-key -f <path
 az keyvault secret set --vault-name <kv-name> -n github-webhook-secret --value "<webhook-secret>"
 ```
 
-Per device, written by `PairingClaim`, never by hand: `bluebox-token-<device-id>`, and optionally `dynatrace-url-<device-id>`, `dynatrace-credential-<device-id>`. Key Vault secret names allow only letters, digits and dashes, so choose a device id like `cube-01`.
+For the whole cloud, written by `scripts/deploy.sh` (section 0): `bluebox-token`, and optionally `dynatrace-url`, `dynatrace-credential`.
+
+Per device, written by `PairingClaim` only when the pairing overrides the cloud's values, never by hand: `bluebox-token-<device-id>`, `dynatrace-url-<device-id>`, `dynatrace-credential-<device-id>`. A per-device secret wins over the install-level one, and the install-level one is read only for cubes paired by the install owner (`SourceFactory`, `Owner__ObjectId`). Key Vault secret names allow only letters, digits and dashes, so choose a device id like `cube-01`.
 
 ## 6. Functions: settings, deployment, local run
 
@@ -171,6 +206,8 @@ Settings the code reads (`Infrastructure/Options.cs`, `Program.cs`, `Functions/D
 | `Pairing__TenantId` | recommended | Bicep | tenant check on the claim |
 | `Pairing__CodeLifetime` | no (default `00:10:00`) | hand | pairing code TTL |
 | `Sources__BlueboxMcpUrl`, `Sources__Timeout` | no (defaults) | Bicep / hand | MCP endpoint, 10 s timeout |
+| `Owner__GitHubLogin`, `Owner__GitHubInstallationId` | no | Bicep (`deploy.sh`) | defaults for pairing; `0` / empty = the pairing page asks |
+| `Owner__BlueboxWorkspaceId`, `Owner__BlueboxWorkspaceName` | no | Bicep (`deploy.sh`) | default Bluebox workspace |
 
 `host.json`: Event Hubs `maxEventBatchSize: 32`, App Insights sampling without requests. Do not add `FUNCTIONS_WORKER_RUNTIME`; Flex Consumption takes the runtime from `functionAppConfig`.
 
@@ -228,7 +265,7 @@ curl -sS -X POST "https://<functions-host>/api/pair/start/<device-id>?code=<pair
 
 The code lives 10 minutes (`PairingOptions.CodeLifetime`). `409 already paired` means the Table row is paired already; hold BOOT for 5 s to reset the cube.
 
-**The pairing page.** Scan the QR on the cube (or open `https://<functions-host>/api/pair?code=XXX-XXX`), sign in with an account from `<tenant-id>` (Easy Auth), fill in the Bluebox token, your GitHub login, the GitHub App installation id and optionally the workspace; the page posts `PairingFunctions.ClaimRequest` to `/api/pair/claim` from the same origin (`PairingPage.cs`). Dynatrace fields are not on the page (the tier is a stub, `SourceFactory.DynatraceAsync` returns null). Expect "Paired <device-id>": the Function verifies the installation has repositories, stores the token in Key Vault, clears `desired.pairing`, runs one refresh and writes `desired.cube`; the cube shows the greeting, then the live screens.
+**The pairing page.** Scan the QR on the cube (or open `https://<functions-host>/api/pair?code=XXX-XXX`), sign in with an account from `<tenant-id>` (Easy Auth). If `scripts/deploy.sh` stored the install parameters, the page says so (`GET /api/pair/defaults`) and asks only for the code. The Bluebox token, GitHub login, installation id and workspace move under "Override the cloud defaults". Without install parameters, fill them in. The page posts `PairingFunctions.ClaimRequest` to `/api/pair/claim` from the same origin (`PairingPage.cs`). Dynatrace comes from the install parameters; a per-cube Dynatrace override is possible only through the claim API (`dynatraceUrl`, `dynatraceCredential`). Expect "Paired <device-id>": the Function verifies the installation has repositories, stores a per-cube token in Key Vault if one was given, clears `desired.pairing`, runs one refresh and writes `desired.cube`; the cube shows the greeting, then the live screens.
 
 Without a phone, the same claim from a laptop: sign in at `https://<functions-host>/.auth/login/aad`, then on the `/.auth/me` tab run in the console:
 
@@ -236,6 +273,8 @@ Without a phone, the same claim from a laptop: sign in at `https://<functions-ho
 await (await fetch('/api/pair/claim', { method: 'POST', headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({ code: 'ABC-DEF', blueboxToken: '<bluebox-token>', gitHubInstallationId: <installation-id>, gitHubLogin: '<github-login>' }) })).json()
 ```
+
+With install parameters, `{ code: 'ABC-DEF' }` alone is enough.
 
 Where the inputs come from:
 

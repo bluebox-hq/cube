@@ -29,7 +29,18 @@ public sealed class Refresh(SourceFactory sources, TwinWriter twin, ILogger<Refr
         }, "github", ct);
 
         SourceResult<DynatraceSnapshot>? dynatrace = null;
-        if (device.DynatraceConnected && await SourceFactory.DynatraceAsync(device, ct) is { } dt)
+        IDynatraceSource? dt = null;
+        try
+        {
+            dt = await sources.DynatraceAsync(device, ct);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            log.LogWarning(e, "dynatrace credentials unreadable for {DeviceId}", device.DeviceId);
+            dynatrace = SourceResult.Failed<DynatraceSnapshot>();
+        }
+
+        if (dt is not null)
         {
             dynatrace = await Poll(device, now, async () => new DynatraceSnapshot(
                 await dt.ListOpenProblemsAsync(ct), await dt.GetTrafficAsync(TimeSpan.FromHours(1), ct), await dt.GetTelemetryAsync(TimeSpan.FromHours(1), ct), await dt.GetEntitiesNeedingAttentionAsync(ct)), "dynatrace", ct);

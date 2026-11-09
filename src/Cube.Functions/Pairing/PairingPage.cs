@@ -51,17 +51,22 @@ public sealed partial class PairingPage
         </head>
         <body>
         <h1>Pair your cube</h1>
-        <p>Step 2 of 3. The token is stored in your own Key Vault; the cube never sees it.</p>
+        <p>Step 2 of 3. Tokens are stored in your own Key Vault; the cube never sees them.</p>
         <form id="f">
           <label for="code">Code on the cube</label>
           <input id="code" class="code" value="{{code}}" placeholder="XXX-XXX" maxlength="7" autocomplete="off" required>
-          <label for="token">Bluebox access token</label>
-          <input id="token" type="password" autocomplete="off" required>
-          <label for="login">Your GitHub login</label>
-          <input id="login" autocomplete="username" required>
-          <label for="inst">GitHub App installation id</label>
-          <input id="inst" inputmode="numeric" pattern="[0-9]+" required>
-          <details><summary>Bluebox workspace (optional)</summary>
+          <p id="defaults"></p>
+          <div id="bbreq">
+            <label for="token">Bluebox access token</label>
+            <input id="token" type="password" autocomplete="off" required>
+          </div>
+          <div id="ghreq">
+            <label for="login">Your GitHub login</label>
+            <input id="login" autocomplete="username" required>
+            <label for="inst">GitHub App installation id</label>
+            <input id="inst" inputmode="numeric" pattern="[0-9]+" required>
+          </div>
+          <details id="more"><summary>Bluebox workspace (optional)</summary>
             <label for="wsid">Workspace id</label><input id="wsid">
             <label for="wsname">Workspace name</label><input id="wsname">
           </details>
@@ -70,10 +75,21 @@ public sealed partial class PairingPage
         </form>
         <script>
         const f=document.getElementById('f'),out=document.getElementById('out'),go=document.getElementById('go');
+        const el=id=>document.getElementById(id);
+        // Fields the cloud already has from installation move into "Override" and stop being required.
+        fetch('/api/pair/defaults').then(r=>r.ok?r.json():null).then(d=>{
+          if(!d||(!d.blueboxToken&&!d.gitHub))return;
+          const parts=[];
+          if(d.blueboxToken){parts.push('the Bluebox token');el('more').append(el('bbreq'));el('token').required=false;}
+          if(d.gitHub){parts.push('GitHub @'+d.gitHubLogin);el('more').append(el('ghreq'));el('login').required=false;el('inst').required=false;}
+          el('more').querySelector('summary').textContent='Override the cloud defaults (optional)';
+          el('defaults').textContent='This cloud was installed with '+parts.join(' and ')+(d.workspaceName?' (workspace '+d.workspaceName+')':'')+'. Only the code is needed.';
+        }).catch(()=>{});
         f.addEventListener('submit',async e=>{
           e.preventDefault();go.disabled=true;out.className='';out.textContent='Pairing…';
           const v=id=>document.getElementById(id).value.trim();
-          const body={code:v('code').toUpperCase(),blueboxToken:v('token'),gitHubLogin:v('login'),gitHubInstallationId:Number(v('inst'))};
+          const body={code:v('code').toUpperCase()};
+          if(v('token'))body.blueboxToken=v('token');if(v('login'))body.gitHubLogin=v('login');if(v('inst'))body.gitHubInstallationId=Number(v('inst'));
           if(v('wsid'))body.blueboxWorkspaceId=v('wsid');if(v('wsname'))body.blueboxWorkspaceName=v('wsname');
           try{
             const r=await fetch('/api/pair/claim',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
