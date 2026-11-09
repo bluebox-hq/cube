@@ -17,4 +17,24 @@ menu "Bluebox Cube"
             1 = 90 degrees (the v2 enclosure: screen on the front, USB-C up). The value is a
             default; the owner can change it on the cube's web panel.
 
+    config CUBE_UPDATE_TZ
+        string "Time zone for the nightly update window (POSIX TZ)"
+        default "CET-1CEST,M3.5.0,M10.5.0/3"
+        help
+            Local time for the automatic firmware update window (ADR 0006). The default is
+            Central European Time with daylight saving.
+
+    config CUBE_UPDATE_WINDOW_START
+        int "Nightly update window: first hour (local time)"
+        range 0 23
+        default 3
+
+    config CUBE_UPDATE_WINDOW_END
+        int "Nightly update window: end hour, exclusive (local time)"
+        range 1 24
+        default 5
+        help
+            The cube checks for an update once a night between the first hour and this one, only
+            when auto-update is on in the web panel and nobody touched or moved it for 10 minutes.
+
 endmenu
