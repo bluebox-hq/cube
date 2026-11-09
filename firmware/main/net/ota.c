@@ -36,6 +36,7 @@ static const char *NS = "ota";
 #define NOTES_LEN 601 // contracts/firmware-update.schema.json: notes, 600 characters
 #define CHUNK 4096
 #define WORKER_STACK 8192
+#define SCHED_STACK 4096
 #define HTTP_TIMEOUT_MS 30000
 
 #define MAX_PENDING_BOOTS 3 // the first boot of the new image plus two restarts
@@ -90,7 +91,7 @@ static int64_t s_wifi_since_us = -1;
 static bool s_ui_timer;
 
 static volatile int64_t s_last_activity_us;
-static int s_night_done_yday = -1;
+static int32_t s_night_done = -1; // night_id() of the last automatic attempt, kept in NVS
 static int64_t s_night_retry_us;
 
 // ------------------------------------------------------------------ small helpers
@@ -179,6 +180,13 @@ static void roll_back(const char *why)
     }
     snprintf(result, sizeof(result), "rolled back: %s", why);
     record_result(s_pending_from, s_pending_to, result);
+    // Never installed automatically again; the owner can still install it from the panel.
+    nvs_handle_t h;
+    if (nvs_open(NS, NVS_READWRITE, &h) == ESP_OK) {
+        nvs_set_str(h, "bad", s_pending_to);
+        nvs_commit(h);
+        nvs_close(h);
+    }
     clear_pending();
     vTaskDelay(pdMS_TO_TICKS(300)); // let the log lines out
     esp_restart();
@@ -203,8 +211,10 @@ void ota_boot_check(void)
     get_str(h, "from", s_pending_from, sizeof(s_pending_from));
     get_str(h, "to", s_pending_to, sizeof(s_pending_to));
     boots++;
-    nvs_set_u8(h, "boots", boots);
-    nvs_commit(h);
+    esp_err_t counted = nvs_set_u8(h, "boots", boots);
+    if (counted == ESP_OK) {
+        counted = nvs_commit(h);
+    }
     nvs_close(h);
 
     const esp_partition_t *running = esp_ota_get_running_partition();
@@ -218,7 +228,10 @@ void ota_boot_check(void)
     ESP_LOGI(TAG, "new image %s on %s, boot %u of %d before it must be healthy", running_version(),
         running->label, boots, MAX_PENDING_BOOTS);
     s_pending = true;
-    if (boots > MAX_PENDING_BOOTS) {
+    if (counted != ESP_OK) {
+        // A boot that cannot be counted could repeat forever without reaching the limit.
+        roll_back("could not count the boots of the new image");
+    } else if (boots > MAX_PENDING_BOOTS) {
         char why[48];
         snprintf(why, sizeof(why), "restarted %u times", (unsigned)(boots - 1));
         roll_back(why);
@@ -556,19 +569,22 @@ static void install(const offer_t *offer, char *err, size_t err_cap)
         return;
     }
 
-    // Recorded before switching, so even a first boot that crashes at once is counted.
+    // Recorded before switching, so even a first boot that crashes at once is counted. `pend` is
+    // written only after everything it refers to is stored; no slot is selected on any error.
     nvs_handle_t h;
     e = nvs_open(NS, NVS_READWRITE, &h);
     if (e == ESP_OK) {
-        nvs_set_str(h, "prev", running->label);
-        nvs_set_str(h, "from", running_version());
-        nvs_set_str(h, "to", offer->version);
-        nvs_set_u8(h, "boots", 0);
-        nvs_set_u8(h, "pend", 1);
-        e = nvs_commit(h);
+        e = nvs_set_str(h, "prev", running->label);
+        e = e == ESP_OK ? nvs_set_str(h, "from", running_version()) : e;
+        e = e == ESP_OK ? nvs_set_str(h, "to", offer->version) : e;
+        e = e == ESP_OK ? nvs_set_u8(h, "boots", 0) : e;
+        e = e == ESP_OK ? nvs_commit(h) : e;
+        e = e == ESP_OK ? nvs_set_u8(h, "pend", 1) : e;
+        e = e == ESP_OK ? nvs_commit(h) : e;
         nvs_close(h);
     }
     if (e != ESP_OK) {
+        clear_pending();
         snprintf(err, err_cap, "cannot save the rollback record: %s", esp_err_to_name(e));
         return;
     }
@@ -585,6 +601,26 @@ static void install(const offer_t *offer, char *err, size_t err_cap)
 }
 
 // ------------------------------------------------------------------ worker
+
+// The night of the last automatic attempt, as year * 1000 + day of the year.
+static int night_id(void)
+{
+    time_t t = time(NULL);
+    struct tm tm;
+    localtime_r(&t, &tm);
+    return (tm.tm_year + 1900) * 1000 + tm.tm_yday;
+}
+
+static void mark_night_done(void)
+{
+    s_night_done = night_id();
+    nvs_handle_t h;
+    if (nvs_open(NS, NVS_READWRITE, &h) == ESP_OK) {
+        nvs_set_i32(h, "n_day", s_night_done);
+        nvs_commit(h);
+        nvs_close(h);
+    }
+}
 
 static bool quiet_now(void)
 {
@@ -626,19 +662,25 @@ static void worker(void *arg)
             unlock();
         }
         if (job == JOB_AUTO) {
+            char bad[VERSION_LEN] = "";
+            nvs_handle_t h;
+            if (nvs_open(NS, NVS_READONLY, &h) == ESP_OK) {
+                get_str(h, "bad", bad, sizeof(bad));
+                nvs_close(h);
+            }
             if (!ok) {
                 s_night_retry_us = now_us() + RETRY_S * 1000000LL;
-            } else {
-                time_t t = time(NULL);
-                struct tm tm;
-                localtime_r(&t, &tm);
-                s_night_done_yday = tm.tm_yday; // once a night, whatever the install does
-            }
-            if (found && !quiet_now()) {
+            } else if (found && !quiet_now()) {
                 ESP_LOGI(TAG, "%s available; someone is at the cube, not installing now", offer.version);
-                s_night_done_yday = -1;
                 s_night_retry_us = now_us() + RETRY_S * 1000000LL;
                 found = false;
+            } else {
+                mark_night_done(); // in NVS: once a night, whatever the install and a rollback do
+                if (found && !strcmp(offer.version, bad)) {
+                    ESP_LOGW(
+                        TAG, "%s was rolled back before; not installing it automatically", offer.version);
+                    found = false;
+                }
             }
         }
     }
@@ -684,7 +726,7 @@ static void night_step(void)
         on = s_ota.auto_update && !s_ota.busy;
         unlock();
     }
-    if (!on || s_pending || tm.tm_year < 125 || tm.tm_yday == s_night_done_yday ||
+    if (!on || s_pending || tm.tm_year < 125 || night_id() == s_night_done ||
         tm.tm_hour < CONFIG_CUBE_UPDATE_WINDOW_START || tm.tm_hour >= CONFIG_CUBE_UPDATE_WINDOW_END ||
         now_us() < s_night_retry_us || !wifi_is_connected()) {
         return;
@@ -728,6 +770,7 @@ static void load_settings(void)
     if (!strcmp(ch, "stable") || !strcmp(ch, "prerelease")) {
         strlcpy(s_ota.channel, ch, sizeof(s_ota.channel));
     }
+    nvs_get_i32(h, "n_day", &s_night_done); // survives the restart of an update and a rollback
     nvs_close(h);
 }
 
@@ -881,13 +924,20 @@ static esp_err_t firmware_settings_post(httpd_req_t *req)
         cJSON_Delete(in);
         return webpanel_send_error(req, "503 Service Unavailable", "busy - try again");
     }
+    if (s_ota.busy) {
+        // A running job works with the settings it started with; its result must not outlive them.
+        unlock();
+        cJSON_Delete(in);
+        return webpanel_send_error(
+            req, "409 Conflict", "an update check or install is running - try again when it ends");
+    }
     bool auto_update = a ? cJSON_IsTrue(a) : s_ota.auto_update;
     char channel[12];
     strlcpy(channel, ch ? ch->valuestring : s_ota.channel, sizeof(channel));
     cJSON_Delete(in);
     esp_err_t err = save_settings(auto_update, channel);
     if (err == ESP_OK) {
-        if (strcmp(channel, s_ota.channel) != 0 && !s_ota.busy) {
+        if (strcmp(channel, s_ota.channel) != 0) {
             s_ota.have_offer = false; // the offer belonged to the other channel
             s_ota.state = ST_IDLE;
         }
@@ -932,8 +982,11 @@ void ota_start(void)
             s_ui_timer = true;
         }
     }
-    // Small and in internal RAM: it may roll back, which writes NVS and the OTA data partition.
-    if (xTaskCreate(sched_task, "ota_sched", 4096, NULL, 2, NULL) != pdPASS) {
-        ESP_LOGE(TAG, "update scheduler not started: no health check, no nightly updates");
+    // Static and in internal RAM, like the UI watchdog: the health check of a new image must not
+    // depend on free heap, and it may roll back, which writes NVS and the OTA data partition.
+    static StaticTask_t tcb;
+    static StackType_t stack[SCHED_STACK];
+    if (!xTaskCreateStatic(sched_task, "ota_sched", SCHED_STACK, NULL, 2, stack, &tcb) && s_pending) {
+        roll_back("the health check could not start");
     }
 }

@@ -370,7 +370,9 @@ async function loadFirmware() {
     throw e;
   }
   fwState = f.state;
-  if (fwRender(f) && tab === 'settings') fwTimer = setTimeout(() => loadFirmware().catch(() => {}), 1000);
+  // Keep polling while a job runs, and while a new version checks itself (it then turns to idle).
+  const busy = fwRender(f);
+  if ((busy || f.pending) && tab === 'settings') fwTimer = setTimeout(() => loadFirmware().catch(() => {}), busy ? 1000 : 5000);
 }
 
 $('fwcheck').addEventListener('click', async () => {
