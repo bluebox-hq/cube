@@ -25,7 +25,18 @@ typedef struct {
     int rotation_ref; // gravity quarter (motion_gravity_quarter) while upright, -1 = not learned yet
     int sound_level; // boot sound: 0 off, 1 low (default), 2 medium
     char panel_pw[100]; // web panel password as "pbkdf2$<iterations>$<salt b64>$<hash b64>", "" = not set
+    int carousel; // 1 = advance through the screens while the cube lies still (default), 0 = manual only
+    int carousel_s; // seconds per screen in the carousel: 6, 8 (default) or 12
+    int sleep_min; // minutes without news or touch before the sleep screen: 5, 15 (default), 30; 0 = never
+    int wake_on_event; // 1 = something new for the owner wakes the screen (default), 0 = only pickup or touch
 } app_config_t;
+
+#define APP_CFG_CAROUSEL_DEFAULT 1
+#define APP_CFG_CAROUSEL_S_DEFAULT 8
+#define APP_CFG_SLEEP_MIN_DEFAULT 15
+#define APP_CFG_WAKE_ON_EVENT_DEFAULT 1
+bool app_config_valid_carousel_s(int seconds);
+bool app_config_valid_sleep_min(int minutes);
 
 esp_err_t app_config_init(void);
 const app_config_t *app_config_get(void);
@@ -50,6 +61,11 @@ esp_err_t app_config_set_auto_rotate(int mode);
 // The gravity quarter that means "upright" (-1 forgets it).
 esp_err_t app_config_set_rotation_ref(int quarter);
 esp_err_t app_config_set_sound_level(int level);
+// Screen behaviour; each applies at once (the UI reads these values on its own timer).
+esp_err_t app_config_set_carousel(int on);
+esp_err_t app_config_set_carousel_s(int seconds);
+esp_err_t app_config_set_sleep_min(int minutes);
+esp_err_t app_config_set_wake_on_event(int on);
 // Stores the web panel's password record (never the password itself).
 esp_err_t app_config_set_panel_password(const char *record);
 esp_err_t app_config_erase(void);

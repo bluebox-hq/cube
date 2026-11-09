@@ -2,6 +2,7 @@
 // navigation and lifetime. Row clicks deliver the item index as user data.
 #pragma once
 
+#include <stdbool.h>
 #include <time.h>
 
 #include "cube_state.h"
@@ -14,6 +15,7 @@ typedef struct {
     lv_obj_t *code; // pairing code label
     lv_obj_t *footer;
     lv_obj_t *slots[3]; // cloud code characters
+    lv_obj_t *scene; // sleep drawing, moved a little every minute
 } screen_t;
 
 screen_t screen_boot(lv_obj_t *parent);
@@ -25,7 +27,8 @@ screen_t screen_pairing(lv_obj_t *parent, const char *url, const char *code, int
 screen_t screen_paired(
     lv_obj_t *parent, const cube_state_t *state, const char *wifi_ssid, const char *device_id);
 
-screen_t screen_pickup(lv_obj_t *parent, const cube_state_t *s, time_t now, int dots_on);
+// Context screens. They take the background and ring of theme_context(); ui.c adds the page dots.
+screen_t screen_pickup(lv_obj_t *parent, const cube_state_t *s, time_t now);
 screen_t screen_investigations(lv_obj_t *parent, const cube_state_t *s, time_t now, lv_event_cb_t on_row);
 screen_t screen_routines(lv_obj_t *parent, const cube_state_t *s);
 screen_t screen_findings(lv_obj_t *parent, const cube_state_t *s, time_t now);
@@ -44,3 +47,16 @@ screen_t screen_message(
 screen_t screen_incident(lv_obj_t *parent, const cube_state_t *s, lv_event_cb_t on_button);
 screen_t screen_paused(lv_obj_t *parent, int prs_waiting);
 screen_t screen_offline(lv_obj_t *parent, time_t last_update, time_t now, const char *ssid);
+// "All quiet": black, a cloud outline and rising z's. `scene` is the drawing that ui.c nudges
+// every minute against burn-in.
+screen_t screen_sleep(lv_obj_t *parent);
+
+// Whether a context screen has cloud data to show. Screens without data leave the rotation.
+bool screen_has_data_pickup(const cube_state_t *s);
+bool screen_has_data_investigations(const cube_state_t *s);
+bool screen_has_data_routines(const cube_state_t *s);
+bool screen_has_data_findings(const cube_state_t *s);
+bool screen_has_data_environment(const cube_state_t *s);
+bool screen_has_data_history(const cube_state_t *s);
+bool screen_has_data_prs(const cube_state_t *s);
+bool screen_has_data_issues(const cube_state_t *s);

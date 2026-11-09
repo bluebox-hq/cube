@@ -6,6 +6,10 @@
 
 #include "cube_state.h"
 
+// Panel brightness in percent (bsp_display_brightness_set).
+#define AWAKE_BRIGHTNESS 80
+#define SLEEP_BRIGHTNESS 10
+
 typedef enum {
     UI_PHASE_BOOT, // X0 logo animation
     UI_PHASE_SETUP_WIFI, // X4 QR to join the cube's network
@@ -28,6 +32,9 @@ typedef struct {
     // "Try demo" on the setup screen.
     void (*on_demo)(void);
     void (*on_cloud_code)(const char *code); // three characters, lower case
+    // The sleep screen came up (true) or went away (false): dim or restore the panel. Runs in the
+    // LVGL task, so it must only hand the work to another task.
+    void (*on_sleep)(bool asleep);
 } ui_handlers_t;
 
 void ui_init(const ui_handlers_t *handlers);
@@ -50,5 +57,8 @@ void ui_set_docked(bool docked, int battery_pct);
 // A new notice replaces the previous one; seconds <= 0 removes it. Unlike the other calls it
 // waits only a moment for the screen: false means the screen is stuck and nothing was shown.
 bool ui_show_notice(const char *title, const char *text, int seconds);
+// The cube moved (IMU). `lifted` is true while it is picked up. Pickup stops the carousel and wakes the
+// screen; the carousel starts again once the cube has been still (and untouched) for 10 s.
+void ui_note_motion(bool lifted);
 // Returns the current screen id for `reported.screen`.
 const char *ui_screen_id(void);
