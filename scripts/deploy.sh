@@ -16,6 +16,11 @@
 # Without a terminal (CI) the values come from the environment: BLUEBOX_TOKEN,
 # DYNATRACE_URL, DYNATRACE_TOKEN; anything missing is skipped.
 #
+# Re-deploying next to an older Functions app (e.g. bbcube-func-<suffix>): a Flex Consumption
+# plan holds one site only, so before the deployment the script reads GitHub__AppId from the
+# old app, then asks "Delete <app>? [y/N]" and stops with the az command if you say no (or if
+# there is no terminal). Key Vault, IoT Hub, DPS and the secrets are never touched.
+#
 # Settings live in ~/bbcube.env (SUB, RG, LOC, NAME, CODE, GH_APP_ID, OWNER_LOGIN, ...).
 # Run in Azure Cloud Shell (Bash) from a clone of the repository.
 set -euo pipefail
@@ -106,6 +111,38 @@ esac
   printf 'OWNER_LOGIN=%q\nOWNER_INSTALLATION_ID=%q\nBLUEBOX_MCP_URL=%q\nBLUEBOX_WORKSPACE_ID=%q\nBLUEBOX_WORKSPACE_NAME=%q\n' \
     "${OWNER_LOGIN:-}" "${OWNER_INSTALLATION_ID:-}" "$BLUEBOX_MCP_URL" "${BLUEBOX_WORKSPACE_ID:-}" "${BLUEBOX_WORKSPACE_NAME:-}"
 } > "$ENV_FILE"
+
+# ---- one site per Flex Consumption plan ----------------------------------------------------
+# A Flex Consumption plan accepts exactly one site. An older Functions app (e.g. bbcube-func-<suffix>)
+# still on $NAME-plan would make the deployment of $NAME-$CODE fail, so it has to go first. Its
+# GitHub App id was read above and is already in $ENV_FILE; Key Vault, IoT Hub, DPS and the secrets
+# stay as they are. Nothing is deleted without a "y" at the prompt.
+PLAN_ID="/subscriptions/$SUB/resourceGroups/$RG/providers/Microsoft.Web/serverfarms/$NAME-plan"
+ON_PLAN=$(az functionapp list -g "$RG" -o json 2>/dev/null \
+  | jq -r --arg plan "$PLAN_ID" --arg new "$NAME-$CODE" \
+      '.[] | select(((.appServicePlanId // "") | ascii_downcase) == ($plan | ascii_downcase)
+                    and (.name | ascii_downcase) != ($new | ascii_downcase)) | .name' \
+  || true) # no resource group yet = nothing on the plan
+for app in $ON_PLAN; do
+  echo
+  echo "Function App $app uses the Flex Consumption plan $NAME-plan, which the new app $NAME-$CODE needs."
+  echo "A Flex Consumption plan can hold only one site."
+  answer=""
+  if interactive; then
+    read -rp "Delete $app (the plan, Key Vault, IoT Hub, DPS and secrets are kept)? [y/N] " answer
+  fi
+  case "$answer" in
+    y | Y | yes | Yes)
+      say "deleting $app"
+      az functionapp delete -g "$RG" -n "$app" --keep-empty-plan -o none
+      ;;
+    *)
+      echo "Not deleting $app. Remove it yourself and run again:" >&2
+      echo "  az functionapp delete -g $RG -n $app --keep-empty-plan" >&2
+      exit 1
+      ;;
+  esac
+done
 
 # ---- infrastructure ------------------------------------------------------------------------
 # The account running this install owns the install-time defaults and the install-level secrets:
