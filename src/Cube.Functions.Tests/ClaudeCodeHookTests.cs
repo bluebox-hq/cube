@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using Cube.Core.Projection;
+using Cube.Core.Sources;
 using Cube.Core.State;
 using Cube.Functions.Functions;
 using Cube.Functions.Infrastructure;
@@ -46,6 +47,32 @@ public sealed class ClaudeCodeHookTests
 
         Assert.Null(request);
         Assert.NotNull(error);
+    }
+
+    [Fact]
+    public void Parse_reads_the_hook_time_for_ordering()
+    {
+        Assert.Equal(1762700000123, ClaudeCodeHook.Parse("""{"event":"Stop","session":"s","at":"1762700000123"}""").Request!.EventAt);
+        Assert.Equal(0, ClaudeCodeHook.Parse("""{"event":"Stop","session":"s"}""").Request!.EventAt);
+        Assert.Null(ClaudeCodeHook.Parse("""{"event":"Stop","session":"s","at":"-5"}""").Request);
+        Assert.Null(ClaudeCodeHook.Parse("""{"event":"Stop","session":"s","at":"soon"}""").Request);
+    }
+
+    [Fact]
+    public void A_vanished_agents_section_is_removed_from_the_twin()
+    {
+        var state = CubeProjection.Project(Inputs(null));
+        var connected = CubeProjection.Project(Inputs(new AgentInputs(true, null, [], null)));
+
+        var removed = System.Text.Json.Nodes.JsonNode.Parse(TwinWriter.PatchJson(state))!.AsObject();
+        Assert.True(removed.ContainsKey("agents"));
+        Assert.Null(removed["agents"]);
+        Assert.DoesNotContain("\"agents\"", Cube.Core.State.CubeStateJson.Serialize(state), StringComparison.Ordinal);
+        Assert.Equal("ok", System.Text.Json.Nodes.JsonNode.Parse(TwinWriter.PatchJson(connected))!["agents"]!["state"]!.GetValue<string>());
+
+        static Cube.Core.Projection.Inputs Inputs(AgentInputs? agents) => new(
+            DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, null,
+            SourceResult.Failed<BlueboxSnapshot>(), null, SourceResult.Failed<GitHubSnapshot>(), new DeviceReported(), agents);
     }
 
     [Fact]

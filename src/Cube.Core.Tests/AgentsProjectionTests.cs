@@ -148,9 +148,9 @@ public sealed class AgentsProjectionTests
     }
 
     [Fact]
-    public void Copilot_issue_counts_as_working_only_until_its_pull_request_exists()
+    public void Copilot_issue_counts_as_working_only_until_its_linked_pull_request_exists()
     {
-        var issue = new CopilotIssue("example/app", 12, Now.AddHours(-2), Now.AddMinutes(-3));
+        var issue = new CopilotIssue("example/app", 12, Now.AddHours(-2), Now.AddMinutes(-3), [13]);
 
         var before = AgentsProjection.Copilot(new CopilotSnapshot([], [issue])).Single();
         var after = AgentsProjection.Copilot(new CopilotSnapshot([Pr(13)], [issue])).ToList();
@@ -159,6 +159,29 @@ public sealed class AgentsProjectionTests
         Assert.Equal("issue #12", before.Detail);
         Assert.Single(after);
         Assert.Equal("PR #13", after[0].Detail);
+    }
+
+    [Fact]
+    public void A_pull_request_for_another_issue_does_not_hide_an_assigned_issue()
+    {
+        var older = new CopilotIssue("example/app", 12, Now.AddHours(-5), Now.AddMinutes(-3), []);
+        var other = new CopilotIssue("example/app", 10, Now.AddHours(-6), Now.AddMinutes(-4), [13]);
+
+        var sessions = AgentsProjection.Copilot(new CopilotSnapshot([Pr(13)], [older, other])).Select(s => s.Detail).ToList();
+
+        Assert.Equal(["PR #13", "issue #12"], sessions);
+    }
+
+    [Fact]
+    public void A_check_failing_long_after_the_last_push_counts_from_the_failure()
+    {
+        var pr = Pr(41, failed: true, minutesAgo: 90) with { ChecksFailedAt = Now.AddMinutes(-2) };
+
+        var agents = Ok(Inputs(connected: false, copilot: SourceResult.Ok(new CopilotSnapshot([pr], []), Now)));
+
+        Assert.Equal(AgentState.Failed, agents.Sessions.Single().State);
+        Assert.Equal(Now.AddMinutes(-2), agents.Sessions.Single().Since);
+        Assert.Equal(AgentHero.Failed, agents.Hero);
     }
 
     [Fact]

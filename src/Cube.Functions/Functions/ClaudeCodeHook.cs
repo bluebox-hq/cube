@@ -18,14 +18,14 @@ public sealed class ClaudeCodeHook(AgentStore agents, DeviceStore devices, Refre
 {
     public const int MaxBody = 2048;
 
-    private static readonly HashSet<string> Fields = ["event", "session", "project", "tool", "notification", "kind"];
+    private static readonly HashSet<string> Fields = ["event", "session", "project", "tool", "notification", "kind", "at"];
 
     [Function(nameof(ClaudeCodeHook))]
     public async Task<IActionResult> Run([HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = "agents/claude-code/events")] HttpRequest request, CancellationToken ct)
     {
         var header = request.Headers.Authorization.ToString();
         var token = header.StartsWith("Bearer ", StringComparison.Ordinal) ? header[7..].Trim() : null;
-        var record = token is null ? null : await agents.FindTokenAsync(token, ct);
+        var record = token is null ? null : await agents.FindOwnerAsync(token, ct);
         if (record is null)
         {
             return new UnauthorizedResult();
@@ -46,23 +46,15 @@ public sealed class ClaudeCodeHook(AgentStore agents, DeviceStore devices, Refre
         }
 
         var now = DateTimeOffset.UtcNow;
-        var ownerId = record.OwnerId;
+        var ownerId = record.RowKey;
         var id = AgentStore.SessionId(ownerId, hook.Session);
-        var current = await agents.GetSessionAsync(ownerId, id, ct);
-        var (outcome, next) = ClaudeCodeEvents.Apply(current, id, hook.Project, hook.Event, now);
-        switch (outcome)
+        var applied = await agents.ApplyAsync(ownerId, id, hook.EventAt, current => ClaudeCodeEvents.Apply(current, id, hook.Project, hook.Event, now), ct);
+        await agents.TouchOwnerAsync(ownerId, now, ct);
+        if (applied is not var (current, next))
         {
-            case ClaudeCodeEvents.Outcome.Update:
-                await agents.PutSessionAsync(ownerId, next!, ct);
-                break;
-            case ClaudeCodeEvents.Outcome.Remove:
-                await agents.DeleteSessionAsync(ownerId, id, ct);
-                break;
-            default:
-                break;
+            // Overtaken by a later event of the same session.
+            return new AcceptedResult();
         }
-
-        await agents.TouchTokenAsync(record, now, ct);
 
         // Twin writes are debounced to the poll timer (IoT Hub counts every patch), except when a session starts
         // or stops waiting for the owner, or fails: that is what wakes the cube.
@@ -92,11 +84,12 @@ public sealed class ClaudeCodeHook(AgentStore agents, DeviceStore devices, Refre
         _ => 0,
     };
 
-    public sealed record HookRequest(string Session, string Project, ClaudeCodeEvent Event);
+    /// <param name="EventAt">When the hook fired on the laptop, ms since the epoch; 0 when not sent.</param>
+    public sealed record HookRequest(string Session, string Project, ClaudeCodeEvent Event, long EventAt = 0);
 
     /// <summary>
-    /// The body the hook script sends: <c>{"event","session","project","tool"?,"notification"?,"kind"?}</c>, strings only.
-    /// Any other field is an error.
+    /// The body the hook script sends: <c>{"event","session","project","tool"?,"notification"?,"kind"?,"at"?}</c>,
+    /// strings only (<c>at</c>: milliseconds since the epoch when the hook fired, for ordering). Any other field is an error.
     /// </summary>
     public static (HookRequest? Request, string? Error) Parse(string body)
     {
@@ -148,12 +141,18 @@ public sealed class ClaudeCodeHook(AgentStore agents, DeviceStore devices, Refre
                 return (null, "session is required");
             }
 
+            long at = 0;
+            if (values.TryGetValue("at", out var atText) && !(long.TryParse(atText, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out at) && at > 0))
+            {
+                return (null, "at must be milliseconds since the epoch");
+            }
+
             var project = ClaudeCodeEvents.Clean(values.GetValueOrDefault("project")) ?? "claude";
             return (new HookRequest(session, project, new ClaudeCodeEvent(
                 name,
                 ClaudeCodeEvents.Clean(values.GetValueOrDefault("tool")),
                 ClaudeCodeEvents.Clean(values.GetValueOrDefault("notification")),
-                ClaudeCodeEvents.Clean(values.GetValueOrDefault("kind")))), null);
+                ClaudeCodeEvents.Clean(values.GetValueOrDefault("kind"))), at), null);
         }
     }
 

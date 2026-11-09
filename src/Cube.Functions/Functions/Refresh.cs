@@ -15,6 +15,7 @@ namespace Cube.Functions.Functions;
 public sealed class Refresh(SourceFactory sources, TwinWriter twin, AgentStore agents, IOptions<GitHubOptions> gitHub, ILogger<Refresh> log)
 {
     private const string LastInputs = "inputs";
+    private const string CopilotResult = "copilot-result";
     private static readonly TimeSpan InvestigationsWindow = TimeSpan.FromDays(30);
 
     private readonly LastGoodCache lastGood = new();
@@ -57,7 +58,7 @@ public sealed class Refresh(SourceFactory sources, TwinWriter twin, AgentStore a
                 await dt.ListOpenProblemsAsync(ct), await dt.GetTrafficAsync(TimeSpan.FromHours(1), ct), await dt.GetTelemetryAsync(TimeSpan.FromHours(1), ct), await dt.GetEntitiesNeedingAttentionAsync(ct)), "dynatrace", ct);
         }
 
-        var inputs = new Inputs(now, device.AwaySince, device.BlueboxWorkspaceName, bluebox, dynatrace, github, new DeviceReported(device.AutoMergePaused), await AgentsAsync(device, now, gitHubEvent, ct));
+        var inputs = new Inputs(now, device.AwaySince, device.BlueboxWorkspaceName, bluebox, dynatrace, github, new DeviceReported(device.AutoMergePaused), await AgentsAsync(device, now, gitHubEvent ? CopilotRead.Now : CopilotRead.Interval, ct));
         lastGood.Remember(device, LastInputs, inputs, now);
         await twin.WriteStateAsync(device, CubeProjection.Project(inputs), ct);
     }
@@ -75,12 +76,28 @@ public sealed class Refresh(SourceFactory sources, TwinWriter twin, AgentStore a
             return;
         }
 
+        // Only the source snapshots are reused; the device's own data (away period, pause, workspace) is current.
         var now = DateTimeOffset.UtcNow;
-        var inputs = previous with { Now = now, Agents = await AgentsAsync(device, now, gitHubEvent: false, ct) };
+        var inputs = previous with
+        {
+            Now = now,
+            AwaySince = device.AwaySince,
+            Workspace = device.BlueboxWorkspaceName,
+            Device = new DeviceReported(device.AutoMergePaused),
+            Agents = await AgentsAsync(device, now, CopilotRead.Cached, ct),
+        };
         await twin.WriteStateAsync(device, CubeProjection.Project(inputs), ct);
     }
 
-    private async Task<AgentInputs?> AgentsAsync(DeviceRecord device, DateTimeOffset now, bool gitHubEvent, CancellationToken ct)
+    /// <summary>How fresh Copilot work must be: re-read now (webhook), on its interval (timer), or as last read (hook).</summary>
+    private enum CopilotRead
+    {
+        Now,
+        Interval,
+        Cached,
+    }
+
+    private async Task<AgentInputs?> AgentsAsync(DeviceRecord device, DateTimeOffset now, CopilotRead copilotRead, CancellationToken ct)
     {
         if (device.OwnerId is not { } ownerId)
         {
@@ -89,9 +106,9 @@ public sealed class Refresh(SourceFactory sources, TwinWriter twin, AgentStore a
 
         var claude = await Poll(device, now, async () =>
         {
-            var tokens = await agents.ListTokensAsync(ownerId, ct);
-            var sessions = tokens.Count == 0 ? [] : await agents.ListSessionsAsync(ownerId, now, ct);
-            return new ClaudeCodeRead(tokens.Count > 0, tokens.Max(t => t.LastUsedAt), sessions);
+            var owner = await agents.GetOwnerAsync(ownerId, ct);
+            var sessions = owner is null ? [] : await agents.ListSessionsAsync(ownerId, now, ct);
+            return new ClaudeCodeRead(owner is not null, owner?.LastUsedAt, sessions);
         }, "claude-code", ct);
         var claudeRead = claude switch
         {
@@ -104,14 +121,29 @@ public sealed class Refresh(SourceFactory sources, TwinWriter twin, AgentStore a
         var options = gitHub.Value;
         if (options.CopilotDetection && options.CopilotLogins.Length > 0)
         {
-            // Copilot work costs two GitHub calls per repository; the timer reads it every few minutes, webhooks at once.
-            copilot = !gitHubEvent && lastGood.TryGet<CopilotSnapshot>(device, "copilot", out var cached, out var at) && now - at < options.CopilotPollInterval
-                ? SourceResult.Ok(cached, at)
-                : await Poll(device, now, async () =>
+            // Copilot work costs two GitHub calls per repository: webhooks read it at once, the timer every few
+            // minutes, and a Claude Code hook never waits for it. A reused result keeps its status: a failed read
+            // stays an error until the next real read succeeds.
+            var hasLast = lastGood.TryGet<SourceResult<CopilotSnapshot>>(device, CopilotResult, out var last, out var at);
+            var reuse = hasLast && (copilotRead == CopilotRead.Cached || (copilotRead == CopilotRead.Interval && now - at < options.CopilotPollInterval));
+            if (reuse)
+            {
+                copilot = last;
+            }
+            else if (copilotRead == CopilotRead.Cached)
+            {
+                // Not read on this host yet; the next timer or webhook refresh fills it in.
+                copilot = SourceResult.Failed<CopilotSnapshot>();
+            }
+            else
+            {
+                copilot = await Poll(device, now, async () =>
                 {
                     var source = await sources.GitHubAsync(device, ct);
                     return await source.ListCopilotWorkAsync(options.CopilotLogins.ToHashSet(StringComparer.OrdinalIgnoreCase), now - AgentsProjection.Window, ct);
                 }, "copilot", ct);
+                lastGood.Remember(device, CopilotResult, copilot, now);
+            }
         }
 
         return new AgentInputs(claudeRead.Connected, claudeRead.LastEventAt, claudeRead.Sessions, copilot);

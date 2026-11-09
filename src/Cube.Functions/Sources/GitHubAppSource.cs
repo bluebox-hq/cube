@@ -131,23 +131,35 @@ public sealed class GitHubAppSource(GitHubClient client, string userLogin, IRead
             foreach (var pr in recent.Where(p => p.UpdatedAt >= since && copilotLogins.Contains(p.User.Login)))
             {
                 var open = pr.State.Value == ItemState.Open;
+                DateTimeOffset? failedAt = null;
                 var failed = false;
                 if (open)
                 {
                     var checks = await client.Check.Run.GetAllForReference(repo.Id, pr.Head.Sha);
-                    failed = checks.CheckRuns.Any(c => c.Conclusion?.Value is CheckConclusion.Failure or CheckConclusion.TimedOut);
+                    var failing = checks.CheckRuns.Where(c => c.Conclusion?.Value is CheckConclusion.Failure or CheckConclusion.TimedOut).ToList();
+                    failed = failing.Count > 0;
+                    failedAt = failing.Max(c => c.CompletedAt);
                 }
 
                 prs.Add(new CopilotPullRequest(
                     repo.FullName, pr.Number, open, pr.Draft, pr.Merged || pr.MergedAt is not null,
                     pr.RequestedReviewers.Any(r => string.Equals(r.Login, userLogin, StringComparison.OrdinalIgnoreCase)),
-                    failed, pr.CreatedAt, pr.UpdatedAt, pr.MergedAt ?? pr.ClosedAt));
+                    failed, pr.CreatedAt, pr.UpdatedAt, pr.MergedAt ?? pr.ClosedAt, failedAt));
             }
 
             var assigned = await client.Issue.GetAllForRepository(repo.Id, new RepositoryIssueRequest { State = ItemStateFilter.Open, Since = since, Filter = IssueFilter.All }, new ApiOptions { PageSize = 30, PageCount = 1 });
-            issues.AddRange(assigned
-                .Where(i => i.PullRequest is null && i.Assignees.Any(a => copilotLogins.Contains(a.Login)))
-                .Select(i => new CopilotIssue(repo.FullName, i.Number, i.CreatedAt, i.UpdatedAt ?? i.CreatedAt)));
+            foreach (var issue in assigned.Where(i => i.PullRequest is null && i.Assignees.Any(a => copilotLogins.Contains(a.Login))))
+            {
+                // Copilot's draft pull request is linked to the issue and "shown in the issue timeline" (GitHub docs):
+                // a cross-referenced event whose source is a pull request.
+                var timeline = await client.Issue.Timeline.GetAllForIssue(repo.Id, issue.Number, new ApiOptions { PageSize = 100, PageCount = 1 });
+                var linked = timeline
+                    .Where(e => e.Event.Value == EventInfoState.Crossreferenced && e.Source?.Issue?.PullRequest is not null)
+                    .Select(e => e.Source.Issue.Number)
+                    .Distinct()
+                    .ToList();
+                issues.Add(new CopilotIssue(repo.FullName, issue.Number, issue.CreatedAt, issue.UpdatedAt ?? issue.CreatedAt, linked));
+            }
         }
 
         return new CopilotSnapshot(prs, issues);

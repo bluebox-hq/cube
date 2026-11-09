@@ -27,13 +27,8 @@ public sealed class ClaudeCodeConnect(AgentStore agents, IOptions<PairingOptions
         await agents.EnsureCreatedAsync(ct);
         if (HttpMethods.IsGet(request.Method))
         {
-            var tokens = await agents.ListTokensAsync(principal.ObjectId, ct);
-            return new OkObjectResult(new
-            {
-                connected = tokens.Count > 0,
-                createdAt = tokens.Count > 0 ? tokens.Max(t => t.CreatedAt) : (DateTimeOffset?)null,
-                lastEventAt = tokens.Max(t => t.LastUsedAt),
-            });
+            var owner = await agents.GetOwnerAsync(principal.ObjectId, ct);
+            return new OkObjectResult(new { connected = owner is not null, createdAt = owner?.CreatedAt, lastEventAt = owner?.LastUsedAt });
         }
 
         if (request.Headers[RequestHeader].ToString() != "1")

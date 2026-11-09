@@ -38,11 +38,12 @@ if command -v jq >/dev/null 2>&1; then
         notification: (if $notification != "" then $notification else .notification_type end),
         kind: (if .hook_event_name == "SessionStart" then .source
             elif .hook_event_name == "StopFailure" then (.error_type // .error)
-            else null end)
+            else null end),
+        at: (now * 1000 | floor | tostring)
     } | with_entries(select((.value | type) == "string" and .value != ""))' 2>/dev/null)"
 elif command -v python3 >/dev/null 2>&1; then
     body="$(CUBE_P="$project" CUBE_N="$notification" python3 -I -c '
-import json, os, sys
+import json, os, sys, time
 d = json.load(sys.stdin)
 e = d.get("hook_event_name")
 p = os.environ.get("CUBE_P") or d.get("cwd") or ""
@@ -53,6 +54,7 @@ out = {
     "tool": d.get("tool_name"),
     "notification": os.environ.get("CUBE_N") or d.get("notification_type"),
     "kind": d.get("source") if e == "SessionStart" else (d.get("error_type") or d.get("error")) if e == "StopFailure" else None,
+    "at": str(int(time.time() * 1000)),
 }
 print(json.dumps({k: v for k, v in out.items() if isinstance(v, str) and v}))
 ' 2>/dev/null)"
@@ -63,6 +65,7 @@ fi
 [ -n "$body" ] || exit 0
 
 # In the background: Claude Code continues at once, and a slow or unreachable cloud costs nothing.
+# Requests may overtake each other; `at` (when the hook fired) lets the cloud drop a stale one.
 # The token goes to curl on stdin (-K -), not on the command line where other processes could see it.
 (printf 'header = "Authorization: Bearer %s"\n' "$CUBE_HOOK_TOKEN" |
     curl -sS -o /dev/null --max-time 3 -K - -X POST "$CUBE_HOOK_URL" \

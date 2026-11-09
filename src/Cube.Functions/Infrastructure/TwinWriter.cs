@@ -16,7 +16,7 @@ public sealed class TwinWriter(RegistryManager registry, ServiceClient service, 
 {
     public async Task<bool> WriteStateAsync(DeviceRecord device, CubeState state, CancellationToken ct)
     {
-        var json = CubeStateJson.Serialize(state);
+        var json = PatchJson(state);
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json)));
         if (hash == device.LastTwinHash)
         {
@@ -32,6 +32,24 @@ public sealed class TwinWriter(RegistryManager registry, ServiceClient service, 
         await store.UpsertAsync(device, ct);
         log.LogInformation("Twin updated for {DeviceId} ({Bytes} bytes)", device.DeviceId, json.Length);
         return true;
+    }
+
+    /// <summary>
+    /// The desired-properties patch for <paramref name="state"/>. A twin patch merges, so a section the
+    /// state leaves out would stay on the device as it was: `agents` (ADR 0007) is sent as null then, which
+    /// removes it.
+    /// </summary>
+    public static string PatchJson(CubeState state)
+    {
+        var json = CubeStateJson.Serialize(state);
+        if (state.Agents is not null)
+        {
+            return json;
+        }
+
+        var node = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
+        node["agents"] = null;
+        return node.ToJsonString();
     }
 
     public async Task WritePairingAsync(string deviceId, string? code, DateTimeOffset? expiresAt, CancellationToken ct)

@@ -24,7 +24,7 @@ Nothing on it is actionable: the owner answers on the laptop or on GitHub.
    The notification type reaches the script as an argument from its matcher, so the mapping does not depend on a payload field name.
 2. **GitHub Copilot coding agent**, derived from data the GitHub App already reads.
    GitHub documents that Copilot, assigned to an issue, [opens a draft pull request linked to it](https://docs.github.com/en/copilot/how-tos/use-copilot-agents/cloud-agent/troubleshoot-cloud-agent) and [requests a review from you when it has finished](https://docs.github.com/en/copilot/how-tos/use-copilot-agents/cloud-agent/use-cloud-agent-on-github); REST assigns it as `copilot-swe-agent[bot]` ([API](https://docs.github.com/en/copilot/how-tos/use-copilot-agents/cloud-agent/use-cloud-agent-via-the-api)).
-   Draft Copilot PR → `working`; ready, or review requested from the owner → `needs_review`; failed check run → `failed`; merged or closed → `done`; assigned issue without a PR yet → `working`.
+   Draft Copilot PR → `working`; ready, or review requested from the owner → `needs_review`; failed check run → `failed`; merged or closed → `done`; assigned issue whose timeline links no Copilot PR yet → `working`.
    The agent tasks API has the real task states (`waiting_for_user`, `failed`, ...) but accepts only user-to-server tokens, not the App's installation token, so it is not used.
 
 ### Privacy
@@ -37,7 +37,7 @@ Session ids are stored as a per-owner SHA-256 prefix.
 ### Auth
 
 The hook authenticates with a per-owner hook token: "Connect Claude Code" on the pairing page (behind App Service authentication) creates it, shows it once and stores its SHA-256, like a device key.
-Creating a new one replaces the old one; revoking it deletes the owner's sessions.
+Creating a new one replaces the old one in a single write of the owner's row, so only the newest token is ever valid; revoking it deletes the owner's sessions.
 The events route is excluded from App Service authentication (`infra/main.bicep`) and checks the token itself.
 The cube never receives any token; it reads the twin as before.
 
@@ -47,6 +47,8 @@ A session without activity for 24 h is dropped; `done` and `failed` turn `idle` 
 Waiting sessions stay until they change or reach 24 h, because silence is what waiting looks like.
 Hook events arrive for every tool call; IoT Hub F1 counts every patch.
 So the twin is written at once only when a session starts or stops waiting for the owner, or fails; other changes go out with the next minute's poll (and only if the state changed).
+Hooks are sent in the background and may arrive out of order; each carries the time it fired and the cloud drops one older than the last applied event of its session.
+When the section disappears (last source disconnected) the cloud writes `agents: null`, because twin patches merge.
 
 ## Consequences
 

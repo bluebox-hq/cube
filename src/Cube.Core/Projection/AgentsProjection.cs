@@ -109,7 +109,8 @@ public static class AgentsProjection
             {
                 { Open: false, Merged: true } => (AgentState.Done, pr.ClosedAt ?? pr.UpdatedAt),
                 { Open: false } => (AgentState.Done, pr.ClosedAt ?? pr.UpdatedAt),
-                { ChecksFailed: true } => (AgentState.Failed, pr.UpdatedAt),
+                // A check can fail long after the last push: the failure is the news, so it counts from then.
+                { ChecksFailed: true } => (AgentState.Failed, Latest(pr.UpdatedAt, pr.ChecksFailedAt)),
                 { ReviewRequestedFromOwner: true } or { Draft: false } => (AgentState.NeedsReview, pr.UpdatedAt),
                 _ => (AgentState.Working, pr.UpdatedAt),
             };
@@ -126,10 +127,10 @@ public static class AgentsProjection
         }
 
         // An issue Copilot is assigned to and has no pull request for yet: Copilot is starting on it. Once its
-        // draft pull request exists, that pull request stands for the work.
+        // draft pull request exists (linked in the issue's timeline), that pull request stands for the work.
         foreach (var issue in data.Issues)
         {
-            if (data.PullRequests.Any(p => p.Repo == issue.Repo && p.CreatedAt >= issue.CreatedAt))
+            if (issue.LinkedPullRequests is { } linked && data.PullRequests.Any(p => p.Repo == issue.Repo && linked.Contains(p.Number)))
             {
                 continue;
             }
@@ -137,6 +138,8 @@ public static class AgentsProjection
             yield return new AgentSession(Id(issue.Repo, issue.Number), AgentSource.Copilot, Name(issue.Repo), AgentState.Working, issue.UpdatedAt, issue.UpdatedAt, $"issue #{issue.Number}");
         }
     }
+
+    private static DateTimeOffset Latest(DateTimeOffset a, DateTimeOffset? b) => b is { } x && x > a ? x : a;
 
     /// <summary>`name#number`, at most 40 characters (the owner part is dropped; it is the same installation).</summary>
     private static string Id(string repo, int number)

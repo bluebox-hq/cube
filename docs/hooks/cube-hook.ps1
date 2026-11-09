@@ -41,6 +41,7 @@ try {
         tool         = $d.tool_name
         notification = if ($Notification) { $Notification } else { $d.notification_type }
         kind         = $kind
+        at           = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds().ToString()
     }
     $body = [ordered]@{}
     foreach ($k in $fields.Keys) {
