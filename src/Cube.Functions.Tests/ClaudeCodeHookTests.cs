@@ -59,6 +59,59 @@ public sealed class ClaudeCodeHookTests
     }
 
     [Fact]
+    public void The_twin_patch_carries_the_state_itself()
+    {
+        var state = CubeProjection.Project(new Cube.Core.Projection.Inputs(
+            DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, null,
+            SourceResult.Failed<BlueboxSnapshot>(), null, SourceResult.Failed<GitHubSnapshot>(), new DeviceReported(), null));
+
+        var desired = TwinWriter.DesiredPatch(TwinWriter.PatchJson(state)).ToJson();
+
+        var cube = System.Text.Json.Nodes.JsonNode.Parse(desired)!["cube"]!;
+        Assert.Equal(1, cube["v"]!.GetValue<int>());
+        Assert.NotNull(cube["sources"]);
+    }
+
+    [Fact]
+    public void The_patch_repairs_a_legacy_twin_once_merged()
+    {
+        var state = CubeProjection.Project(new Cube.Core.Projection.Inputs(
+            DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, null,
+            SourceResult.Failed<BlueboxSnapshot>(), null, SourceResult.Failed<GitHubSnapshot>(), new DeviceReported(), null));
+        var legacy = System.Text.Json.Nodes.JsonNode.Parse("""{"cube":{"ValueKind":1}}""")!.AsObject();
+        var patch = System.Text.Json.Nodes.JsonNode.Parse(TwinWriter.DesiredPatch(TwinWriter.PatchJson(state)).ToJson())!.AsObject();
+
+        var merged = MergePatch(legacy, patch);
+
+        var cube = merged["cube"]!.AsObject();
+        Assert.False(cube.ContainsKey("ValueKind"));
+        Assert.False(cube.ContainsKey("agents"));
+        Assert.Equal(1, cube["v"]!.GetValue<int>());
+
+        // IoT Hub merges twin patches recursively and removes keys patched with null.
+        static System.Text.Json.Nodes.JsonObject MergePatch(System.Text.Json.Nodes.JsonObject target, System.Text.Json.Nodes.JsonObject patch)
+        {
+            foreach (var (key, value) in patch.ToList())
+            {
+                if (value is null)
+                {
+                    target.Remove(key);
+                }
+                else if (value is System.Text.Json.Nodes.JsonObject child && target[key] is System.Text.Json.Nodes.JsonObject existing)
+                {
+                    MergePatch(existing, child);
+                }
+                else
+                {
+                    target[key] = value.DeepClone();
+                }
+            }
+
+            return target;
+        }
+    }
+
+    [Fact]
     public void A_vanished_agents_section_is_removed_from_the_twin()
     {
         var state = CubeProjection.Project(Inputs(null));

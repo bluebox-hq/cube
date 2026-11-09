@@ -14,10 +14,14 @@ namespace Cube.Functions.Infrastructure;
 /// </summary>
 public sealed class TwinWriter(RegistryManager registry, ServiceClient service, DeviceStore store, ILogger<TwinWriter> log)
 {
+    private const string PatchFormat = "twin-v2:";
+
     public async Task<bool> WriteStateAsync(DeviceRecord device, CubeState state, CancellationToken ct)
     {
         var json = PatchJson(state);
-        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json)));
+        // The prefix changes whenever the way the patch is written changes, so every twin is rewritten once
+        // after such a deployment (v2: twins written before it held {"ValueKind":1}, not the state).
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(PatchFormat + json)));
         if (hash == device.LastTwinHash)
         {
             return false;
@@ -25,7 +29,7 @@ public sealed class TwinWriter(RegistryManager registry, ServiceClient service, 
 
         var twin = await registry.GetTwinAsync(device.DeviceId, ct);
         var patch = new Twin { ETag = twin.ETag };
-        patch.Properties.Desired["cube"] = JsonSerializer.Deserialize<JsonElement>(json);
+        patch.Properties.Desired = DesiredPatch(json);
         await registry.UpdateTwinAsync(device.DeviceId, patch, twin.ETag, ct);
 
         device.LastTwinHash = hash;
@@ -35,20 +39,28 @@ public sealed class TwinWriter(RegistryManager registry, ServiceClient service, 
     }
 
     /// <summary>
-    /// The desired-properties patch for <paramref name="state"/>. A twin patch merges, so a section the
-    /// state leaves out would stay on the device as it was: `agents` (ADR 0007) is sent as null then, which
-    /// removes it.
+    /// The desired properties carrying <paramref name="cubeJson"/> as <c>cube</c>. The IoT Hub SDK serialises
+    /// twins with Newtonsoft.Json, which writes a System.Text.Json <see cref="JsonElement"/> as
+    /// <c>{"ValueKind":1}</c> and loses the state; a <see cref="TwinCollection"/> built from the JSON text
+    /// keeps it intact.
+    /// </summary>
+    public static TwinCollection DesiredPatch(string cubeJson) => new($"{{\"cube\":{cubeJson}}}");
+
+    /// <summary>
+    /// The desired-properties patch for <paramref name="state"/>. A twin patch merges, so anything the state
+    /// leaves out would stay on the device as it was: `agents` (ADR 0007) is sent as null when absent, which
+    /// removes it, and `ValueKind` is always sent as null, which removes the leftover of twins written before
+    /// the patch was fixed (<c>{"ValueKind":1}</c>) that the schema's additionalProperties: false rejects.
     /// </summary>
     public static string PatchJson(CubeState state)
     {
-        var json = CubeStateJson.Serialize(state);
-        if (state.Agents is not null)
+        var node = System.Text.Json.Nodes.JsonNode.Parse(CubeStateJson.Serialize(state))!.AsObject();
+        if (state.Agents is null)
         {
-            return json;
+            node["agents"] = null;
         }
 
-        var node = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
-        node["agents"] = null;
+        node["ValueKind"] = null;
         return node.ToJsonString();
     }
 
