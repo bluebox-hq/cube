@@ -154,6 +154,7 @@ static void source(const cJSON *obj, const char *key, cs_source_t *dst, bool *pr
 {
     const cJSON *s = cJSON_GetObjectItemCaseSensitive(obj, key);
     dst->ok = false;
+    dst->status = CS_SOURCE_ERROR;
     dst->last_ok_at = 0;
     if (present) {
         *present = cJSON_IsObject(s);
@@ -164,6 +165,9 @@ static void source(const cJSON *obj, const char *key, cs_source_t *dst, bool *pr
     char st[CS_SHORT];
     str(s, "status", st, sizeof(st));
     dst->ok = !strcmp(st, "ok");
+    dst->status = dst->ok              ? CS_SOURCE_OK
+        : !strcmp(st, "not_connected") ? CS_SOURCE_NOT_CONNECTED
+                                       : CS_SOURCE_ERROR;
     dst->last_ok_at = tim(s, "lastOkAt");
 }
 

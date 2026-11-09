@@ -1089,6 +1089,193 @@ screen_t screen_sleep(lv_obj_t *parent)
     return sc;
 }
 
+// ---------------------------------------------------------------- waiting (no screen has data)
+
+#define WAIT_CX (SCREEN_W / 2)
+#define WAIT_CY 158 // centre of the cube and the rings
+#define WAIT_CUBE 28
+#define WAIT_CUBE_MAX (WAIT_CUBE * 118 / 100)
+#define WAIT_BREATH_MS 1500 // each way: 3 s per breath
+#define WAIT_RINGS 3
+#define WAIT_RING_D 200
+#define WAIT_RING_MIN (WAIT_RING_D * 15 / 100)
+#define WAIT_RING_MS 3000
+#define WAIT_RING_GAP_MS 1000
+#define WAIT_DOTS_MS 1500
+#define WAIT_DOTS_GAP_MS 250
+#define WAIT_DOT_LOW 60 // opacity of a dot between its blinks
+#define WAIT_SRC_DOT 12
+#define WAIT_SRC_GAP 10 // between a source's dot and its name
+#define WAIT_SRC_SPACE 36 // between two sources
+#define WAIT_SRC_MS 1500 // each way: 3 s per pulse
+#define WAIT_SRC_GAP_MS 1000
+#define WAIT_SRC_LOW (LV_OPA_COVER * 35 / 100)
+
+// Everything here animates size and opacity only: no transform, so LVGL draws without an extra layer
+// and nothing is allocated per frame. The animations belong to the objects and go with the screen.
+
+static void opa_exec(void *var, int32_t v)
+{
+    lv_obj_set_style_opa(var, (lv_opa_t)v, 0);
+}
+
+// A square of side v, kept centred on the cube's place.
+static void cube_exec(void *var, int32_t v)
+{
+    lv_obj_set_size(var, v, v);
+    lv_obj_set_pos(var, WAIT_CX - v / 2, WAIT_CY - v / 2);
+}
+
+// v 0..1000: a ring grows from 0.15 to 1 of its size while fading from 0.9 to 0.
+static void ring_exec(void *var, int32_t v)
+{
+    int32_t d = WAIT_RING_MIN + (WAIT_RING_D - WAIT_RING_MIN) * v / 1000;
+    lv_obj_set_size(var, d, d);
+    lv_obj_set_pos(var, WAIT_CX - d / 2, WAIT_CY - d / 2);
+    lv_obj_set_style_opa(var, (lv_opa_t)(LV_OPA_COVER * 9 * (1000 - v) / 10000), 0);
+}
+
+// v 0..WAIT_DOTS_MS: up and down once in the first two thirds of the cycle, then low.
+static void dot_exec(void *var, int32_t v)
+{
+    int32_t half = WAIT_DOTS_MS / 3;
+    int32_t span = LV_OPA_COVER - WAIT_DOT_LOW;
+    int32_t opa = v < half ? WAIT_DOT_LOW + span * v / half
+        : v < 2 * half     ? LV_OPA_COVER - span * (v - half) / half
+                           : WAIT_DOT_LOW;
+    lv_obj_set_style_opa(var, (lv_opa_t)opa, 0);
+}
+
+static void wait_anim(lv_obj_t *obj, lv_anim_exec_xcb_t exec, int32_t from, int32_t to, uint32_t ms,
+    uint32_t back_ms, uint32_t delay_ms)
+{
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, obj);
+    lv_anim_set_exec_cb(&a, exec);
+    lv_anim_set_values(&a, from, to);
+    lv_anim_set_duration(&a, ms);
+    lv_anim_set_reverse_duration(&a, back_ms);
+    lv_anim_set_delay(&a, delay_ms);
+    lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
+    lv_anim_set_early_apply(&a, false); // a staggered item keeps its resting look until its turn
+    if (back_ms) {
+        lv_anim_set_path_cb(&a, lv_anim_path_ease_in_out);
+    }
+    lv_anim_start(&a);
+}
+
+typedef enum { WAIT_SRC_OK, WAIT_SRC_ERROR, WAIT_SRC_OFF, WAIT_SRC_HIDDEN } wait_src_t;
+
+static wait_src_t wait_source(cs_source_status_t st)
+{
+    return st == CS_SOURCE_OK ? WAIT_SRC_OK : st == CS_SOURCE_NOT_CONNECTED ? WAIT_SRC_OFF : WAIT_SRC_ERROR;
+}
+
+// The agents source is a section (ADR 0007): absent when no agent source is connected.
+static wait_src_t wait_agents(const cube_state_t *s)
+{
+    if (s->agents.state == CS_SECTION_OK) {
+        return WAIT_SRC_OK;
+    }
+    if (s->agents.state == CS_SECTION_MISSING) {
+        return WAIT_SRC_HIDDEN;
+    }
+    return s->agents.reason == CS_REASON_NOT_SUPPORTED ||
+            s->agents.reason == CS_REASON_DYNATRACE_NOT_CONNECTED
+        ? WAIT_SRC_OFF
+        : WAIT_SRC_ERROR;
+}
+
+screen_t screen_waiting(lv_obj_t *parent, const cube_state_t *s)
+{
+    screen_t sc = base(parent);
+
+    // Radar ping: three rings leave the cube one second apart.
+    for (int i = 0; i < WAIT_RINGS; i++) {
+        lv_obj_t *ring = theme_box(
+            sc.root, WAIT_CX - WAIT_RING_MIN / 2, WAIT_CY - WAIT_RING_MIN / 2, WAIT_RING_MIN, WAIT_RING_MIN);
+        lv_obj_set_style_radius(ring, LV_RADIUS_CIRCLE, 0);
+        lv_obj_set_style_border_width(ring, 3, 0);
+        lv_obj_set_style_border_color(ring, C(C_BLUE), 0);
+        lv_obj_set_style_opa(ring, LV_OPA_TRANSP, 0);
+        wait_anim(ring, ring_exec, 0, 1000, WAIT_RING_MS, 0, (uint32_t)i * WAIT_RING_GAP_MS);
+    }
+
+    lv_obj_t *cube =
+        theme_box(sc.root, WAIT_CX - WAIT_CUBE / 2, WAIT_CY - WAIT_CUBE / 2, WAIT_CUBE, WAIT_CUBE);
+    lv_obj_set_style_radius(cube, 6, 0);
+    lv_obj_set_style_bg_color(cube, C(C_BLUE_FILL_DEEP), 0);
+    lv_obj_set_style_bg_opa(cube, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(cube, 3, 0);
+    lv_obj_set_style_border_color(cube, C(C_BLUE_PALE), 0);
+    lv_obj_t *core = theme_box(cube, 0, 0, 8, 8);
+    lv_obj_set_style_radius(core, 4, 0);
+    lv_obj_set_style_bg_color(core, C(C_BLUE_PALE), 0);
+    lv_obj_set_style_bg_opa(core, LV_OPA_COVER, 0);
+    lv_obj_align(core, LV_ALIGN_CENTER, 0, 0);
+    wait_anim(cube, cube_exec, WAIT_CUBE, WAIT_CUBE_MAX, WAIT_BREATH_MS, WAIT_BREATH_MS, 0);
+
+    theme_center(sc.root, "Nothing yet", T_TITLE, C_TEXT, 274);
+
+    // "Waiting for signals" and three dots that blink in turn, centred together.
+    static const char WAITING[] = "Waiting for signals";
+    int tw = lv_text_get_width(WAITING, sizeof(WAITING) - 1, T_BODY, 0);
+    int dw = lv_text_get_width(".", 1, T_BODY, 0);
+    int x = (SCREEN_W - tw - 3 * dw) / 2;
+    lv_obj_t *waiting = theme_label(sc.root, WAITING, T_BODY, C_MUTED);
+    lv_obj_set_pos(waiting, x, 318);
+    for (int i = 0; i < 3; i++) {
+        lv_obj_t *dot = theme_label(sc.root, ".", T_BODY, C_MUTED);
+        lv_obj_set_pos(dot, x + tw + i * dw, 318);
+        lv_obj_set_style_opa(dot, WAIT_DOT_LOW, 0);
+        wait_anim(dot, dot_exec, 0, WAIT_DOTS_MS, WAIT_DOTS_MS, 0, (uint32_t)i * WAIT_DOTS_GAP_MS);
+    }
+
+    // Which source answers: the diagnostic of this screen.
+    const struct {
+        const char *name;
+        uint32_t ok_color;
+        wait_src_t state;
+    } SRC[] = {
+        {"BB", C_CTX_BB_DOT, wait_source(s->sources.bluebox.status)},
+        {"GH", C_CTX_GH_DOT, wait_source(s->sources.github.status)},
+        {"AI", C_CTX_AGENT_RING, wait_agents(s)},
+    };
+    int n = (int)(sizeof(SRC) / sizeof(SRC[0]));
+    int w[3] = {0};
+    int total = 0, shown = 0;
+    for (int i = 0; i < n; i++) {
+        if (SRC[i].state != WAIT_SRC_HIDDEN) {
+            int name_w = lv_text_get_width(SRC[i].name, (uint32_t)strlen(SRC[i].name), T_BODY, 0);
+            w[i] = WAIT_SRC_DOT + WAIT_SRC_GAP + name_w;
+            total += (shown++ ? WAIT_SRC_SPACE : 0) + w[i];
+        }
+    }
+    int line_h = lv_font_get_line_height(T_BODY);
+    x = (SCREEN_W - total) / 2;
+    for (int i = 0, k = 0; i < n; i++) {
+        if (SRC[i].state == WAIT_SRC_HIDDEN) {
+            continue;
+        }
+        lv_obj_t *item = theme_box(sc.root, x, Y_FOOT, w[i], line_h);
+        lv_obj_t *dot = theme_box(item, 0, (line_h - WAIT_SRC_DOT) / 2, WAIT_SRC_DOT, WAIT_SRC_DOT);
+        lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
+        uint32_t color = SRC[i].state == WAIT_SRC_OK ? SRC[i].ok_color
+            : SRC[i].state == WAIT_SRC_ERROR         ? C_RED
+                                                     : C_DIM;
+        lv_obj_set_style_bg_color(dot, C(color), 0);
+        lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
+        lv_obj_t *name = theme_label(item, SRC[i].name, T_BODY, C_MUTED);
+        lv_obj_set_pos(name, WAIT_SRC_DOT + WAIT_SRC_GAP, 0);
+        lv_obj_set_style_opa(item, WAIT_SRC_LOW, 0);
+        wait_anim(item, opa_exec, WAIT_SRC_LOW, LV_OPA_COVER, WAIT_SRC_MS, WAIT_SRC_MS,
+            (uint32_t)k++ * WAIT_SRC_GAP_MS);
+        x += w[i] + WAIT_SRC_SPACE;
+    }
+    return sc;
+}
+
 // ---------------------------------------------------------------- rotation
 
 // A section the source failed to deliver stays as its error screen ("No answer yet, retrying");
