@@ -386,6 +386,13 @@ static esp_err_t status_get(httpd_req_t *req)
     cJSON_AddNumberToObject(o, "autoRotate", cfg->auto_rotate);
     cJSON_AddBoolToObject(o, "uprightLearned", cfg->rotation_ref >= 0);
     cJSON_AddNumberToObject(o, "sound", cfg->sound_level);
+    cJSON *set = cJSON_AddObjectToObject(o, "settings");
+    if (set) {
+        cJSON_AddBoolToObject(set, "carousel", cfg->carousel != 0);
+        cJSON_AddNumberToObject(set, "carouselSeconds", cfg->carousel_s);
+        cJSON_AddNumberToObject(set, "sleepMinutes", cfg->sleep_min); // 0 = never
+        cJSON_AddBoolToObject(set, "wakeOnEvent", cfg->wake_on_event != 0);
+    }
     if (s_status_fn) {
         s_status_fn(o);
     }
@@ -451,6 +458,32 @@ static esp_err_t settings_post(httpd_req_t *req)
         return send_error(
             req, "400 Bad Request", "autoRotate must be 0 (fixed), 1 (gravity) or 2 (mirrored)");
     }
+    // Screen behaviour. The UI reads these from the config on its own timer, so saving is all it takes:
+    // nothing here waits for the display.
+    const cJSON *car = cJSON_GetObjectItemCaseSensitive(in, "carousel");
+    if (car && !cJSON_IsBool(car)) {
+        cJSON_Delete(in);
+        return send_error(req, "400 Bad Request", "carousel must be true or false");
+    }
+    const cJSON *car_s = cJSON_GetObjectItemCaseSensitive(in, "carouselSeconds");
+    if (car_s &&
+        (!cJSON_IsNumber(car_s) || car_s->valuedouble != (double)car_s->valueint ||
+            !app_config_valid_carousel_s(car_s->valueint))) {
+        cJSON_Delete(in);
+        return send_error(req, "400 Bad Request", "carouselSeconds must be 6, 8 or 12");
+    }
+    const cJSON *slp = cJSON_GetObjectItemCaseSensitive(in, "sleepMinutes");
+    if (slp &&
+        (!cJSON_IsNumber(slp) || slp->valuedouble != (double)slp->valueint ||
+            !app_config_valid_sleep_min(slp->valueint))) {
+        cJSON_Delete(in);
+        return send_error(req, "400 Bad Request", "sleepMinutes must be 5, 15, 30 or 0 (never)");
+    }
+    const cJSON *wake = cJSON_GetObjectItemCaseSensitive(in, "wakeOnEvent");
+    if (wake && !cJSON_IsBool(wake)) {
+        cJSON_Delete(in);
+        return send_error(req, "400 Bad Request", "wakeOnEvent must be true or false");
+    }
     // Rotation applies at once, without a restart. Setting it also marks the cube's current pose as
     // upright for auto-rotation (if the screen is standing), so set it while the cube stands.
     bool rotation_changed = false;
@@ -480,6 +513,23 @@ static esp_err_t settings_post(httpd_req_t *req)
         saved = app_config_set_sound_level(snd->valueint);
         sound_changed = saved == ESP_OK;
     }
+    bool screen_changed = false;
+    if (saved == ESP_OK && car && cJSON_IsTrue(car) != (cfg->carousel != 0)) {
+        saved = app_config_set_carousel(cJSON_IsTrue(car) ? 1 : 0);
+        screen_changed = saved == ESP_OK;
+    }
+    if (saved == ESP_OK && car_s && car_s->valueint != cfg->carousel_s) {
+        saved = app_config_set_carousel_s(car_s->valueint);
+        screen_changed = screen_changed || saved == ESP_OK;
+    }
+    if (saved == ESP_OK && slp && slp->valueint != cfg->sleep_min) {
+        saved = app_config_set_sleep_min(slp->valueint);
+        screen_changed = screen_changed || saved == ESP_OK;
+    }
+    if (saved == ESP_OK && wake && cJSON_IsTrue(wake) != (cfg->wake_on_event != 0)) {
+        saved = app_config_set_wake_on_event(cJSON_IsTrue(wake) ? 1 : 0);
+        screen_changed = screen_changed || saved == ESP_OK;
+    }
     const char *cloud = str(in, "cloud");
     if (saved == ESP_OK && cloud && cloud[0]) {
         saved = app_config_set_cloud_url(cloud);
@@ -507,7 +557,7 @@ static esp_err_t settings_post(httpd_req_t *req)
     cJSON_Delete(in);
     cJSON *o = cJSON_CreateObject();
     cJSON_AddBoolToObject(o, "restart", changed);
-    cJSON_AddBoolToObject(o, "saved", changed || sound_changed || rotation_changed);
+    cJSON_AddBoolToObject(o, "saved", changed || sound_changed || rotation_changed || screen_changed);
     esp_err_t err = send_json(req, "200 OK", o);
     if (changed) {
         ESP_LOGI(TAG, "settings saved");

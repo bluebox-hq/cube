@@ -111,6 +111,16 @@ dt{color:var(--muted)}dd{margin:0;min-width:0;overflow-wrap:anywhere;font-varian
         <button class="btn ghost" id="testsound" type="button" style="margin:0;white-space:nowrap">Play</button>
       </div>
       <p>Plays after a power-on only. Restarts and crashes stay silent.</p>
+      <label for="carousel">Carousel</label>
+      <select id="carousel"><option value="1">On</option><option value="0">Off</option></select>
+      <label for="carouselsec">Time per screen</label>
+      <select id="carouselsec"><option value="6">6 s</option><option value="8">8 s</option><option value="12">12 s</option></select>
+      <p>When the cube lies still and untouched for 10 s, it moves through the screens on its own. Touch or pick it up to stop.</p>
+      <label for="sleepmin">Sleep after quiet</label>
+      <select id="sleepmin"><option value="5">5 min</option><option value="15">15 min</option><option value="30">30 min</option><option value="0">Never</option></select>
+      <label for="wakeev">Wake on new event</label>
+      <select id="wakeev"><option value="1">On</option><option value="0">Off</option></select>
+      <p>With nothing new and nobody touching it, the screen dims to an "all quiet" scene. Picking the cube up always wakes it.</p>
       <label for="cloud">Cloud code or URL</label>
       <input id="cloud" maxlength="120" autocomplete="off" placeholder="leave empty to keep">
       <p>Used only until the cube is registered with your cloud.</p>
@@ -198,6 +208,12 @@ async function loadStatus() {
   $('rotation').value = String(s.rotation);
   $('autorotate').value = String(s.autoRotate);
   $('sound').value = String(s.sound);
+  if (s.settings) {
+    $('carousel').value = s.settings.carousel ? '1' : '0';
+    $('carouselsec').value = String(s.settings.carouselSeconds);
+    $('sleepmin').value = String(s.settings.sleepMinutes);
+    $('wakeev').value = s.settings.wakeOnEvent ? '1' : '0';
+  }
   $('uprighthint').textContent = (s.uprightLearned ? 'Upright pose learned. ' : 'Upright pose not learned yet: set the rotation while the cube stands. ') +
     'When the cube rests on its left or right side, the picture turns to stay upright. Pick "mirrored" if it turns the wrong way.';
   if (!$('ssid').value) $('ssid').value = s.ssid;
@@ -287,7 +303,9 @@ $('open').addEventListener('change', () => { $('wpass').disabled = $('open').che
 
 $('setform').addEventListener('submit', async (ev) => {
   ev.preventDefault();
-  const body = {rotation: Number($('rotation').value), autoRotate: Number($('autorotate').value), sound: Number($('sound').value), ssid: $('ssid').value};
+  const body = {rotation: Number($('rotation').value), autoRotate: Number($('autorotate').value), sound: Number($('sound').value), ssid: $('ssid').value,
+    carousel: $('carousel').value === '1', carouselSeconds: Number($('carouselsec').value),
+    sleepMinutes: Number($('sleepmin').value), wakeOnEvent: $('wakeev').value === '1'};
   if ($('cloud').value.trim()) body.cloud = $('cloud').value.trim();
   if ($('open').checked) body.pass = '';
   else if ($('wpass').value) body.pass = $('wpass').value;
