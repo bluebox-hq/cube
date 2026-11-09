@@ -2,8 +2,9 @@ name: Release
 
 # Normally called by the release manager (release-manager.yml). By hand:
 # Actions → Release → Run workflow → version (e.g. 0.1.0), or push a tag v*.
-# Builds the firmware, creates the tag and the GitHub release with notes and
-# the flashable image.
+# Builds the firmware, creates the tag and the GitHub release with notes, the
+# flashable merged image, the app-only image the cloud serves for updates
+# (ADR 0006) and SHA256SUMS for both.
 on:
   workflow_call:
     inputs:
@@ -48,6 +49,9 @@ jobs:
           v="${{ steps.v.outputs.tag }}"
           sed -i "s/#define FIRMWARE_VERSION \".*\"/#define FIRMWARE_VERSION \"${v#v}\"/" firmware/main/main.c
           grep -n FIRMWARE_VERSION firmware/main/main.c | head -1
+          # ESP-IDF takes PROJECT_VER (esp_app_desc_t.version) from version.txt; without it the build
+          # runs git describe before the tag exists and reports the previous tag plus "-dirty".
+          printf '%s\n' "$v" > firmware/version.txt
       - name: Cloud address for self-registration
         if: ${{ vars.CUBE_CLOUD_URL != '' }}
         env:
@@ -67,6 +71,9 @@ jobs:
         run: |
           mkdir -p dist
           sudo cp firmware/build/merged-binary.bin "dist/bluebox-cube-${TAG}.bin"
+          # App only, for the cloud to stream into an OTA slot (ADR 0006); it must fit one (0x600000).
+          sudo cp firmware/build/bluebox-cube.bin "dist/bluebox-cube-${TAG}-app.bin"
+          [ "$(stat -c %s "dist/bluebox-cube-${TAG}-app.bin")" -le 6291456 ] || { echo "app image larger than an OTA slot"; exit 1; }
           sudo chown -R "$(id -u)" dist
           (cd dist && sha256sum ./*.bin > SHA256SUMS)
           pre=""; case "$TAG" in v0.*|*-*) pre="--prerelease";; esac

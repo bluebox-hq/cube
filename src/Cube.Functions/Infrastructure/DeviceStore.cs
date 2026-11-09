@@ -79,7 +79,13 @@ public sealed class HoldToken : ITableEntity
     public ETag ETag { get; set; }
 }
 
-public sealed class DeviceStore(TableServiceClient tables)
+/// <summary>Reading one device record; the seam the device-authenticated endpoints are tested through.</summary>
+public interface IDeviceRecords
+{
+    Task<DeviceRecord?> GetAsync(string deviceId, CancellationToken ct);
+}
+
+public sealed class DeviceStore(TableServiceClient tables) : IDeviceRecords
 {
     private const string TableName = "cube";
 

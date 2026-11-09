@@ -26,7 +26,11 @@ public sealed class GitHubAppAuth(string appId, string privateKeyPem) : IDisposa
         return $"{header}.{payload}.{signature}";
     }
 
-    public async Task<GitHubClient> ForInstallationAsync(long installationId, CancellationToken ct)
+    public async Task<GitHubClient> ForInstallationAsync(long installationId, CancellationToken ct) =>
+        new(new ProductHeaderValue("bluebox-cube")) { Credentials = new Credentials(await InstallationTokenAsync(installationId, ct)) };
+
+    /// <summary>The raw installation token, for REST calls Octokit cannot stream (release assets).</summary>
+    public async Task<string> InstallationTokenAsync(long installationId, CancellationToken ct)
     {
         (string Token, DateTimeOffset ExpiresAt) entry;
         await gate.WaitAsync(ct);
@@ -45,7 +49,7 @@ public sealed class GitHubAppAuth(string appId, string privateKeyPem) : IDisposa
             gate.Release();
         }
 
-        return new GitHubClient(new ProductHeaderValue("bluebox-cube")) { Credentials = new Credentials(entry.Token) };
+        return entry.Token;
     }
 
     public void Dispose() => gate.Dispose();
