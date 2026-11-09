@@ -13,6 +13,11 @@ public sealed class GitHubAppAuth(string appId, string privateKeyPem) : IDisposa
 
     public string CreateAppJwt(DateTimeOffset now)
     {
+        if (string.IsNullOrWhiteSpace(appId))
+        {
+            throw new GitHubAppNotConfiguredException();
+        }
+
         using var rsa = RSA.Create();
         rsa.ImportFromPem(privateKeyPem);
         var header = Base64Url(JsonSerializer.SerializeToUtf8Bytes(new { alg = "RS256", typ = "JWT" }));
@@ -47,3 +52,6 @@ public sealed class GitHubAppAuth(string appId, string privateKeyPem) : IDisposa
 
     private static string Base64Url(byte[] bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 }
+
+/// <summary>GitHub__AppId is empty: GitHub would only answer "Bad credentials", which says nothing about the cause.</summary>
+public sealed class GitHubAppNotConfiguredException() : InvalidOperationException("GitHub__AppId is not set.");

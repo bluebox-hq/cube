@@ -55,15 +55,30 @@ public sealed class PairingFunctions(DeviceStore store, TwinWriter twin, SecretC
         }
 
         var claim = await JsonSerializer.DeserializeAsync<ClaimRequest>(request.Body, Json, ct);
-        if (claim is null || string.IsNullOrWhiteSpace(claim.Code) || string.IsNullOrWhiteSpace(claim.BlueboxToken) || claim.GitHubInstallationId <= 0)
+        if (claim is null || string.IsNullOrWhiteSpace(claim.Code) || string.IsNullOrWhiteSpace(claim.BlueboxToken) || string.IsNullOrWhiteSpace(claim.GitHubLogin) || claim.GitHubInstallationId <= 0)
         {
-            return new BadRequestObjectResult(new { error = "code, blueboxToken and gitHubInstallationId are required" });
+            return new BadRequestObjectResult(new { error = "Fill in the code from the cube, the Bluebox access token, your GitHub login and the GitHub App installation id." });
         }
 
+        try
+        {
+            return await ClaimAsync(principal, claim, ct);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            // The page shows one sentence the owner can act on; the exception itself goes to the log only.
+            var (status, message) = PairingErrors.Describe(e, claim.GitHubInstallationId);
+            log.LogError(e, "Pairing claim failed with {Status}: {Reason}", status, message);
+            return new ObjectResult(new { error = message }) { StatusCode = status };
+        }
+    }
+
+    private async Task<IActionResult> ClaimAsync(ClientPrincipal principal, ClaimRequest claim, CancellationToken ct)
+    {
         var device = await store.FindByPairingCodeAsync(claim.Code.Trim().ToUpperInvariant(), ct);
         if (device is null || device.PairingCodeExpiresAt < DateTimeOffset.UtcNow)
         {
-            return new NotFoundObjectResult(new { error = "unknown or expired code" });
+            return new NotFoundObjectResult(new { error = "That code is not known or has expired. Use the code the cube shows now; it changes every ten minutes." });
         }
 
         // Verify the GitHub installation belongs to the signed-in user's login before trusting it.
@@ -72,7 +87,7 @@ public sealed class PairingFunctions(DeviceStore store, TwinWriter twin, SecretC
         var repos = await gh.GitHubApps.Installation.GetAllRepositoriesForCurrent();
         if (repos.TotalCount == 0)
         {
-            return new BadRequestObjectResult(new { error = "the GitHub App has no repositories on that installation" });
+            return new BadRequestObjectResult(new { error = "The GitHub App has no repositories on that installation. Give it at least one repository on github.com/settings/installations, then pair again." });
         }
 
         if (device.PendingKeyHash is not null)
@@ -117,10 +132,22 @@ public sealed class PairingFunctions(DeviceStore store, TwinWriter twin, SecretC
         device.AwaySince = DateTimeOffset.UtcNow;
         await store.UpsertAsync(device, ct);
         await twin.WritePairingAsync(device.DeviceId, null, null, ct);
-        await refresh.RunAsync(device, ct);
-
         log.LogInformation("Paired {DeviceId} to {Owner}", device.DeviceId, device.OwnerLogin);
-        return new OkObjectResult(new { deviceId = device.DeviceId, dynatrace = device.DynatraceConnected });
+
+        // The cube is paired from here on. A first refresh that fails is retried by the poll timer
+        // every minute, so it must not turn a finished pairing into an error page.
+        string? warning = null;
+        try
+        {
+            await refresh.RunAsync(device, ct);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            log.LogWarning(e, "First refresh after pairing failed for {DeviceId}", device.DeviceId);
+            warning = "The first data refresh failed; the cloud tries again every minute.";
+        }
+
+        return new OkObjectResult(new { deviceId = device.DeviceId, dynatrace = device.DynatraceConnected, warning });
     }
 
     /// <summary>6 characters from an unambiguous alphabet, shown as XXX-XXX on the cube.</summary>

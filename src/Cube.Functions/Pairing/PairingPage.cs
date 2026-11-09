@@ -75,12 +75,15 @@ public sealed partial class PairingPage
           const v=id=>document.getElementById(id).value.trim();
           const body={code:v('code').toUpperCase(),blueboxToken:v('token'),gitHubLogin:v('login'),gitHubInstallationId:Number(v('inst'))};
           if(v('wsid'))body.blueboxWorkspaceId=v('wsid');if(v('wsname'))body.blueboxWorkspaceName=v('wsname');
+          const plain=s=>s===401||s===403?'Your sign-in has expired. Reload this page, sign in and pair again.'
+            :s>=500?'The cloud could not finish pairing (HTTP '+s+'). Wait a minute and try again.'
+            :'The cloud did not accept the request (HTTP '+s+'). Check the fields and try again.';
           try{
             const r=await fetch('/api/pair/claim',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
             const j=await r.json().catch(()=>({}));
-            if(r.ok){out.className='ok';out.textContent='Paired '+j.deviceId+'. Look at the cube.';f.reset();}
-            else{out.className='err';out.textContent=j.error||('HTTP '+r.status);go.disabled=false;}
-          }catch(err){out.className='err';out.textContent=String(err);go.disabled=false;}
+            if(r.ok){out.className='ok';out.textContent='Paired '+j.deviceId+'. Look at the cube.'+(j.warning?' '+j.warning:'');f.reset();}
+            else{out.className='err';out.textContent=j.error||plain(r.status);go.disabled=false;}
+          }catch(err){out.className='err';out.textContent='Could not reach the cloud. Check your connection and try again.';go.disabled=false;}
         });
         </script>
         </body>
