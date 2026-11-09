@@ -35,8 +35,13 @@ typedef struct {
     cs_led_pattern_t pattern;
 } cs_led_t;
 
+// `sources.<name>.status`. Anything but "ok" or "not_connected" (an error, an unknown value, or no
+// entry at all although the contract requires one) is CS_SOURCE_ERROR.
+typedef enum { CS_SOURCE_ERROR, CS_SOURCE_OK, CS_SOURCE_NOT_CONNECTED } cs_source_status_t;
+
 typedef struct {
     bool ok;
+    cs_source_status_t status;
     time_t last_ok_at;
 } cs_source_t;
 

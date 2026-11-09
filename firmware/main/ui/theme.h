@@ -34,6 +34,7 @@
 #define C_BLUE_PALE 0x73A8FF
 #define C_BLUE_BTN 0x1F4FD6
 #define C_BLUE_FILL 0x172E6E
+#define C_BLUE_FILL_DEEP 0x0B1440 // the cube drawing on the waiting screen
 #define C_BLUE_TEXT 0xA9C2FF
 #define C_NEW_BAR 0x2E7BFF
 

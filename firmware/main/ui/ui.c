@@ -573,8 +573,7 @@ static screen_t build_content(lv_obj_t *parent)
     }
     if (!settle_current()) {
         set_screen_id("empty");
-        return screen_message(
-            parent, LV_SYMBOL_REFRESH, C_MUTED, "Nothing yet", "The cloud has not sent data for any screen.");
+        return screen_waiting(parent, &s_state);
     }
     theme_set_context(ctx_theme(s_ctx));
     screen_t sc;
@@ -1009,7 +1008,9 @@ static void on_timer(lv_timer_t *t)
     if (++ticks % 60 == 0) {
         if (s_asleep) {
             sleep_nudge();
-        } else if (s_phase == UI_PHASE_LIVE && s_detail == DETAIL_NONE && !s_holding) {
+        } else if (s_phase == UI_PHASE_LIVE && s_detail == DETAIL_NONE && !s_holding &&
+            strcmp(s_screen_id, "empty") != 0) {
+            // The waiting screen shows no ages; rebuilding it would only restart its animations.
             render(0);
         }
     }
