@@ -643,7 +643,7 @@ screen_t screen_prs(lv_obj_t *parent, const cube_state_t *s, lv_event_cb_t on_ro
 
 static void check_line(lv_obj_t *root, int y, bool ok, const char *text)
 {
-    char buf[64];
+    char buf[112];
     snprintf(buf, sizeof(buf), "%s  %s", ok ? LV_SYMBOL_OK : LV_SYMBOL_MINUS, text);
     theme_center(root, buf, T_BODY, ok ? C_GREEN_TEXT : C_MUTED, y);
 }
