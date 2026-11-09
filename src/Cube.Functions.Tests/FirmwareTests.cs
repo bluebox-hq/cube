@@ -275,6 +275,22 @@ public sealed class FirmwareFunctionsTests
     }
 
     [Fact]
+    public async Task Image_that_github_drops_before_the_first_byte_is_a_json_502()
+    {
+        var fake = new FakeReleases(FakeReleases.Release("v0.11.0", prerelease: true)) { ImageBody = () => new BrokenStream(stall: false) };
+        var request = Request();
+
+        var result = await Functions(fake).Image(request, DeviceId, "v0.11.0", TestContext.Current.CancellationToken);
+
+        Assert.Equal(502, Status(result));
+        var response = request.HttpContext.Response;
+        Assert.Null(response.ContentType);
+        Assert.Null(response.ContentLength);
+        Assert.False(response.Headers.ContainsKey("Cache-Control"));
+        Assert.Equal(0, response.Body.Length);
+    }
+
+    [Fact]
     public async Task Image_forwards_a_range()
     {
         var fake = new FakeReleases(FakeReleases.Release("v0.11.0", prerelease: true));
@@ -462,6 +478,9 @@ internal sealed class FakeReleases(params FirmwareRelease[] releases) : IFirmwar
 
     public string? LastRange { get; private set; }
 
+    /// <summary>Replaces the image body (full downloads only); its length is still announced as the image's.</summary>
+    public Func<Stream>? ImageBody { get; init; }
+
     public static byte[] Image(string tag) => Encoding.ASCII.GetBytes(string.Concat(Enumerable.Repeat($"image {tag};", 200)));
 
     public static FirmwareRelease Release(string tag, bool prerelease, bool app = true)
@@ -513,6 +532,13 @@ internal sealed class FakeReleases(params FirmwareRelease[] releases) : IFirmwar
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.PartialContent) { Content = content });
             }
 
+            if (ImageBody is not null)
+            {
+                var stream = new StreamContent(ImageBody());
+                stream.Headers.ContentLength = image.Length;
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = stream });
+            }
+
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(image) });
         }
 
@@ -520,6 +546,46 @@ internal sealed class FakeReleases(params FirmwareRelease[] releases) : IFirmwar
     }
 
     private static string Hex(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+}
+
+/// <summary>A body GitHub never delivers: the first read either fails as a dropped connection or stalls until cancelled.</summary>
+internal sealed class BrokenStream(bool stall) : Stream
+{
+    public override bool CanRead => true;
+
+    public override bool CanSeek => false;
+
+    public override bool CanWrite => false;
+
+    public override long Length => throw new NotSupportedException();
+
+    public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+    public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+    {
+        if (!stall)
+        {
+            throw new IOException("The response ended prematurely.");
+        }
+
+        await Task.Delay(Timeout.Infinite, cancellationToken);
+        return 0;
+    }
+
+    public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+        ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+    public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+    public override void Flush()
+    {
+    }
+
+    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+    public override void SetLength(long value) => throw new NotSupportedException();
+
+    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
 }
 
 internal sealed class ManualTime : TimeProvider

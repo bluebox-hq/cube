@@ -183,21 +183,32 @@ public sealed class FirmwareFunctions(IDeviceRecords devices, FirmwareCatalog ca
         catch (Exception e) when (e is FirmwareNotConfiguredException or GitHubAppNotConfiguredException || e is RequestFailedException { Status: 404 })
         {
             log.LogError(e, "Firmware updates are not configured (cube {DeviceId})", deviceId);
-            return Error(HttpStatusCode.ServiceUnavailable, "firmware updates are not configured in this cloud");
+            return Failed(request, HttpStatusCode.ServiceUnavailable, "firmware updates are not configured in this cloud");
         }
         catch (Exception e) when (e is FirmwareSourceException or FirmwareReleaseUnusableException or HttpRequestException or IOException or RequestFailedException or Octokit.ApiException
             || (e is OperationCanceledException && !ct.IsCancellationRequested))
         {
             // An HttpClient timeout is an OperationCanceledException too; only the cube going away is a real cancellation.
             log.LogError(e, "Firmware request from {DeviceId} failed upstream", deviceId);
-            if (request.HttpContext.Response.HasStarted)
-            {
-                request.HttpContext.Abort();
-                return new EmptyResult();
-            }
-
-            return Error(HttpStatusCode.BadGateway, "GitHub did not deliver the release; try again later");
+            return Failed(request, HttpStatusCode.BadGateway, "GitHub did not deliver the release; try again later");
         }
+    }
+
+    /// <summary>
+    /// The JSON error, on a clean response: <see cref="Image"/> may already have set the status, content type and
+    /// length of the image. Once the response has started, cutting the connection is the only way to tell the cube.
+    /// </summary>
+    private static IActionResult Failed(HttpRequest request, HttpStatusCode status, string message)
+    {
+        var response = request.HttpContext.Response;
+        if (response.HasStarted)
+        {
+            request.HttpContext.Abort();
+            return new EmptyResult();
+        }
+
+        response.Clear();
+        return Error(status, message);
     }
 
     private static ObjectResult Error(HttpStatusCode status, string message) => new(new { error = message }) { StatusCode = (int)status };
