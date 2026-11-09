@@ -6,10 +6,16 @@ using Microsoft.Extensions.Logging;
 
 namespace Cube.Functions.Functions;
 
-/// <summary>One poll cycle for one device: read sources, project, write the twin if it changed.</summary>
+/// <summary>
+/// One poll cycle for one device: read sources, project, write the twin if it changed. The last good
+/// snapshot of every source is kept per device and pairing (<see cref="LastGoodCache"/>), in memory: a
+/// restarted host starts without it and shows the source as failed until it answers.
+/// </summary>
 public sealed class Refresh(SourceFactory sources, TwinWriter twin, ILogger<Refresh> log)
 {
     private static readonly TimeSpan InvestigationsWindow = TimeSpan.FromDays(30);
+
+    private readonly LastGoodCache lastGood = new();
 
     public async Task RunAsync(DeviceRecord device, CancellationToken ct)
     {
@@ -34,7 +40,7 @@ public sealed class Refresh(SourceFactory sources, TwinWriter twin, ILogger<Refr
         {
             dt = await sources.DynatraceAsync(device, ct);
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (Exception e) when (!(e is OperationCanceledException && ct.IsCancellationRequested))
         {
             log.LogWarning(e, "dynatrace credentials unreadable for {DeviceId}", device.DeviceId);
             dynatrace = SourceResult.Failed<DynatraceSnapshot>();
@@ -55,12 +61,16 @@ public sealed class Refresh(SourceFactory sources, TwinWriter twin, ILogger<Refr
     {
         try
         {
-            return SourceResult.Ok(await read(), now);
+            var value = await read();
+            lastGood.Remember(device, name, value, now);
+            return SourceResult.Ok(value, now);
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        // An HTTP timeout is a TaskCanceledException too; only the invocation's own cancellation propagates.
+        catch (Exception e) when (!(e is OperationCanceledException && ct.IsCancellationRequested))
         {
-            log.LogWarning(e, "{Source} poll failed for {DeviceId}", name, device.DeviceId);
-            return SourceResult.Failed<T>();
+            var kept = lastGood.TryGet<T>(device, name, out var previous, out var at);
+            log.LogWarning(e, "{Source} poll failed for {DeviceId} ({Error}); last good read {LastOkAt}", name, device.DeviceId, e.GetType().Name, kept ? at.ToString("O") : "none");
+            return kept ? SourceResult.Failed(at, previous) : SourceResult.Failed<T>();
         }
     }
 }
