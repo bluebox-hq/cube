@@ -119,6 +119,22 @@ public sealed class PairingFunctions(DeviceStore store, TwinWriter twin, SecretC
             await secrets.StartDeleteSecretAsync(SecretNames.PendingDeviceKey(device.DeviceId), ct);
         }
 
+        // A cube that changes hands must not carry the previous owner's per-device credentials
+        // into the new owner's claim. Overrides supplied now are written below; the rest go.
+        var newOwner = device.OwnerId is not null && !string.Equals(device.OwnerId, principal.ObjectId, StringComparison.OrdinalIgnoreCase);
+        if (newOwner)
+        {
+            if (!hasToken)
+            {
+                await ForgetSecretAsync(SecretNames.BlueboxToken(device.DeviceId), ct);
+            }
+
+            await ForgetSecretAsync(SecretNames.DynatraceUrl(device.DeviceId), ct);
+            await ForgetSecretAsync(SecretNames.DynatraceCredential(device.DeviceId), ct);
+            device.DynatraceConnected = false;
+            log.LogInformation("Device {DeviceId} changes owner; previous per-device credentials removed", device.DeviceId);
+        }
+
         // A per-cube token overrides the cloud's; without one the cube uses the install-level secret.
         if (hasToken)
         {
@@ -173,6 +189,18 @@ public sealed class PairingFunctions(DeviceStore store, TwinWriter twin, SecretC
     }
 
     private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    /// <summary>Deletes a per-device secret if it exists; a missing one is fine.</summary>
+    private async Task ForgetSecretAsync(string name, CancellationToken ct)
+    {
+        try
+        {
+            await secrets.StartDeleteSecretAsync(name, ct);
+        }
+        catch (Azure.RequestFailedException e) when (e.Status == 404)
+        {
+        }
+    }
 
     /// <summary>6 characters from an unambiguous alphabet, shown as XXX-XXX on the cube.</summary>
     public static string NewCode()
