@@ -35,6 +35,7 @@ lv_obj_t *widget_spinner(lv_obj_t *parent, int size, uint32_t color);
 // Pulsing opacity animation (incident ring, autonomy arc).
 void widget_pulse(lv_obj_t *obj, uint32_t period_ms);
 // Slide a freshly created screen in from the right (+1) or left (-1) and delete `old` afterwards.
+// A slide still running from an earlier call ends first: its outgoing screen is deleted at once.
 void widget_slide_in(lv_obj_t *fresh, lv_obj_t *old, int direction);
 // Between contexts: from below (+1) or above (-1); both screens are visible while they move.
 void widget_slide_vertical(lv_obj_t *fresh, lv_obj_t *old, int direction);

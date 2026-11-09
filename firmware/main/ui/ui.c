@@ -19,6 +19,7 @@ static const char *TAG = "ui";
 #define QUIET_MS 10000 // still and untouched this long: the carousel starts
 #define CAROUSEL_TICK_MS 250
 #define SLEEP_PERIOD_MS 50 // animation and refresh period while asleep (the sleep scene moves slowly)
+#define NOTICE_LOCK_MS 2000 // a notice waits this long for the screen, then is dropped
 
 typedef enum { CTX_BLUEBOX, CTX_GITHUB, CTX_COUNT } ctx_t;
 typedef enum { DETAIL_NONE, DETAIL_REPORT_LOADING, DETAIL_REPORT, DETAIL_MERGE, DETAIL_MESSAGE } detail_t;
@@ -86,6 +87,12 @@ static void lock(void)
 {
     // The adapter treats a negative timeout as "wait forever"; 0 would fail at once.
     bsp_display_lock((uint32_t)-1);
+}
+
+// For callers that must not hang when the screen is stuck (the web panel's HTTP task).
+static bool try_lock(uint32_t timeout_ms)
+{
+    return bsp_display_lock(timeout_ms) == ESP_OK;
 }
 
 static void unlock(void)
@@ -1191,9 +1198,12 @@ static void notice_expired(lv_timer_t *t)
     }
 }
 
-void ui_show_notice(const char *title, const char *text, int seconds)
+bool ui_show_notice(const char *title, const char *text, int seconds)
 {
-    lock();
+    if (!try_lock(NOTICE_LOCK_MS)) {
+        ESP_LOGW(TAG, "screen busy - notice \"%s\" dropped", title);
+        return false;
+    }
     notice_close();
     if (seconds > 0) {
         s_notice = lv_obj_create(lv_layer_top());
@@ -1219,6 +1229,7 @@ void ui_show_notice(const char *title, const char *text, int seconds)
         lv_timer_set_repeat_count(s_notice_timer, 1);
     }
     unlock();
+    return true;
 }
 
 const char *ui_screen_id(void)

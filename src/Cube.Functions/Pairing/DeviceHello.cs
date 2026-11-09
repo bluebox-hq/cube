@@ -47,7 +47,7 @@ public sealed partial class DeviceHello(DeviceStore store, SecretClient secrets,
         // knows the device id cannot take over or unpair a cube.
         if (!Same(device.PendingKeyHash, keyHash))
         {
-            await secrets.SetSecretAsync(SecretNames.PendingDeviceKey(device.DeviceId), hello.Key, ct);
+            await VaultSecrets.SetAsync(secrets, SecretNames.PendingDeviceKey(device.DeviceId), hello.Key, ct);
             device.PendingKeyHash = keyHash;
             device.PairingCode = null;
             log.LogInformation("Cube {DeviceId} is waiting for approval", device.DeviceId);

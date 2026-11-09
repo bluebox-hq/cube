@@ -14,7 +14,11 @@ static const char *TAG = "motion";
 #define LIFT_HOLD_MS 100 // movement must last this long to be a lift
 #define STILL_MS 2000 // stillness before put_down
 #define ORIENT_SETTLE_MS 600 // new face must hold this long
-#define TILT_SETTLE_MS 500 // new in-plane gravity direction must hold this long
+// A new in-plane gravity direction must hold this long before the screen follows it. Long on
+// purpose: turning the UI redraws everything, and a cube being picked up, put down or wobbling
+// through a quarter boundary must not trigger that. The direction must also stay well inside its
+// quarter the whole time (TILT_DEAD_DEG): one sample near a diagonal restarts the count.
+#define TILT_SETTLE_MS 2000
 #define TILT_MIN_G 0.60f // in-plane gravity below this: the screen lies flat, no direction
 #define TILT_DEAD_DEG 30.f // ignore directions within this of a diagonal
 

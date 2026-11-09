@@ -248,6 +248,10 @@ static void y_exec(void *var, int32_t v)
 }
 
 // The transition in flight: the screen coming in and the one going out (deleted at the end).
+// Every new slide and every render() ends the previous transition first (widget_transition_finish),
+// so the outgoing screen is never left behind: lv_anim_start() removes an earlier animation with the
+// same var and exec_cb (lv_anim.c, remove_concurrent_anims), which used to drop the completed
+// callback that deleted it (#32).
 static lv_obj_t *s_entering, *s_leaving;
 
 static void slide_done(lv_anim_t *a)
@@ -277,6 +281,9 @@ void widget_transition_finish(void)
 
 static void slide(lv_obj_t *fresh, lv_obj_t *old, int dx, int dy, uint32_t ms)
 {
+    if (s_leaving == old || s_leaving == fresh) {
+        s_leaving = NULL; // cannot happen; never delete what we are about to animate
+    }
     widget_transition_finish();
     lv_anim_exec_xcb_t exec = dx ? x_exec : y_exec;
     int from = dx ? dx * SCREEN_W : dy * SCREEN_H;

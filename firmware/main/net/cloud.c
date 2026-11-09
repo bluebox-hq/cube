@@ -24,6 +24,7 @@ bool cloud_hello(const char *base_url, const char *device_id, const char *key, c
 {
     memset(out, 0, sizeof(*out));
     out->status = CLOUD_ERROR;
+    out->http_status = -1;
     if (!base_url || !base_url[0]) {
         strlcpy(out->error, "no cloud address", sizeof(out->error));
         return false;
@@ -57,7 +58,12 @@ bool cloud_hello(const char *base_url, const char *device_id, const char *key, c
     esp_http_client_close(c);
     esp_http_client_cleanup(c);
     ESP_LOGI(TAG, "hello -> %d", status);
+    out->http_status = status;
 
+    if (status < 0) {
+        strlcpy(out->error, "cloud did not answer", sizeof(out->error));
+        return false;
+    }
     if (status == 409) {
         out->status = CLOUD_CONFLICT;
         strlcpy(out->error, "id registered with another key", sizeof(out->error));

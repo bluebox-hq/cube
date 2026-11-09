@@ -29,14 +29,22 @@ idf.py set-target esp32s3
 idf.py build flash monitor
 ```
 
-Without ESP-IDF: every release carries `bluebox-cube-vX.Y.Z.bin` (Releases page; cut one with Actions → Release → Run workflow); between releases, every CI run on `main` uploads a `firmware` artifact (Actions → run → Artifacts). Flash the merged image with esptool only:
+Without ESP-IDF: every release carries `bluebox-cube-vX.Y.Z.bin` (Releases page; cut one with Actions → Release → Run workflow); between releases, every CI run on `main` uploads a `firmware` artifact (Actions → run → Artifacts). Flash with esptool only.
+
+To update a cube that is already set up, flash just the app. Wi-Fi, the panel password and the pairing stay:
 
 ```sh
 pip install esptool
+esptool.py --chip esp32s3 --port <COMx or /dev/ttyACM0> --baud 921600 write_flash 0x20000 bluebox-cube.bin
+```
+
+The app file is in the `firmware` CI artifact. For a new board, or to start from scratch, flash the merged image. **This erases Wi-Fi, the panel password and the pairing**, so the cube has to be set up and paired again:
+
+```sh
 esptool.py --chip esp32s3 --port <COMx or /dev/ttyACM0> --baud 921600 write_flash 0x0 merged-binary.bin
 ```
 
-If the board does not enumerate, hold BOOT while plugging USB-C in (download mode) and try again. A serial monitor at 115200 baud shows the log.
+If the board does not enumerate, hold BOOT while plugging USB-C in (download mode) and try again. Do not hold BOOT on a running cube: 5 s is a factory reset. A serial monitor at 115200 baud shows the log.
 
 Managed components are resolved from the ESP Component Registry (`main/idf_component.yml`). CI builds with `espressif/esp-idf-ci-action` (`.github/workflows/ci.yml`). Format with `clang-format -i $(git ls-files 'firmware/**/*.[ch]')`.
 
