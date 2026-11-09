@@ -66,7 +66,8 @@ typedef struct {
 #define C_CTX_GH_RING 0x4A4D57
 #define C_CTX_GH_DOT 0xC9CDD6
 #define C_CTX_GH_DOT_OFF 0x2E3038
-// Claude / coding-agent context. Not shown yet: its data is not in the contract (needs an ADR).
+// Coding agents context (ADR 0007, `agents` in the twin). A session waiting for the owner is C_AMBER,
+// a failed one C_RED.
 #define C_CTX_AGENT_BG 0x1C0C03
 #define C_CTX_AGENT_RING 0xE8692A
 #define C_CTX_AGENT_TEXT2 0xC2B5AA

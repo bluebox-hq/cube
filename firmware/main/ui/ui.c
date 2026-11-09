@@ -21,7 +21,7 @@ static const char *TAG = "ui";
 #define SLEEP_PERIOD_MS 50 // animation and refresh period while asleep (the sleep scene moves slowly)
 #define NOTICE_LOCK_MS 2000 // a notice waits this long for the screen, then is dropped
 
-typedef enum { CTX_BLUEBOX, CTX_GITHUB, CTX_COUNT } ctx_t;
+typedef enum { CTX_BLUEBOX, CTX_GITHUB, CTX_AGENTS, CTX_COUNT } ctx_t;
 typedef enum { DETAIL_NONE, DETAIL_REPORT_LOADING, DETAIL_REPORT, DETAIL_MERGE, DETAIL_MESSAGE } detail_t;
 
 // The screens of each context, in swipe order. Screens without cloud data are skipped.
@@ -35,12 +35,14 @@ typedef enum {
     SCR_HISTORY,
     SCR_PRS,
     SCR_ISSUES,
+    SCR_AGENTS, // coding agents (ADR 0007)
 } scr_t;
 
 #define CTX_MAX 6
 static const scr_t CTX_SCREENS[CTX_COUNT][CTX_MAX] = {
     {SCR_PICKUP, SCR_INVESTIGATIONS, SCR_ROUTINES, SCR_FINDINGS, SCR_ENVIRONMENT, SCR_HISTORY},
     {SCR_PRS, SCR_ISSUES, SCR_NONE, SCR_NONE, SCR_NONE, SCR_NONE},
+    {SCR_AGENTS, SCR_NONE, SCR_NONE, SCR_NONE, SCR_NONE, SCR_NONE},
 };
 
 static ui_handlers_t s_h;
@@ -48,7 +50,7 @@ static ui_phase_t s_phase = UI_PHASE_BOOT;
 static cube_state_t s_state;
 static bool s_have_state;
 static ctx_t s_ctx = CTX_BLUEBOX;
-static scr_t s_cur[CTX_COUNT] = {SCR_PICKUP, SCR_PRS}; // the screen shown in each context
+static scr_t s_cur[CTX_COUNT] = {SCR_PICKUP, SCR_PRS, SCR_AGENTS}; // the screen shown in each context
 
 // Carousel and sleep.
 static bool s_carousel; // advancing on its own
@@ -164,6 +166,8 @@ static bool has_data(scr_t k)
         return screen_has_data_prs(&s_state);
     case SCR_ISSUES:
         return screen_has_data_issues(&s_state);
+    case SCR_AGENTS:
+        return screen_has_data_agents(&s_state);
     default:
         return false;
     }
@@ -183,7 +187,7 @@ static int ctx_list(ctx_t c, scr_t out[CTX_MAX])
 
 static ctx_t ctx_of(scr_t k)
 {
-    return k >= SCR_PRS ? CTX_GITHUB : CTX_BLUEBOX;
+    return k >= SCR_AGENTS ? CTX_AGENTS : k >= SCR_PRS ? CTX_GITHUB : CTX_BLUEBOX;
 }
 
 static int index_in(const scr_t *list, int n, scr_t k)
@@ -253,21 +257,23 @@ static bool step_screen(int dir)
     return true;
 }
 
-// The other context, if it has any screen.
-static bool step_context(void)
+// The next (+1) or previous (-1) context that has any screen; contexts without data are skipped.
+static bool step_context(int dir)
 {
-    ctx_t other = (ctx_t)((s_ctx + 1) % CTX_COUNT);
     scr_t list[CTX_MAX];
-    if (ctx_list(other, list) == 0) {
-        return false;
+    for (int c = 1; c < CTX_COUNT; c++) {
+        ctx_t other = (ctx_t)((s_ctx + dir * c + CTX_COUNT) % CTX_COUNT);
+        if (ctx_list(other, list) > 0) {
+            s_ctx = other;
+            return settle_current();
+        }
     }
-    s_ctx = other;
-    return settle_current();
+    return false;
 }
 
 static const theme_ctx_t *ctx_theme(ctx_t c)
 {
-    return c == CTX_GITHUB ? &THEME_CTX_GITHUB : &THEME_CTX_BLUEBOX;
+    return c == CTX_AGENTS ? &THEME_CTX_AGENT : c == CTX_GITHUB ? &THEME_CTX_GITHUB : &THEME_CTX_BLUEBOX;
 }
 
 // ------------------------------------------------------------------ hold to merge
@@ -485,7 +491,7 @@ static void on_gesture(lv_event_t *e)
         break;
     case LV_DIR_TOP:
     case LV_DIR_BOTTOM:
-        if (step_context()) {
+        if (step_context(dir == LV_DIR_TOP ? 1 : -1)) {
             render(dir == LV_DIR_TOP ? SLIDE_UP : SLIDE_DOWN);
         }
         break;
@@ -600,6 +606,10 @@ static screen_t build_content(lv_obj_t *parent)
     case SCR_PRS:
         set_screen_id("prs");
         sc = screen_prs(parent, &s_state, on_pr_row);
+        break;
+    case SCR_AGENTS:
+        set_screen_id("agents");
+        sc = screen_agents(parent, &s_state, now);
         break;
     default:
         set_screen_id("issues");
@@ -889,7 +899,30 @@ static uint32_t signature(const cube_state_t *s)
         h = fnv_int(h, s->github.issues[i].number);
         h = fnv_str(h, s->github.issues[i].kind);
     }
-    return h;
+    // Agents: sessions coming, going and changing state; not the tool of the moment, and not their order
+    // (the cloud re-sorts busy sessions by their last event). Summing per-session hashes ignores the order.
+    h = fnv_int(h, s->agents.waiting);
+    h = fnv_int(h, s->agents.failed);
+    uint32_t sessions = 0;
+    for (int i = 0; i < s->agents.count; i++) {
+        sessions += fnv_str(fnv_str(2166136261u, s->agents.items[i].id), s->agents.items[i].state);
+    }
+    return fnv(h, &sessions, sizeof(sessions));
+}
+
+// The session started waiting for the owner since `prev` (new, or in another state before).
+static bool agent_newly_waiting(const cube_state_t *prev, const cs_agent_t *a)
+{
+    if (!cube_state_agent_needs_owner(a)) {
+        return false;
+    }
+    for (int i = 0; i < prev->agents.count; i++) {
+        const cs_agent_t *p = &prev->agents.items[i];
+        if (!strcmp(p->id, a->id)) {
+            return strcmp(p->state, a->state) != 0;
+        }
+    }
+    return true;
 }
 
 static bool had_investigation(const cube_state_t *prev, const char *id)
@@ -913,10 +946,19 @@ static bool had_issue(const cube_state_t *prev, const cs_issue_t *it)
     return false;
 }
 
-// The screen of something new that waits for the owner, as the cloud marks it: a new investigation,
-// a new finding, a PR whose review was requested. SCR_NONE when nothing like that arrived.
+// The screen of something new that waits for the owner, as the cloud marks it: a coding agent that
+// needs approval, an answer or a review, a new investigation, a new finding, a PR whose review was
+// requested. SCR_NONE when nothing like that arrived.
 static scr_t needs_owner(const cube_state_t *prev, const cube_state_t *next)
 {
+    if (screen_has_data_agents(next)) {
+        // A blocked agent first: it does nothing until the owner answers.
+        for (int i = 0; i < next->agents.count; i++) {
+            if (agent_newly_waiting(prev, &next->agents.items[i])) {
+                return SCR_AGENTS;
+            }
+        }
+    }
     for (int i = 0; i < next->investigations.count; i++) {
         const cs_investigation_t *it = &next->investigations.items[i];
         if (it->is_new && !had_investigation(prev, it->id)) {
