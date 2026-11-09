@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using Cube.Core.Projection;
 using Cube.Core.Sources;
 using Cube.Functions.Infrastructure;
@@ -9,14 +8,14 @@ namespace Cube.Functions.Functions;
 
 /// <summary>
 /// One poll cycle for one device: read sources, project, write the twin if it changed. The last good
-/// snapshot of every source is kept per device (contracts/sources.md: "last good state kept with its
-/// timestamp"), in memory: a restarted host starts without it and shows the source as failed until it answers.
+/// snapshot of every source is kept per device and pairing (<see cref="LastGoodCache"/>), in memory: a
+/// restarted host starts without it and shows the source as failed until it answers.
 /// </summary>
 public sealed class Refresh(SourceFactory sources, TwinWriter twin, ILogger<Refresh> log)
 {
     private static readonly TimeSpan InvestigationsWindow = TimeSpan.FromDays(30);
 
-    private readonly ConcurrentDictionary<(string DeviceId, string Source, string Pairing), (object Value, DateTimeOffset At)> lastGood = new();
+    private readonly LastGoodCache lastGood = new();
 
     public async Task RunAsync(DeviceRecord device, CancellationToken ct)
     {
@@ -60,24 +59,18 @@ public sealed class Refresh(SourceFactory sources, TwinWriter twin, ILogger<Refr
     private async Task<SourceResult<T>> Poll<T>(DeviceRecord device, DateTimeOffset now, Func<Task<T>> read, string name, CancellationToken ct)
         where T : class
     {
-        var key = (device.DeviceId, name, PairingScope(device));
         try
         {
             var value = await read();
-            // Timer and webhook refreshes can overlap; a slower, older read must not replace a newer one.
-            lastGood.AddOrUpdate(key, (value, now), (_, existing) => existing.At > now ? existing : (value, now));
+            lastGood.Remember(device, name, value, now);
             return SourceResult.Ok(value, now);
         }
         // An HTTP timeout is a TaskCanceledException too; only the invocation's own cancellation propagates.
         catch (Exception e) when (!(e is OperationCanceledException && ct.IsCancellationRequested))
         {
-            var last = lastGood.TryGetValue(key, out var entry) ? entry : default;
-            log.LogWarning(e, "{Source} poll failed for {DeviceId} ({Error}); last good read {LastOkAt}", name, device.DeviceId, e.GetType().Name, last.Value is null ? "none" : last.At.ToString("O"));
-            return last.Value is T previous ? SourceResult.Failed(last.At, previous) : SourceResult.Failed<T>();
+            var kept = lastGood.TryGet<T>(device, name, out var previous, out var at);
+            log.LogWarning(e, "{Source} poll failed for {DeviceId} ({Error}); last good read {LastOkAt}", name, device.DeviceId, e.GetType().Name, kept ? at.ToString("O") : "none");
+            return kept ? SourceResult.Failed(at, previous) : SourceResult.Failed<T>();
         }
     }
-
-    /// <summary>Everything that decides whose data a source returns: after a new owner, installation or workspace the old snapshot is never used.</summary>
-    private static string PairingScope(DeviceRecord device) =>
-        $"{device.OwnerId}|{device.GitHubInstallationId}|{device.BlueboxWorkspaceId}";
 }
