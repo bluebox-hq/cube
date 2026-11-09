@@ -728,6 +728,161 @@ screen_t screen_issues(lv_obj_t *parent, const cube_state_t *s, time_t now)
     return sc;
 }
 
+// ---------------------------------------------------------------- coding agents (ADR 0007)
+
+#define MARK_W 30
+#define BREATH_MS 1200 // one way; a full breath is 2.4 s
+
+static void scale_exec(void *var, int32_t v)
+{
+    lv_obj_set_style_transform_scale(var, v, 0);
+}
+
+// The hero of a session waiting for the owner breathes: scale 1 -> 1.05 and back, every 2.4 s.
+static void breathe(lv_obj_t *label)
+{
+    lv_obj_set_style_transform_pivot_x(label, SAFE_W / 2, 0);
+    lv_obj_set_style_transform_pivot_y(label, lv_font_get_line_height(T_HERO) / 2, 0);
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, label);
+    lv_anim_set_exec_cb(&a, scale_exec);
+    lv_anim_set_values(&a, LV_SCALE_NONE, LV_SCALE_NONE * 105 / 100);
+    lv_anim_set_duration(&a, BREATH_MS);
+    lv_anim_set_reverse_duration(&a, BREATH_MS);
+    lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
+    lv_anim_set_path_cb(&a, lv_anim_path_ease_in_out);
+    lv_anim_start(&a);
+}
+
+// State icon: amber for what waits for the owner, the usual colours otherwise.
+static void agent_icon(lv_obj_t *row, const char *state, int line1)
+{
+    const char *sym = NULL;
+    uint32_t color = C_MUTED;
+    if (!strcmp(state, "working")) {
+        lv_obj_t *sp = widget_spinner(row, 26, C_TEXT);
+        lv_obj_set_pos(sp, 16, 8 + (line1 - 26) / 2);
+        return;
+    }
+    if (!strcmp(state, "needs_answer")) {
+        // A question mark in a circle (no such symbol in the built-in font).
+        lv_obj_t *ring = theme_box(row, 12, 8 + (line1 - MARK_W) / 2, MARK_W, MARK_W);
+        lv_obj_set_style_radius(ring, LV_RADIUS_CIRCLE, 0);
+        lv_obj_set_style_border_color(ring, C(C_AMBER), 0);
+        lv_obj_set_style_border_width(ring, 3, 0);
+        lv_obj_set_style_border_opa(ring, LV_OPA_COVER, 0);
+        lv_obj_center(theme_label(ring, "?", T_BODY, C_AMBER));
+        return;
+    }
+    if (!strcmp(state, "needs_approval")) {
+        sym = LV_SYMBOL_WARNING;
+        color = C_AMBER;
+    } else if (!strcmp(state, "needs_review")) {
+        sym = LV_SYMBOL_EYE_OPEN;
+        color = C_AMBER;
+    } else if (!strcmp(state, "done")) {
+        sym = LV_SYMBOL_OK;
+        color = C_GREEN;
+    } else if (!strcmp(state, "failed")) {
+        sym = LV_SYMBOL_CLOSE;
+        color = C_RED;
+    } else {
+        sym = LV_SYMBOL_MINUS;
+        color = theme_context()->secondary;
+    }
+    lv_obj_set_pos(theme_label(row, sym, T_PRIMARY, color), 12, 8);
+}
+
+// Which agent: a generic letter in a rounded square (C = Claude Code, G = GitHub Copilot). No logos.
+static void agent_mark(lv_obj_t *row, const char *source, int x, int y)
+{
+    lv_obj_t *m = theme_box(row, x, y, MARK_W, MARK_W);
+    lv_obj_set_style_radius(m, 7, 0);
+    lv_obj_set_style_border_color(m, C(theme_context()->secondary), 0);
+    lv_obj_set_style_border_width(m, 2, 0);
+    lv_obj_set_style_border_opa(m, LV_OPA_COVER, 0);
+    lv_obj_center(theme_label(m, !strcmp(source, "copilot") ? "G" : "C", T_BODY, theme_context()->secondary));
+}
+
+static const char *agent_state_text(const char *state)
+{
+    static const char *const MAP[][2] = {{"needs_approval", "approve"}, {"needs_answer", "answer"},
+        {"needs_review", "review"}, {"working", "working"}, {"done", "done"}, {"failed", "failed"},
+        {"idle", "idle"}};
+    for (size_t i = 0; i < sizeof(MAP) / sizeof(MAP[0]); i++) {
+        if (!strcmp(state, MAP[i][0])) {
+            return MAP[i][1];
+        }
+    }
+    return state;
+}
+
+// A large row like widget_row: state icon, source mark and project, then "approve - 2 min - Bash".
+static void agent_row(lv_obj_t *root, int y, const cs_agent_t *a, time_t now)
+{
+    lv_obj_t *row = theme_box(root, SAFE_X, y, SAFE_W, ROW_H);
+    int line1 = lv_font_get_line_height(T_PRIMARY);
+    int x = 52;
+    agent_icon(row, a->state, line1);
+    agent_mark(row, a->source, x, 8 + (line1 - MARK_W) / 2);
+    lv_obj_set_pos(
+        theme_line(row, a->project, T_PRIMARY, C_TEXT, SAFE_W - x - MARK_W - 16), x + MARK_W + 8, 8);
+
+    // The age of a review is the PR's business; everywhere else it says how long the state lasts.
+    char ag[16] = "", sub[128];
+    if (strcmp(a->state, "idle") && strcmp(a->state, "needs_review")) {
+        cube_state_age(a->since, now, ag, sizeof(ag));
+    }
+    snprintf(sub, sizeof(sub), "%s%s%s%s%s", agent_state_text(a->state), ag[0] ? " - " : "", ag,
+        a->detail[0] ? " - " : "", a->detail);
+    bool waits = cube_state_agent_needs_owner(a);
+    uint32_t color = waits ? C_AMBER : !strcmp(a->state, "failed") ? C_RED : theme_context()->secondary;
+    lv_obj_set_pos(theme_line(row, sub, T_BODY, color, SAFE_W - x - 8), x, 8 + line1 + 2);
+    if (theme_entry_anim()) {
+        widget_rise_in(row, (uint32_t)(y - Y_ROW1) / ROW_H * 150 + 80);
+    }
+}
+
+screen_t screen_agents(lv_obj_t *parent, const cube_state_t *s, time_t now)
+{
+    screen_t sc = ctx_base(parent);
+    const typeof(s->agents) *ag = &s->agents;
+    const theme_ctx_t *ctx = theme_context();
+    theme_header(sc.root, "CODING AGENTS", ctx->header);
+
+    char hero[32];
+    uint32_t color = C_TEXT;
+    bool need_you = !strcmp(ag->hero, "need_you");
+    if (need_you) {
+        snprintf(hero, sizeof(hero), "%d need you", ag->waiting);
+        color = C_AMBER;
+    } else if (!strcmp(ag->hero, "failed")) {
+        snprintf(hero, sizeof(hero), "%d failed", ag->failed);
+        color = C_RED;
+    } else if (!strcmp(ag->hero, "working")) {
+        snprintf(hero, sizeof(hero), "%d working", ag->working);
+    } else {
+        snprintf(hero, sizeof(hero), "%d session%s", ag->total, ag->total == 1 ? "" : "s");
+    }
+    lv_obj_t *h = theme_center(sc.root, hero, T_HERO, color, Y_HERO);
+    if (need_you) {
+        // The ring glows and the hero breathes while something waits; nothing else on the cube moves like it.
+        widget_pulse(widget_ring(sc.root, SCREEN_W, RING_W + 4, ctx->ring, 0, 1000), 2 * BREATH_MS);
+        breathe(h);
+    } else if (theme_entry_anim()) {
+        theme_pop_in(h, SAFE_W, lv_font_get_line_height(T_HERO));
+    }
+
+    int shown = 0;
+    for (int i = 0; i < ag->count && i < WIDGET_LIST_ROWS; i++, shown++) {
+        agent_row(sc.root, Y_ROW1 + i * ROW_H, &ag->items[i], now);
+    }
+    more(sc.root, ag->total, shown);
+    theme_footer(sc.root, "answer on your laptop", ctx->secondary);
+    return sc;
+}
+
 // ---------------------------------------------------------------- details
 
 screen_t screen_report_loading(lv_obj_t *parent, const cs_investigation_t *inv)
@@ -993,4 +1148,11 @@ bool screen_has_data_prs(const cube_state_t *s)
 bool screen_has_data_issues(const cube_state_t *s)
 {
     return github_seen(s) || s->github.issue_count > 0;
+}
+
+// Hidden when no agent source is connected (section missing), when it is unavailable, and when there was
+// no session in the last 24 h (ADR 0007).
+bool screen_has_data_agents(const cube_state_t *s)
+{
+    return s->agents.state == CS_SECTION_OK && s->agents.total > 0 && s->agents.count > 0;
 }

@@ -37,6 +37,8 @@ screen_t screen_history(lv_obj_t *parent, const cube_state_t *s);
 screen_t screen_prs(lv_obj_t *parent, const cube_state_t *s, lv_event_cb_t on_row);
 screen_t screen_merge(lv_obj_t *parent, const cs_pr_t *pr, bool paused);
 screen_t screen_issues(lv_obj_t *parent, const cube_state_t *s, time_t now);
+// Coding agents (ADR 0007): Claude Code and Copilot sessions. Nothing on it is actionable.
+screen_t screen_agents(lv_obj_t *parent, const cube_state_t *s, time_t now);
 
 screen_t screen_report_loading(lv_obj_t *parent, const cs_investigation_t *inv);
 screen_t screen_report(lv_obj_t *parent, const cube_report_t *r, lv_event_cb_t on_button);
@@ -60,3 +62,4 @@ bool screen_has_data_environment(const cube_state_t *s);
 bool screen_has_data_history(const cube_state_t *s);
 bool screen_has_data_prs(const cube_state_t *s);
 bool screen_has_data_issues(const cube_state_t *s);
+bool screen_has_data_agents(const cube_state_t *s);
