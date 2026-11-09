@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "ui/github_mark.h"
 #include "ui/logo.h"
 #include "ui/theme.h"
 #include "ui/widgets.h"
@@ -1092,7 +1093,7 @@ screen_t screen_sleep(lv_obj_t *parent)
 // ---------------------------------------------------------------- waiting (no screen has data)
 
 #define WAIT_CX (SCREEN_W / 2)
-#define WAIT_CY 140 // centre of the cube and the rings
+#define WAIT_CY 150 // centre of the cube and the rings
 #define WAIT_CUBE 28
 #define WAIT_CUBE_MAX (WAIT_CUBE * 118 / 100)
 #define WAIT_BREATH_MS 1500 // each way: 3 s per breath
@@ -1104,24 +1105,20 @@ screen_t screen_sleep(lv_obj_t *parent)
 #define WAIT_DOTS_MS 1500
 #define WAIT_DOTS_GAP_MS 250
 #define WAIT_DOT_LOW 60 // opacity of a dot between its blinks
-#define WAIT_TITLE_Y 252 // "Nothing yet"
-#define WAIT_TEXT_Y 294 // "Waiting for signals"
-#define WAIT_SRC_Y 340 // top of the source icons; their names sit under them
-#define WAIT_ICON 30 // icon height (the Bluebox mark is a little narrower)
-#define WAIT_ICON_STROKE 3
-#define WAIT_ICON_GAP 2 // between an icon and its name
-#define WAIT_SRC_SPACE 28 // between two sources
-#define WAIT_SRC_MS 1500 // each way: 3 s per pulse
-#define WAIT_SRC_GAP_MS 1000
-#define WAIT_SRC_LOW (LV_OPA_COVER * 35 / 100)
+#define WAIT_TITLE_Y 262 // "Nothing yet"
+#define WAIT_TEXT_Y 306 // "Waiting for signals"
+#define WAIT_SRC_Y 346 // top of the source slot: its icon, then its name over its status
+#define WAIT_ICON 64 // icon cell; the GitHub mark is drawn 1:1, the Bluebox mark is a little narrower
+#define WAIT_ICON_GAP 14 // between the icon and its two lines
+#define WAIT_SLOT_MS 2500 // one source in front
+#define WAIT_MORPH_MS 400 // one source shrinks and fades out while the next grows and fades in
+#define WAIT_MORPH_SCALE (LV_SCALE_NONE * 6 / 10)
+#define WAIT_K 1024 // fixed-point 1.0 for the morph
 
-// Everything here animates size and opacity only: no transform, so LVGL draws without an extra layer
-// and nothing is allocated per frame. The animations belong to the objects and go with the screen.
-
-static void opa_exec(void *var, int32_t v)
-{
-    lv_obj_set_style_opa(var, (lv_opa_t)v, 0);
-}
+// The rings, the cube and the dots animate size and opacity only: no object transform, so LVGL
+// draws without an extra layer. The source icons are images (a canvas is one) and the morph scales
+// them with lv_image_set_scale, an image property drawn in place, and only while it runs. Nothing
+// is allocated per frame. Every animation belongs to an object of the screen and goes with it.
 
 // A square of side v, kept centred on the cube's place.
 static void cube_exec(void *var, int32_t v)
@@ -1191,93 +1188,131 @@ static wait_src_t wait_agents(const cube_state_t *s)
         : WAIT_SRC_ERROR;
 }
 
-// Source icons: the Bluebox mark, and generic glyphs drawn from lines for the others (no
-// third-party logos). Each fits a WAIT_ICON square; the points are static because lv_line keeps them.
-typedef enum { WAIT_ICON_BLUEBOX, WAIT_ICON_BRANCH, WAIT_ICON_PROMPT } wait_icon_t;
+// Source icons, one function per source so an asset can replace a drawing. Each returns an
+// lv_image (a canvas is one) that fits a WAIT_ICON square.
 
-#define WAIT_NODE 9 // a branch node's diameter
-#define WAIT_TRUNK_X 8 // x of the branch's trunk, the centre of its two left nodes
-#define WAIT_FORK_X 22 // x of the node that forks off
-#define WAIT_FORK_R (WAIT_FORK_X - WAIT_TRUNK_X)
-
-static void wait_stroke(lv_obj_t *obj, uint32_t color)
+// `ok` keeps the Bluebox mark in its brand blues; otherwise all four facets take `color`.
+static lv_obj_t *icon_bluebox(lv_obj_t *parent, int size, bool ok, uint32_t color)
 {
-    lv_obj_set_style_line_width(obj, WAIT_ICON_STROKE, 0);
-    lv_obj_set_style_line_color(obj, C(color), 0);
-    lv_obj_set_style_line_rounded(obj, true, 0);
+    const uint32_t flat[4] = {color, color, color, color};
+    return logo_create(parent, size, ok ? LOGO_BRAND : flat);
 }
 
-static void wait_node(lv_obj_t *parent, int cx, int cy, uint32_t color)
+// The official GitHub mark (owner-supplied asset, github_mark.c): an A8 mask that takes the
+// recolour as its colour. Drawn at its own size; scaled only if the cell differs.
+static lv_obj_t *icon_github(lv_obj_t *parent, int size, uint32_t color)
 {
-    lv_obj_t *node = theme_box(parent, cx - WAIT_NODE / 2, cy - WAIT_NODE / 2, WAIT_NODE, WAIT_NODE);
-    lv_obj_set_style_radius(node, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_bg_color(node, C(color), 0);
-    lv_obj_set_style_bg_opa(node, LV_OPA_COVER, 0);
+    lv_obj_t *img = lv_image_create(parent);
+    lv_image_set_src(img, &github_mark_64);
+    lv_obj_set_style_image_recolor(img, C(color), 0);
+    lv_obj_set_style_image_recolor_opa(img, LV_OPA_COVER, 0);
+    if (size != github_mark_64.header.w) {
+        lv_image_set_scale(img, (uint32_t)(LV_SCALE_NONE * size / github_mark_64.header.w));
+    }
+    return img;
 }
 
-// A git branch: a trunk between two nodes and a third node that forks off it in a quarter circle.
-static lv_obj_t *wait_icon_branch(lv_obj_t *parent, uint32_t color)
+static void icon_rect(lv_layer_t *layer, int x1, int y1, int x2, int y2, int radius, uint32_t color)
 {
-    static const lv_point_precise_t TRUNK[] = {
-        {WAIT_TRUNK_X, WAIT_NODE / 2}, {WAIT_TRUNK_X, WAIT_ICON - WAIT_NODE / 2}};
-    lv_obj_t *box = theme_box(parent, 0, 0, WAIT_ICON, WAIT_ICON);
-    lv_obj_t *trunk = lv_line_create(box);
-    lv_line_set_points(trunk, TRUNK, 2);
-    wait_stroke(trunk, color);
-
-    // The fork leaves the trunk upright and arrives level with its node: a quarter circle centred
-    // right of the trunk, from 180 (on the trunk) to 270 degrees (at the fork node).
-    int fork_y = WAIT_NODE / 2 + 2;
-    lv_obj_t *fork = lv_arc_create(box);
-    lv_obj_remove_style(fork, NULL, LV_PART_KNOB);
-    lv_obj_remove_flag(fork, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_size(fork, 2 * WAIT_FORK_R, 2 * WAIT_FORK_R);
-    lv_obj_set_pos(fork, WAIT_TRUNK_X - WAIT_ICON_STROKE / 2, fork_y - WAIT_ICON_STROKE / 2);
-    lv_arc_set_rotation(fork, 0);
-    lv_arc_set_bg_angles(fork, 180, 270);
-    lv_obj_set_style_arc_width(fork, WAIT_ICON_STROKE, LV_PART_MAIN);
-    lv_obj_set_style_arc_color(fork, C(color), LV_PART_MAIN);
-    lv_obj_set_style_arc_rounded(fork, true, LV_PART_MAIN);
-    lv_obj_set_style_arc_opa(fork, LV_OPA_TRANSP, LV_PART_INDICATOR);
-
-    wait_node(box, WAIT_TRUNK_X, WAIT_NODE / 2, color);
-    wait_node(box, WAIT_TRUNK_X, WAIT_ICON - WAIT_NODE / 2 - 1, color);
-    wait_node(box, WAIT_FORK_X, fork_y, color);
-    return box;
+    lv_draw_rect_dsc_t dsc;
+    lv_draw_rect_dsc_init(&dsc);
+    dsc.bg_color = C(color);
+    dsc.bg_opa = LV_OPA_COVER;
+    dsc.radius = radius;
+    lv_area_t area = {x1, y1, x2, y2};
+    lv_draw_rect(layer, &dsc, &area);
 }
 
-// A terminal prompt: ">_" in a rounded square (points inside the border).
-static lv_obj_t *wait_icon_prompt(lv_obj_t *parent, uint32_t color)
+static void icon_free_buf(lv_event_t *e)
 {
-    static const lv_point_precise_t CHEVRON[] = {{5, 6}, {11, 12}, {5, 18}};
-    static const lv_point_precise_t CURSOR[] = {{13, 18}, {19, 18}};
-    lv_obj_t *box = theme_box(parent, 0, 0, WAIT_ICON, WAIT_ICON);
-    lv_obj_set_style_radius(box, 7, 0);
-    lv_obj_set_style_border_width(box, WAIT_ICON_STROKE, 0);
-    lv_obj_set_style_border_color(box, C(color), 0);
-    lv_obj_t *chevron = lv_line_create(box);
-    lv_line_set_points(chevron, CHEVRON, 3);
-    wait_stroke(chevron, color);
-    lv_obj_t *cursor = lv_line_create(box);
-    lv_line_set_points(cursor, CURSOR, 2);
-    wait_stroke(cursor, color);
-    return box;
+    lv_draw_buf_destroy(lv_event_get_user_data(e));
 }
 
-// `ok` keeps the Bluebox mark in its brand blues; otherwise every icon is drawn in `color`.
+// A generic robot head (no product's mascot): an antenna with a ball, small ears, a rounded head
+// with two round eyes and a mouth cut out in the background colour. Laid out on a 64 px grid.
+static lv_obj_t *icon_robot(lv_obj_t *parent, int size, uint32_t color)
+{
+    lv_draw_buf_t *buf = lv_draw_buf_create(size, size, LV_COLOR_FORMAT_ARGB8888, 0);
+    if (!buf) {
+        return NULL;
+    }
+    lv_obj_t *canvas = lv_canvas_create(parent);
+    lv_canvas_set_draw_buf(canvas, buf);
+    lv_obj_add_event_cb(canvas, icon_free_buf, LV_EVENT_DELETE, buf);
+    lv_canvas_fill_bg(canvas, lv_color_black(), LV_OPA_TRANSP);
+
+#define U(v) ((v) * size / 64)
+    lv_layer_t layer;
+    lv_canvas_init_layer(canvas, &layer);
+    icon_rect(&layer, U(26), U(1), U(37), U(12), LV_RADIUS_CIRCLE, color); // antenna ball
+    icon_rect(&layer, U(30), U(10), U(33), U(20), 0, color); // antenna
+    icon_rect(&layer, U(1), U(32), U(8), U(48), U(3), color); // ears
+    icon_rect(&layer, U(55), U(32), U(62), U(48), U(3), color);
+    icon_rect(&layer, U(6), U(18), U(57), U(62), U(12), color); // head
+    icon_rect(&layer, U(15), U(30), U(27), U(42), LV_RADIUS_CIRCLE, C_BG); // eyes
+    icon_rect(&layer, U(36), U(30), U(48), U(42), LV_RADIUS_CIRCLE, C_BG);
+    icon_rect(&layer, U(22), U(50), U(41), U(54), U(2), C_BG); // mouth
+    lv_canvas_finish_layer(canvas, &layer);
+#undef U
+    return canvas;
+}
+
+typedef enum { WAIT_ICON_BLUEBOX, WAIT_ICON_GITHUB, WAIT_ICON_ROBOT } wait_icon_t;
+
 static lv_obj_t *wait_icon(lv_obj_t *parent, wait_icon_t icon, bool ok, uint32_t color)
 {
     switch (icon) {
-    case WAIT_ICON_BLUEBOX: {
-        const uint32_t flat[4] = {color, color, color, color};
-        return logo_create(parent, WAIT_ICON, ok ? LOGO_BRAND : flat);
-    }
-    case WAIT_ICON_BRANCH:
-        return wait_icon_branch(parent, color);
-    case WAIT_ICON_PROMPT:
-        return wait_icon_prompt(parent, color);
+    case WAIT_ICON_BLUEBOX:
+        return icon_bluebox(parent, WAIT_ICON, ok, color);
+    case WAIT_ICON_GITHUB:
+        return icon_github(parent, WAIT_ICON, color);
+    case WAIT_ICON_ROBOT:
+        return icon_robot(parent, WAIT_ICON, color);
     }
     return NULL;
+}
+
+// Ease in and out (smoothstep) on 0..WAIT_K.
+static int32_t wait_ease(int32_t x)
+{
+    return (int32_t)((int64_t)x * x * (3 * WAIT_K - 2 * x) / ((int64_t)WAIT_K * WAIT_K));
+}
+
+// k 0 (gone) .. WAIT_K (in front): the slot's opacity, and its icon's size from WAIT_MORPH_SCALE to
+// 1. Only changed values are set, so a slot at rest costs nothing per frame.
+static void wait_slot_set(lv_obj_t *slot, int32_t k)
+{
+    lv_opa_t opa = (lv_opa_t)(LV_OPA_COVER * k / WAIT_K);
+    if (lv_obj_get_style_opa(slot, 0) != opa) {
+        lv_obj_set_style_opa(slot, opa, 0);
+    }
+    lv_obj_t *icon = lv_obj_get_child(lv_obj_get_child(slot, 0), 0); // cell -> image
+    uint32_t scale = (uint32_t)(WAIT_MORPH_SCALE + (LV_SCALE_NONE - WAIT_MORPH_SCALE) * k / WAIT_K);
+    if (icon && lv_image_get_scale(icon) != (int32_t)scale) {
+        lv_image_set_scale(icon, scale);
+    }
+}
+
+// v 0..n * WAIT_SLOT_MS, one value for all slots so they cannot drift apart. At v = 0 the first
+// slot is in front; slot i takes over at i * WAIT_SLOT_MS - WAIT_MORPH_MS, growing in while the
+// slot before it shrinks out.
+static void morph_exec(void *var, int32_t v)
+{
+    lv_obj_t *holder = var;
+    int32_t n = (int32_t)lv_obj_get_child_count(holder);
+    int32_t period = n * WAIT_SLOT_MS;
+    for (int32_t i = 0; i < n; i++) {
+        int32_t t = ((v + WAIT_MORPH_MS - i * WAIT_SLOT_MS) % period + period) % period;
+        int32_t k = 0; // gone
+        if (t < WAIT_MORPH_MS) { // growing in
+            k = wait_ease(t * WAIT_K / WAIT_MORPH_MS);
+        } else if (t < WAIT_SLOT_MS) { // in front
+            k = WAIT_K;
+        } else if (t < WAIT_SLOT_MS + WAIT_MORPH_MS) { // shrinking out
+            k = WAIT_K - wait_ease((t - WAIT_SLOT_MS) * WAIT_K / WAIT_MORPH_MS);
+        }
+        wait_slot_set(lv_obj_get_child(holder, i), k);
+    }
 }
 
 screen_t screen_waiting(lv_obj_t *parent, const cube_state_t *s)
@@ -1325,7 +1360,8 @@ screen_t screen_waiting(lv_obj_t *parent, const cube_state_t *s)
         wait_anim(dot, dot_exec, 0, WAIT_DOTS_MS, WAIT_DOTS_MS, 0, (uint32_t)i * WAIT_DOTS_GAP_MS);
     }
 
-    // Which source answers: the diagnostic of this screen.
+    // Which source answers, the diagnostic of this screen: one source at a time, morphing into the
+    // next. All slots share one place, the icon on the left and the name over the status word.
     const struct {
         const char *name;
         wait_icon_t icon;
@@ -1333,39 +1369,54 @@ screen_t screen_waiting(lv_obj_t *parent, const cube_state_t *s)
         wait_src_t state;
     } SRC[] = {
         {"Bluebox", WAIT_ICON_BLUEBOX, C_CTX_BB_DOT, wait_source(s->sources.bluebox.status)},
-        {"GitHub", WAIT_ICON_BRANCH, C_CTX_GH_DOT, wait_source(s->sources.github.status)},
-        {"Agents", WAIT_ICON_PROMPT, C_CTX_AGENT_RING, wait_agents(s)},
+        {"GitHub", WAIT_ICON_GITHUB, C_CTX_GH_DOT, wait_source(s->sources.github.status)},
+        {"Coding agents", WAIT_ICON_ROBOT, C_CTX_AGENT_RING, wait_agents(s)},
     };
+    static const char *const STATUS[] = {"ok", "error", "not connected"}; // by wait_src_t
     int n = (int)(sizeof(SRC) / sizeof(SRC[0]));
-    int w[3] = {0};
-    int total = 0, shown = 0;
+    int text_w = 0;
     for (int i = 0; i < n; i++) {
         if (SRC[i].state != WAIT_SRC_HIDDEN) {
-            int name_w = lv_text_get_width(SRC[i].name, (uint32_t)strlen(SRC[i].name), T_BODY, 0);
-            w[i] = name_w > WAIT_ICON ? name_w : WAIT_ICON;
-            total += (shown++ ? WAIT_SRC_SPACE : 0) + w[i];
+            const char *status = STATUS[SRC[i].state];
+            int w = lv_text_get_width(SRC[i].name, (uint32_t)strlen(SRC[i].name), T_BODY, 0);
+            int ws = lv_text_get_width(status, (uint32_t)strlen(status), T_BODY, 0);
+            text_w = LV_MAX(text_w, LV_MAX(w, ws));
         }
     }
-    int item_h = WAIT_ICON + WAIT_ICON_GAP + lv_font_get_line_height(T_BODY);
-    x = (SCREEN_W - total) / 2;
-    for (int i = 0, k = 0; i < n; i++) {
+    int slot_w = WAIT_ICON + WAIT_ICON_GAP + text_w;
+    int line_h = lv_font_get_line_height(T_BODY);
+    int text_y = (WAIT_ICON - 2 * line_h) / 2;
+    lv_obj_t *holder = theme_box(sc.root, (SCREEN_W - slot_w) / 2, WAIT_SRC_Y, slot_w, WAIT_ICON);
+    for (int i = 0; i < n; i++) {
         if (SRC[i].state == WAIT_SRC_HIDDEN) {
             continue;
         }
-        lv_obj_t *item = theme_box(sc.root, x, WAIT_SRC_Y, w[i], item_h);
         uint32_t color = SRC[i].state == WAIT_SRC_OK ? SRC[i].ok_color
             : SRC[i].state == WAIT_SRC_ERROR         ? C_RED
                                                      : C_DIM;
-        lv_obj_t *icon = wait_icon(item, SRC[i].icon, SRC[i].state == WAIT_SRC_OK, color);
+        lv_obj_t *slot = theme_box(holder, 0, 0, slot_w, WAIT_ICON);
+        lv_obj_t *cell = theme_box(slot, 0, 0, WAIT_ICON, WAIT_ICON);
+        lv_obj_t *icon = wait_icon(cell, SRC[i].icon, SRC[i].state == WAIT_SRC_OK, color);
         if (icon) {
-            lv_obj_align(icon, LV_ALIGN_TOP_MID, 0, 0);
+            lv_obj_align(icon, LV_ALIGN_CENTER, 0, 0);
         }
-        lv_obj_t *name = theme_label(item, SRC[i].name, T_BODY, C_MUTED);
-        lv_obj_align(name, LV_ALIGN_TOP_MID, 0, WAIT_ICON + WAIT_ICON_GAP);
-        lv_obj_set_style_opa(item, WAIT_SRC_LOW, 0);
-        wait_anim(item, opa_exec, WAIT_SRC_LOW, LV_OPA_COVER, WAIT_SRC_MS, WAIT_SRC_MS,
-            (uint32_t)k++ * WAIT_SRC_GAP_MS);
-        x += w[i] + WAIT_SRC_SPACE;
+        lv_obj_t *name = theme_label(slot, SRC[i].name, T_BODY, C_MUTED);
+        lv_obj_set_pos(name, WAIT_ICON + WAIT_ICON_GAP, text_y);
+        lv_obj_t *status = theme_label(slot, STATUS[SRC[i].state], T_BODY, color);
+        lv_obj_set_pos(status, WAIT_ICON + WAIT_ICON_GAP, text_y + line_h);
+    }
+
+    int shown = (int)lv_obj_get_child_count(holder);
+    morph_exec(holder, 0); // the first source in front, the others gone, before the first frame
+    if (shown > 1) {
+        lv_anim_t a;
+        lv_anim_init(&a);
+        lv_anim_set_var(&a, holder);
+        lv_anim_set_exec_cb(&a, morph_exec);
+        lv_anim_set_values(&a, 0, shown * WAIT_SLOT_MS);
+        lv_anim_set_duration(&a, (uint32_t)(shown * WAIT_SLOT_MS));
+        lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
+        lv_anim_start(&a);
     }
     return sc;
 }
