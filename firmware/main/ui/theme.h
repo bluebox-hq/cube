@@ -126,6 +126,8 @@ const theme_ctx_t *theme_context(void);
 // When set, screens built next play their entry animations (hero pop, rows rising).
 void theme_set_entry_anim(bool on);
 bool theme_entry_anim(void);
+// Scales `obj` (w x h) from 0.9 to 1 with a slight overshoot (the hero number arriving).
+void theme_pop_in(lv_obj_t *obj, int w, int h);
 lv_obj_t *theme_label(lv_obj_t *parent, const char *text, const lv_font_t *font, uint32_t color);
 // Centered single line at a given y; ends in "..." if wider than `w` (0 = the safe width).
 lv_obj_t *theme_center(lv_obj_t *parent, const char *text, const lv_font_t *font, uint32_t color, int y);

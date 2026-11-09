@@ -1,8 +1,16 @@
 #include "ui/widgets.h"
 
+#include <string.h>
+
 #include "ui/theme.h"
 
 #define ICON_W 40
+// Entry animations: rows rise RISE_PX and fade in, one after the other.
+#define RISE_PX 14
+#define RISE_MS 350
+#define ROW_STAGGER_MS 150
+#define ROW_DELAY_MS(y) ((uint32_t)((y) > Y_ROW1 ? ((y) - Y_ROW1) / ROW_H : 0) * ROW_STAGGER_MS + 80)
+#define DRAW_MS 350
 
 lv_obj_t *widget_row(lv_obj_t *parent, int y, const widget_row_t *r, lv_event_cb_t on_click, void *user_data)
 {
@@ -29,6 +37,9 @@ lv_obj_t *widget_row(lv_obj_t *parent, int y, const widget_row_t *r, lv_event_cb
     } else if (r->icon) {
         lv_obj_t *ic = theme_label(row, r->icon, T_PRIMARY, r->icon_color);
         lv_obj_set_pos(ic, x, 8);
+        if (theme_entry_anim() && !strcmp(r->icon, LV_SYMBOL_OK)) {
+            widget_draw_in(ic, ROW_DELAY_MS(y) + 200);
+        }
     }
     x += ICON_W;
 
@@ -39,7 +50,56 @@ lv_obj_t *widget_row(lv_obj_t *parent, int y, const widget_row_t *r, lv_event_cb
         lv_obj_t *sub = theme_line(row, r->sub, T_BODY, r->sub_color ? r->sub_color : C_MUTED, text_w);
         lv_obj_set_pos(sub, x, 8 + line1 + 2);
     }
+    if (theme_entry_anim()) {
+        widget_rise_in(row, ROW_DELAY_MS(y));
+    }
     return row;
+}
+
+static void rise_exec(void *var, int32_t v)
+{
+    // v 0..RISE_PX: position and text opacity together. Text opacity is inherited by the labels and,
+    // unlike the object opacity, needs no off-screen layer.
+    lv_obj_set_style_translate_y(var, RISE_PX - v, 0);
+    lv_obj_set_style_text_opa(var, (lv_opa_t)(v * 255 / RISE_PX), 0);
+}
+
+void widget_rise_in(lv_obj_t *obj, uint32_t delay_ms)
+{
+    lv_obj_set_style_translate_y(obj, RISE_PX, 0);
+    lv_obj_set_style_text_opa(obj, LV_OPA_TRANSP, 0);
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, obj);
+    lv_anim_set_exec_cb(&a, rise_exec);
+    lv_anim_set_values(&a, 0, RISE_PX);
+    lv_anim_set_duration(&a, RISE_MS);
+    lv_anim_set_delay(&a, delay_ms);
+    lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+    lv_anim_start(&a);
+}
+
+static void width_exec(void *var, int32_t v)
+{
+    lv_obj_set_width(var, v);
+}
+
+void widget_draw_in(lv_obj_t *label, uint32_t delay_ms)
+{
+    // Revealed left to right, as if drawn: the label is clipped to a growing width.
+    lv_obj_update_layout(label);
+    int32_t w = lv_obj_get_width(label);
+    lv_label_set_long_mode(label, LV_LABEL_LONG_MODE_CLIP);
+    lv_obj_set_width(label, 0);
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, label);
+    lv_anim_set_exec_cb(&a, width_exec);
+    lv_anim_set_values(&a, 0, w);
+    lv_anim_set_duration(&a, DRAW_MS);
+    lv_anim_set_delay(&a, delay_ms);
+    lv_anim_set_path_cb(&a, lv_anim_path_ease_in_out);
+    lv_anim_start(&a);
 }
 
 lv_obj_t *widget_card(lv_obj_t *parent, int x, int y, int w, int h)

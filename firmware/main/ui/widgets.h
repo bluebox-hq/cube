@@ -46,3 +46,6 @@ void widget_transition_finish(void);
 lv_obj_t *widget_progress_edge(
     lv_obj_t *parent, uint32_t color, uint32_t total_ms, uint32_t elapsed_ms, lv_anim_completed_cb_t done);
 void widget_fade_in(lv_obj_t *obj, uint32_t duration_ms, uint32_t delay_ms);
+// Entry animations (only while theme_entry_anim()): rise 14 px and fade in; a label drawn in left to right.
+void widget_rise_in(lv_obj_t *obj, uint32_t delay_ms);
+void widget_draw_in(lv_obj_t *label, uint32_t delay_ms);

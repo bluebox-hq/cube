@@ -42,6 +42,29 @@ bool theme_entry_anim(void)
     return s_entry_anim;
 }
 
+#define POP_FROM (LV_SCALE_NONE * 9 / 10)
+#define POP_MS 400
+
+static void scale_exec(void *var, int32_t v)
+{
+    lv_obj_set_style_transform_scale(var, v, 0);
+}
+
+void theme_pop_in(lv_obj_t *obj, int w, int h)
+{
+    lv_obj_set_style_transform_pivot_x(obj, w / 2, 0);
+    lv_obj_set_style_transform_pivot_y(obj, h / 2, 0);
+    lv_obj_set_style_transform_scale(obj, POP_FROM, 0);
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, obj);
+    lv_anim_set_exec_cb(&a, scale_exec);
+    lv_anim_set_values(&a, POP_FROM, LV_SCALE_NONE);
+    lv_anim_set_duration(&a, POP_MS);
+    lv_anim_set_path_cb(&a, lv_anim_path_overshoot);
+    lv_anim_start(&a);
+}
+
 static void reset(lv_obj_t *o)
 {
     lv_obj_remove_style_all(o);
@@ -142,6 +165,9 @@ void theme_hero(lv_obj_t *parent, const char *value, uint32_t value_color, const
     }
     int x = (SCREEN_W - vw - (s ? 10 + sw : 0)) / 2;
     lv_obj_set_pos(v, x, y);
+    if (s_entry_anim) {
+        theme_pop_in(v, vw, lv_font_get_line_height(T_HERO));
+    }
     if (s) {
         // Baseline of the suffix on the baseline of the value.
         int dy = lv_font_get_line_height(T_HERO) - lv_font_get_line_height(T_PRIMARY) - 4;
