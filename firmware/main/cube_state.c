@@ -461,6 +461,9 @@ time_t cube_state_parse_time(const char *s)
 
 cs_severity_t cube_state_parse_severity(const char *s)
 {
+    if (!strcmp(s, "critical")) {
+        return CS_SEV_CRITICAL;
+    }
     if (!strcmp(s, "high")) {
         return CS_SEV_HIGH;
     }
@@ -476,6 +479,8 @@ cs_severity_t cube_state_parse_severity(const char *s)
 const char *cube_state_severity_label(cs_severity_t s)
 {
     switch (s) {
+    case CS_SEV_CRITICAL:
+        return "CRITICAL";
     case CS_SEV_HIGH:
         return "HIGH";
     case CS_SEV_MEDIUM:

@@ -64,7 +64,7 @@ static const char *status_icon(const char *status, uint32_t *color, bool *spin)
 
 static uint32_t severity_color(cs_severity_t s)
 {
-    return s == CS_SEV_HIGH ? C_RED : s == CS_SEV_MEDIUM ? C_AMBER : C_MUTED;
+    return s >= CS_SEV_HIGH ? C_RED : s == CS_SEV_MEDIUM ? C_AMBER : C_MUTED;
 }
 
 static void unavailable(lv_obj_t *root, cs_reason_t reason, const char *what)
@@ -707,7 +707,7 @@ screen_t screen_issues(lv_obj_t *parent, const cube_state_t *s, time_t now)
             snprintf(sub, sizeof(sub), "%s%s #%d%s%s", review ? "review - " : "", repo, it->number,
                 ag[0] ? " - " : "", ag);
             widget_row_t r = {.title = it->title, .sub = sub, .is_new = it->is_new};
-            if (it->severity == CS_SEV_HIGH) {
+            if (it->severity >= CS_SEV_HIGH) {
                 r.icon = LV_SYMBOL_WARNING;
                 r.icon_color = C_RED;
             } else {
