@@ -148,6 +148,9 @@ public sealed class PairingFunctions(DeviceStore store, TwinWriter twin, SecretC
 
         // A cube that changes hands must not carry the previous owner's per-device credentials
         // into the new owner's claim. Overrides supplied now are written below; the rest go.
+        // Secrets that are about to be overwritten are not deleted first: Key Vault would still be
+        // deleting them when they are written again a moment later, and refuse the write.
+        var hasDynatrace = !string.IsNullOrWhiteSpace(claim.DynatraceUrl) && !string.IsNullOrWhiteSpace(claim.DynatraceCredential);
         var newOwner = device.OwnerId is not null && !string.Equals(device.OwnerId, principal.ObjectId, StringComparison.OrdinalIgnoreCase);
         if (newOwner)
         {
@@ -156,8 +159,12 @@ public sealed class PairingFunctions(DeviceStore store, TwinWriter twin, SecretC
                 await ForgetSecretAsync(SecretNames.BlueboxToken(device.DeviceId), ct);
             }
 
-            await ForgetSecretAsync(SecretNames.DynatraceUrl(device.DeviceId), ct);
-            await ForgetSecretAsync(SecretNames.DynatraceCredential(device.DeviceId), ct);
+            if (!hasDynatrace)
+            {
+                await ForgetSecretAsync(SecretNames.DynatraceUrl(device.DeviceId), ct);
+                await ForgetSecretAsync(SecretNames.DynatraceCredential(device.DeviceId), ct);
+            }
+
             device.DynatraceConnected = false;
             log.LogInformation("Device {DeviceId} changes owner; previous per-device credentials removed", device.DeviceId);
         }
@@ -165,13 +172,13 @@ public sealed class PairingFunctions(DeviceStore store, TwinWriter twin, SecretC
         // A per-cube token overrides the cloud's; without one the cube uses the install-level secret.
         if (hasToken)
         {
-            await secrets.SetSecretAsync(SecretNames.BlueboxToken(device.DeviceId), claim.BlueboxToken!.Trim(), ct);
+            await VaultSecrets.SetAsync(secrets, SecretNames.BlueboxToken(device.DeviceId), claim.BlueboxToken!.Trim(), ct);
         }
 
-        if (!string.IsNullOrWhiteSpace(claim.DynatraceUrl) && !string.IsNullOrWhiteSpace(claim.DynatraceCredential))
+        if (hasDynatrace)
         {
-            await secrets.SetSecretAsync(SecretNames.DynatraceUrl(device.DeviceId), claim.DynatraceUrl.Trim(), ct);
-            await secrets.SetSecretAsync(SecretNames.DynatraceCredential(device.DeviceId), claim.DynatraceCredential.Trim(), ct);
+            await VaultSecrets.SetAsync(secrets, SecretNames.DynatraceUrl(device.DeviceId), claim.DynatraceUrl!.Trim(), ct);
+            await VaultSecrets.SetAsync(secrets, SecretNames.DynatraceCredential(device.DeviceId), claim.DynatraceCredential!.Trim(), ct);
             device.DynatraceConnected = true;
         }
 
