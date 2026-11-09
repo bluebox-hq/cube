@@ -760,7 +760,7 @@ static void set_asleep(bool asleep)
     if (s_h.on_sleep) {
         s_h.on_sleep(asleep);
     }
-    ESP_LOGI(TAG, asleep ? "asleep" : "awake");
+    ESP_LOGI(TAG, "%s", asleep ? "asleep" : "awake");
 }
 
 static void go_to_sleep(void)
