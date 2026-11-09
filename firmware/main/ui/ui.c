@@ -438,6 +438,7 @@ static void render(int slide)
     lv_obj_t *parent = lv_screen_active();
     lv_obj_t *old = s_scr.root;
     s_holding = false;
+    widget_slide_settle(); // a slide still running: its outgoing screen goes now, before `old` does
     s_scr = build_content(parent);
     if (old) {
         if (slide != 0) {
