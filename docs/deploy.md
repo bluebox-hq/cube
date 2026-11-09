@@ -208,6 +208,8 @@ Settings the code reads (`Infrastructure/Options.cs`, `Program.cs`, `Functions/D
 | `Sources__BlueboxMcpUrl`, `Sources__Timeout` | no (defaults) | Bicep / hand | MCP endpoint, 10 s timeout |
 | `Owner__GitHubLogin`, `Owner__GitHubInstallationId` | no | Bicep (`deploy.sh`) | defaults for pairing; `0` / empty = the pairing page asks |
 | `Owner__BlueboxWorkspaceId`, `Owner__BlueboxWorkspaceName` | no | Bicep (`deploy.sh`) | default Bluebox workspace |
+| `Firmware__Repository`, `Firmware__InstallationId` | no | Bicep param / hand | firmware updates (ADR 0006): repository whose releases are offered (default `pawel-siwek/bluebox-cube`) and the installation that covers it (default `Owner__GitHubInstallationId`); the App needs Contents: Read there |
+| `Firmware__GitHubTimeout`, `Firmware__ImageIdleTimeout`, `Firmware__ImageTimeout` | no (defaults `00:00:30`, `00:00:30`, `00:10:00`) | hand | firmware body-read deadlines: the whole release list or a `SHA256SUMS`; the longest gap between image bytes from GitHub; one image download, GitHub to cube |
 
 The two settings the trigger refers to have flat names on purpose.
 On Linux the host cannot resolve a binding setting whose name contains `__` (`'%IotHub__EventsName%' does not resolve to a value`) and does not start; settings read only by the code through options can keep the `Section__Key` form.

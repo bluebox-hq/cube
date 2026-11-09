@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/pawel-siwek/bluebox-cube/contracts/firmware-update.schema.json",
+  "title": "Bluebox Cube firmware update",
+  "description": "Body of `200` from `GET /api/devices/{deviceId}/firmware` (ADR 0006, `firmware.md`). Written by Cube.Functions from a GitHub release; the cube downloads `image` and switches to it only when the written bytes match `size` and `sha256`.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "size",
+    "sha256",
+    "notes",
+    "prerelease",
+    "image"
+  ],
+  "properties": {
+    "version": {
+      "type": "string",
+      "pattern": "^v[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$",
+      "description": "Release tag, as the cube reports it after the update."
+    },
+    "size": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 6291456,
+      "description": "Bytes of the app image; never more than one OTA slot (0x600000)."
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256 of the app image from the release's SHA256SUMS, lowercase hex."
+    },
+    "notes": {
+      "type": "string",
+      "maxLength": 600,
+      "description": "Plain-text excerpt of the release notes; may be empty."
+    },
+    "prerelease": {
+      "type": "boolean",
+      "description": "The release is marked pre-release on GitHub."
+    },
+    "image": {
+      "type": "string",
+      "pattern": "^/api/devices/cube-[0-9a-f]{12}/firmware/v[^/]+/image$",
+      "description": "Path of the image endpoint for this cube and version, relative to the cloud's base URL."
+    }
+  }
+}

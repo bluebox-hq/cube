@@ -10,8 +10,12 @@
 // (it carries a function key), and the cube has no other secrets to show.
 #pragma once
 
+#include <stdbool.h>
+#include <stddef.h>
+
 #include "cJSON.h"
 #include "esp_err.h"
+#include "esp_http_server.h"
 
 // Adds main's live state (firmware, connections, screen) to /api/status.
 typedef void (*webpanel_status_fn)(cJSON *status);
@@ -19,3 +23,15 @@ typedef void (*webpanel_status_fn)(cJSON *status);
 // Starts the server on port 80. Call when the station is up; safe to call again.
 esp_err_t webpanel_start(webpanel_status_fn status_fn);
 void webpanel_stop(void);
+
+// More routes from other modules (net/ota.c), registered at once if the server runs and again on
+// every start. `uris` must stay valid. Up to WEBPANEL_EXTRA_ROUTES in total.
+#define WEBPANEL_EXTRA_ROUTES 8
+void webpanel_add_routes(const httpd_uri_t *uris, size_t count);
+
+// For those routes, the panel's own rules: X-Cube header and a signed-in session (false: the
+// error answer was sent), JSON out, JSON in (at most 511 bytes, NULL otherwise).
+bool webpanel_guard(httpd_req_t *req);
+esp_err_t webpanel_send_json(httpd_req_t *req, const char *status, cJSON *o);
+esp_err_t webpanel_send_error(httpd_req_t *req, const char *status, const char *message);
+cJSON *webpanel_read_json(httpd_req_t *req);

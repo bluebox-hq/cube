@@ -58,7 +58,7 @@ Scope names, metric keys and token UI paths must be verified against current Dyn
 | Permissions | `issues: read`, `pull_requests: write` (merge), `checks: read`, `contents: read`, `metadata: read` |
 | Events (webhooks) | `issues`, `pull_request`, `pull_request_review`, `check_suite`, `workflow_run`, `push`; HMAC verified before parsing |
 | Reconcile | full re-read every **15 min** to heal missed webhooks |
-| Used for | PR list and state, Assigned to me, merge (ADR 0004), 30-day issue/PR history, "while you were away" counts |
+| Used for | PR list and state, Assigned to me, merge (ADR 0004), 30-day issue/PR history, "while you were away" counts; firmware releases of `Firmware__Repository`, proxied to the cube (ADR 0006, [firmware.md](firmware.md)) |
 
 Issues and PRs "by Bluebox" are those created by the Bluebox GitHub App or bot account; the login is configured per deployment, not hard-coded.
 

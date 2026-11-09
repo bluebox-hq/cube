@@ -226,6 +226,22 @@ static void issue(const cJSON *o, cs_issue_t *d)
     d->updated_at = tim(o, "updatedAt");
 }
 
+static void agent(const cJSON *o, cs_agent_t *d)
+{
+    str(o, "id", d->id, sizeof(d->id));
+    str(o, "source", d->source, sizeof(d->source));
+    str(o, "project", d->project, sizeof(d->project));
+    str(o, "state", d->state, sizeof(d->state));
+    str(o, "detail", d->detail, sizeof(d->detail));
+    d->since = tim(o, "since");
+    d->updated_at = tim(o, "updatedAt");
+}
+
+bool cube_state_agent_needs_owner(const cs_agent_t *a)
+{
+    return !strncmp(a->state, "needs_", 6);
+}
+
 bool cube_state_parse(const char *json, int len, cube_state_t *out)
 {
     cJSON *root = cJSON_ParseWithLength(json, len);
@@ -397,6 +413,24 @@ bool cube_state_parse_obj(const cJSON *root, cube_state_t *out)
                 break;
             }
             issue(it, &out->github.issues[out->github.issue_count++]);
+        }
+    }
+
+    const cJSON *ag = cJSON_GetObjectItemCaseSensitive(root, "agents");
+    out->agents.state = section(ag, &out->agents.reason);
+    if (out->agents.state == CS_SECTION_OK) {
+        str(ag, "hero", out->agents.hero, sizeof(out->agents.hero));
+        out->agents.waiting = num(ag, "waiting", 0);
+        out->agents.failed = num(ag, "failed", 0);
+        out->agents.working = num(ag, "working", 0);
+        out->agents.total = num(ag, "total", 0);
+        const cJSON *it;
+        cJSON_ArrayForEach(it, cJSON_GetObjectItemCaseSensitive(ag, "sessions"))
+        {
+            if (out->agents.count >= CS_MAX_AGENTS) {
+                break;
+            }
+            agent(it, &out->agents.items[out->agents.count++]);
         }
     }
 

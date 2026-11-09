@@ -48,6 +48,9 @@ param ownerGitHubLogin string = ''
 @description('Default GitHub App installation id; 0 = none, the pairing page asks for it.')
 param ownerGitHubInstallationId int = 0
 
+@description('Repository (owner/repo) whose releases are offered to the cubes as firmware updates (ADR 0006). The GitHub App needs Contents: Read on it.')
+param firmwareRepository string = 'pawel-siwek/bluebox-cube'
+
 var suffix = toLower(uniqueString(resourceGroup().id))
 var storageName = toLower('${name}${suffix}')
 var tags = { project: 'bluebox-cube' }
@@ -196,12 +199,14 @@ resource functions 'Microsoft.Web/sites@2023-12-01' = {
         { name: 'Owner__GitHubInstallationId', value: string(ownerGitHubInstallationId) }
         { name: 'Owner__BlueboxWorkspaceId', value: blueboxWorkspaceId }
         { name: 'Owner__BlueboxWorkspaceName', value: blueboxWorkspaceName }
+        { name: 'Firmware__Repository', value: firmwareRepository }
       ]
     }
   }
 }
 
-// Pairing endpoints sit behind App Service authentication (Entra ID); the device and webhook routes are excluded.
+// Pairing endpoints sit behind App Service authentication (Entra ID); the device, webhook and agent-hook routes are excluded.
+// Device routes authenticate the cube by its device key in code; the agent hook uses the owner's token (ADR 0007).
 resource auth 'Microsoft.Web/sites/config@2023-12-01' = {
   parent: functions
   name: 'authsettingsV2'
@@ -209,8 +214,7 @@ resource auth 'Microsoft.Web/sites/config@2023-12-01' = {
     globalValidation: {
       requireAuthentication: true
       unauthenticatedClientAction: 'RedirectToLoginPage'
-      // /api/agents/claude-code/events authenticates with the owner's hook token (ADR 0007).
-      excludedPaths: ['/api/webhooks/github', '/api/pair/start/*', '/api/devices/hello', '/api/agents/claude-code/events']
+      excludedPaths: ['/api/webhooks/github', '/api/pair/start/*', '/api/devices/*', '/api/agents/claude-code/events']
     }
     identityProviders: {
       azureActiveDirectory: {

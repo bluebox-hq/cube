@@ -80,6 +80,38 @@ public sealed class OwnerOptions
         ObjectId.Length > 0 && string.Equals(ObjectId, objectId, StringComparison.OrdinalIgnoreCase);
 }
 
+/// <summary>Where firmware updates come from (ADR 0006, <c>contracts/firmware.md</c>).</summary>
+public sealed class FirmwareOptions
+{
+    public const string Section = "Firmware";
+
+    /// <summary>One OTA slot in <c>firmware/partitions.csv</c> (0x600000); a larger image cannot be written.</summary>
+    public const long MaxImageBytes = 0x600000;
+
+    /// <summary><c>owner/repo</c> whose releases are offered to the cubes.</summary>
+    public string Repository { get; set; } = "pawel-siwek/bluebox-cube";
+
+    /// <summary>GitHub App installation that covers <see cref="Repository"/>; 0 = <see cref="OwnerOptions.GitHubInstallationId"/>.</summary>
+    public long InstallationId { get; set; }
+
+    public TimeSpan CacheFor { get; set; } = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// Deadline for reading the whole release list (every page) and a SHA256SUMS, body included:
+    /// <c>HttpClient.Timeout</c> stops at the headers, and the release list is read under a lock.
+    /// </summary>
+    public TimeSpan GitHubTimeout { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>Longest wait for the next bytes of an image from GitHub.</summary>
+    public TimeSpan ImageIdleTimeout { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// Deadline for one image download, GitHub to cube. 10 minutes for at most 6 MB is 10 KB/s on average,
+    /// well under what a cube on Wi-Fi writes to flash; a cube that is cut off resumes with <c>Range</c>.
+    /// </summary>
+    public TimeSpan ImageTimeout { get; set; } = TimeSpan.FromMinutes(10);
+}
+
 public sealed class PairingOptions
 {
     public const string Section = "Pairing";

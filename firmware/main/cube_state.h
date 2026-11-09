@@ -13,6 +13,7 @@
 #define CS_MAX_FINDINGS 4
 #define CS_SPARK 18
 #define CS_HISTORY 30
+#define CS_MAX_AGENTS 4
 
 typedef enum { CS_SECTION_OK, CS_SECTION_UNAVAILABLE, CS_SECTION_MISSING } cs_section_state_t;
 
@@ -92,6 +93,17 @@ typedef struct {
     int n, of;
 } cs_counter_t;
 
+// One coding-agent session (ADR 0007). Names and states only; the cloud never sends prompts or commands.
+typedef struct {
+    char id[CS_SHORT];
+    char source[16]; // claude_code | copilot
+    char project[CS_SHORT];
+    char state[24]; // working | needs_approval | needs_answer | needs_review | done | failed | idle
+    char detail[CS_SHORT]; // tool name, "PR #41", "issue #12", error kind
+    time_t since;
+    time_t updated_at;
+} cs_agent_t;
+
 typedef struct {
     int v;
     time_t updated_at;
@@ -168,6 +180,16 @@ typedef struct {
         cs_issue_t issues[CS_MAX_ITEMS];
     } github;
 
+    // Coding agents context (ADR 0007). CS_SECTION_MISSING when no agent source is connected.
+    struct {
+        cs_section_state_t state;
+        cs_reason_t reason;
+        char hero[16]; // need_you | failed | working | sessions
+        int waiting, failed, working, total;
+        int count;
+        cs_agent_t items[CS_MAX_AGENTS];
+    } agents;
+
     struct {
         bool present;
         char investigation_id[CS_SHORT];
@@ -203,6 +225,8 @@ bool cube_report_parse_obj(const struct cJSON *obj, cube_report_t *out);
 
 time_t cube_state_parse_time(const char *iso8601);
 cs_severity_t cube_state_parse_severity(const char *s);
+// needs_approval, needs_answer or needs_review: the session waits for the owner.
+bool cube_state_agent_needs_owner(const cs_agent_t *a);
 const char *cube_state_severity_label(cs_severity_t s);
 // "3 min", "2 h", "5 d" relative to now; "" when unknown.
 void cube_state_age(time_t at, time_t now, char *buf, int cap);

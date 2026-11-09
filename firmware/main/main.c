@@ -7,6 +7,7 @@
 #include "bsp/esp32_s3_touch_amoled_1_75.h"
 #include "cJSON.h"
 #include "driver/gpio.h"
+#include "esp_app_desc.h"
 #include "esp_crt_bundle.h"
 #include "esp_http_client.h"
 #include "esp_log.h"
@@ -28,6 +29,7 @@
 #include "net/dps.h"
 #include "net/iothub.h"
 #include "net/logbuf.h"
+#include "net/ota.h"
 #include "net/portal.h"
 #include "net/webpanel.h"
 #include "net/wifi.h"
@@ -37,7 +39,8 @@
 
 static const char *TAG = "cube";
 
-#define FIRMWARE_VERSION "0.1.0"
+// The app descriptor's version: the release tag (firmware/version.txt in release builds) or git describe.
+#define FIRMWARE_VERSION (esp_app_get_description()->version)
 #define BOOT_BUTTON GPIO_NUM_0
 #define OFFLINE_GRACE_S 20
 #define PAIRED_SPLASH_MS 4000
@@ -62,7 +65,8 @@ typedef enum {
     EV_SELF_APPROVED,
     EV_NEED_CLOUD_CODE, // no cloud address, or it did not answer: s_cloud_note says why
     EV_CLOUD_CODE, // typed on the cube, in ev.text
-    EV_TICK
+    EV_TICK,
+    EV_SLEEP // the UI's sleep screen came up (flag true) or went away
 } ev_type_t;
 
 typedef struct {
@@ -165,6 +169,7 @@ static void on_desired(const cJSON *desired)
     const cJSON *cube = cJSON_GetObjectItemCaseSensitive(desired, "cube");
     const cJSON *pairing = cJSON_GetObjectItemCaseSensitive(desired, "pairing");
     bool is_full_twin = cJSON_HasObjectItem(desired, "$version") && !cube && !pairing;
+    ota_note_cloud(); // health check of a freshly updated image
 
     if (cJSON_IsObject(cube)) {
         xSemaphoreTake(s_state_lock, portMAX_DELAY);
@@ -282,10 +287,18 @@ static void ui_screen_changed(const char *id)
     post(&ev);
 }
 
+// Runs in the LVGL task: only queue it. The panel brightness is set from the main task.
+static void ui_sleep_changed(bool asleep)
+{
+    ev_t ev = {.type = EV_SLEEP, .flag = asleep};
+    post(&ev);
+}
+
 static void on_motion(const motion_event_t *m)
 {
     ev_t ev = {.type = EV_MOTION, .motion = *m};
     post(&ev);
+    ota_note_activity(); // no automatic update while someone handles the cube
 }
 
 static void on_wifi(bool connected)
@@ -592,6 +605,7 @@ static void panel_status(cJSON *o)
     cJSON_AddNumberToObject(o, "requestedRotation", ui_rotation_requested());
     cJSON_AddStringToObject(o, "resetReason", sound_boot_wanted() ? "power-on" : "restart");
     cJSON_AddStringToObject(o, "lastFreeze", ui_liveness_last_freeze()); // "" unless the UI froze last time
+    ota_status_json(o); // lastUpdate
 }
 
 // ------------------------------------------------------------------ main loop
@@ -771,7 +785,14 @@ static void handle(const ev_t *ev)
             report_properties();
         }
         break;
+    case EV_SLEEP:
+        bsp_display_brightness_set(ev->flag ? SLEEP_BRIGHTNESS : AWAKE_BRIGHTNESS);
+        break;
     case EV_MOTION:
+        // Any movement stops the carousel; a lift also wakes the sleep screen.
+        ui_note_motion(ev->motion.type == MOTION_EVENT_PUT_DOWN ? false
+                : ev->motion.type == MOTION_EVENT_LIFT          ? true
+                                                                : motion_is_lifted());
         switch (ev->motion.type) {
         case MOTION_EVENT_LIFT:
             send_simple("lift");
@@ -907,10 +928,11 @@ void app_main(void)
     s_state_lock = xSemaphoreCreateMutex();
 
     ESP_ERROR_CHECK(app_config_init());
+    ota_boot_check(); // before anything that could crash a new image: counts its boots, may roll back
     ESP_ERROR_CHECK(bsp_i2c_init());
     lv_display_t *disp = bsp_display_start();
     ui_rotate_display(disp, app_config_get()->display_rotation);
-    bsp_display_brightness_set(80);
+    bsp_display_brightness_set(AWAKE_BRIGHTNESS);
     if (sound_boot_wanted()) {
         sound_play_boot(app_config_get()->sound_level); // runs alongside the logo animation
     }
@@ -923,9 +945,11 @@ void app_main(void)
         .on_screen = ui_screen_changed,
         .on_demo = ui_demo,
         .on_cloud_code = ui_cloud_code,
+        .on_sleep = ui_sleep_changed,
     };
     ui_init(&handlers);
     ui_liveness_start(disp); // restarts the cube if the UI ever stops; logs the previous freeze
+    ota_start(); // health check of a new image, nightly update check, web panel routes
     leds_init();
     leds_all(CS_LED_BLUE, CS_PAT_SPIN);
     motion_init(bsp_i2c_get_handle(), on_motion);
