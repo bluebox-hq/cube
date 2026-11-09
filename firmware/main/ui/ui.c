@@ -899,14 +899,15 @@ static uint32_t signature(const cube_state_t *s)
         h = fnv_int(h, s->github.issues[i].number);
         h = fnv_str(h, s->github.issues[i].kind);
     }
-    // Agents: sessions coming, going and changing state; not the tool of the moment.
+    // Agents: sessions coming, going and changing state; not the tool of the moment, and not their order
+    // (the cloud re-sorts busy sessions by their last event). Summing per-session hashes ignores the order.
     h = fnv_int(h, s->agents.waiting);
     h = fnv_int(h, s->agents.failed);
+    uint32_t sessions = 0;
     for (int i = 0; i < s->agents.count; i++) {
-        h = fnv_str(h, s->agents.items[i].id);
-        h = fnv_str(h, s->agents.items[i].state);
+        sessions += fnv_str(fnv_str(2166136261u, s->agents.items[i].id), s->agents.items[i].state);
     }
-    return h;
+    return fnv(h, &sessions, sizeof(sessions));
 }
 
 // The session started waiting for the owner since `prev` (new, or in another state before).
