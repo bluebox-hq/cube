@@ -622,14 +622,9 @@ void ui_set_paused(bool paused, int prs_waiting)
             banner = NULL;
         }
         if (paused) {
-            char text[48];
-            if (prs_waiting > 0) {
-                snprintf(text, sizeof(text), LV_SYMBOL_PAUSE "  Auto-merge paused - %d waiting", prs_waiting);
-            } else {
-                snprintf(text, sizeof(text), LV_SYMBOL_PAUSE "  Auto-merge paused");
-            }
-            banner = theme_chip(lv_layer_top(), text, C_AMBER, C_AMBER_FILL);
-            lv_obj_align(banner, LV_ALIGN_TOP_MID, 0, 46);
+            // Short enough to fit the narrow top of the circle at T_BODY; the merge screen says the rest.
+            banner = theme_chip(lv_layer_top(), LV_SYMBOL_PAUSE " paused", C_AMBER, C_AMBER_FILL);
+            lv_obj_align(banner, LV_ALIGN_TOP_MID, 0, 12);
         }
         if (s_phase == UI_PHASE_LIVE && s_detail == DETAIL_MERGE && !s_holding) {
             render(0);
@@ -705,7 +700,7 @@ bool ui_show_notice(const char *title, const char *text, int seconds)
         lv_obj_set_style_pad_row(s_notice, 6, 0);
         lv_obj_set_flex_flow(s_notice, LV_FLEX_FLOW_COLUMN);
         lv_obj_set_flex_align(s_notice, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-        lv_obj_t *t = theme_label(s_notice, title, F_16, C_BLUE_TEXT);
+        lv_obj_t *t = theme_label(s_notice, title, T_BODY, C_BLUE_TEXT);
         lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_t *b = theme_label(s_notice, text, F_24, C_TEXT);
         lv_obj_set_width(b, 294);

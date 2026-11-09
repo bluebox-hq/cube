@@ -29,51 +29,85 @@ lv_obj_t *theme_label(lv_obj_t *parent, const char *text, const lv_font_t *font,
     lv_obj_t *l = lv_label_create(parent);
     lv_obj_set_style_text_font(l, font, 0);
     lv_obj_set_style_text_color(l, C(color), 0);
-    lv_label_set_text(l, text);
+    lv_label_set_text(l, text ? text : "");
+    return l;
+}
+
+lv_obj_t *theme_line(lv_obj_t *parent, const char *text, const lv_font_t *font, uint32_t color, int w)
+{
+    lv_obj_t *l = theme_label(parent, text, font, color);
+    // LVGL only truncates with "..." when the label height is fixed; otherwise it wraps.
+    lv_obj_set_size(l, w, lv_font_get_line_height(font));
+    lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_DOTS);
     return l;
 }
 
 lv_obj_t *theme_center(lv_obj_t *parent, const char *text, const lv_font_t *font, uint32_t color, int y)
 {
-    lv_obj_t *l = theme_label(parent, text, font, color);
-    lv_obj_set_width(l, SCREEN_W);
+    lv_obj_t *l = theme_line(parent, text, font, color, SAFE_W);
     lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
-    lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_DOTS);
-    lv_obj_set_pos(l, 0, y);
+    lv_obj_set_pos(l, SAFE_X, y);
     return l;
 }
 
 lv_obj_t *theme_paragraph(
-    lv_obj_t *parent, const char *text, const lv_font_t *font, uint32_t color, int y, int w)
+    lv_obj_t *parent, const char *text, const lv_font_t *font, uint32_t color, int y, int w, int lines)
 {
     lv_obj_t *l = theme_label(parent, text, font, color);
     lv_obj_set_width(l, w);
     lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
-    lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_WRAP);
+    lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_set_height(l, lines * lv_font_get_line_height(font));
     lv_obj_set_pos(l, (SCREEN_W - w) / 2, y);
     return l;
 }
 
-lv_obj_t *theme_header(lv_obj_t *parent, const char *text, int y, uint32_t color)
+lv_obj_t *theme_header(lv_obj_t *parent, const char *text, uint32_t color)
 {
-    lv_obj_t *l = theme_center(parent, text, F_14, color, y);
-    lv_obj_set_style_text_letter_space(l, 2, 0);
+    lv_obj_t *l = theme_center(parent, text, T_BODY, color, Y_HEADER);
+    lv_obj_set_style_text_letter_space(l, 1, 0);
     return l;
+}
+
+void theme_hero(lv_obj_t *parent, const char *value, uint32_t value_color, const char *suffix,
+    uint32_t suffix_color, int y)
+{
+    lv_obj_t *v = theme_label(parent, value, T_HERO, value_color);
+    lv_obj_t *s = suffix && suffix[0] ? theme_label(parent, suffix, T_PRIMARY, suffix_color) : NULL;
+    lv_obj_update_layout(v);
+    int vw = lv_obj_get_width(v);
+    int sw = 0;
+    if (s) {
+        lv_obj_update_layout(s);
+        sw = lv_obj_get_width(s);
+        if (vw + 10 + sw > SAFE_W) {
+            sw = SAFE_W - vw - 10;
+            lv_obj_set_size(s, sw, lv_font_get_line_height(T_PRIMARY));
+            lv_label_set_long_mode(s, LV_LABEL_LONG_MODE_DOTS);
+        }
+    }
+    int x = (SCREEN_W - vw - (s ? 10 + sw : 0)) / 2;
+    lv_obj_set_pos(v, x, y);
+    if (s) {
+        // Baseline of the suffix on the baseline of the value.
+        int dy = lv_font_get_line_height(T_HERO) - lv_font_get_line_height(T_PRIMARY) - 4;
+        lv_obj_set_pos(s, x + vw + 10, y + dy);
+    }
 }
 
 lv_obj_t *theme_chip(lv_obj_t *parent, const char *text, uint32_t fg, uint32_t bg)
 {
     lv_obj_t *o = lv_obj_create(parent);
     reset(o);
-    lv_obj_set_size(o, LV_SIZE_CONTENT, 22);
-    lv_obj_set_style_radius(o, 6, 0);
+    lv_obj_set_size(o, LV_SIZE_CONTENT, 38);
+    lv_obj_set_style_radius(o, 10, 0);
     lv_obj_set_style_bg_color(o, C(bg), 0);
     lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
     lv_obj_set_style_border_color(o, C(fg), 0);
     lv_obj_set_style_border_opa(o, LV_OPA_40, 0);
     lv_obj_set_style_border_width(o, 1, 0);
-    lv_obj_set_style_pad_hor(o, 8, 0);
-    lv_obj_t *l = theme_label(o, text, F_12, fg);
+    lv_obj_set_style_pad_hor(o, 12, 0);
+    lv_obj_t *l = theme_label(o, text, T_BODY, fg);
     lv_obj_center(l);
     return o;
 }
@@ -89,28 +123,26 @@ lv_obj_t *theme_button(lv_obj_t *parent, const char *text, uint32_t bg, uint32_t
     lv_obj_set_style_bg_color(o, C(bg), 0);
     lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(o, lv_color_lighten(C(bg), 40), LV_STATE_PRESSED);
-    lv_obj_t *l = theme_label(o, text, F_18, fg);
+    lv_obj_t *l = theme_label(o, text, T_BODY, fg);
     lv_obj_center(l);
     return o;
 }
 
-lv_obj_t *theme_footer(lv_obj_t *parent, const char *text, int bottom, uint32_t color)
+lv_obj_t *theme_footer(lv_obj_t *parent, const char *text, uint32_t color)
 {
-    lv_obj_t *l = theme_center(parent, text, F_14, color, 0);
-    lv_obj_align(l, LV_ALIGN_BOTTOM_MID, 0, -bottom);
-    return l;
+    return theme_center(parent, text, T_BODY, color, Y_FOOT);
 }
 
 void theme_dots(lv_obj_t *parent, int n, int on)
 {
-    int total = n * 7 + (n - 1) * 7 + 11; // the active dot is 18 wide
+    int total = n * 9 + (n - 1) * 8 + 13; // the active dot is 22 wide
     int x = (SCREEN_W - total) / 2;
     for (int i = 0; i < n; i++) {
-        int w = i == on ? 18 : 7;
-        lv_obj_t *d = theme_box(parent, x, SCREEN_H - 30 - 7, w, 7);
-        lv_obj_set_style_radius(d, 4, 0);
+        int w = i == on ? 22 : 9;
+        lv_obj_t *d = theme_box(parent, x, SCREEN_H - 30 - 9, w, 9);
+        lv_obj_set_style_radius(d, 5, 0);
         lv_obj_set_style_bg_color(d, C(i == on ? C_TEXT : C_DOT), 0);
         lv_obj_set_style_bg_opa(d, LV_OPA_COVER, 0);
-        x += w + 7;
+        x += w + 8;
     }
 }
