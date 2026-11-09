@@ -1,5 +1,47 @@
 #include "ui/theme.h"
 
+const theme_ctx_t THEME_CTX_BLUEBOX = {.bg = C_CTX_BB_BG,
+    .ring = C_CTX_BB_RING,
+    .header = C_MUTED,
+    .secondary = C_MUTED,
+    .dot = C_CTX_BB_DOT,
+    .dot_off = C_DOT};
+const theme_ctx_t THEME_CTX_GITHUB = {.bg = C_CTX_GH_BG,
+    .ring = C_CTX_GH_RING,
+    .header = C_MUTED,
+    .secondary = C_MUTED,
+    .dot = C_CTX_GH_DOT,
+    .dot_off = C_CTX_GH_DOT_OFF};
+const theme_ctx_t THEME_CTX_AGENT = {.bg = C_CTX_AGENT_BG,
+    .ring = C_CTX_AGENT_RING,
+    .header = C_CTX_AGENT_RING,
+    .secondary = C_CTX_AGENT_TEXT2,
+    .dot = C_CTX_AGENT_RING,
+    .dot_off = C_CTX_AGENT_DOT_OFF};
+
+static const theme_ctx_t *s_ctx = &THEME_CTX_BLUEBOX;
+static bool s_entry_anim;
+
+void theme_set_context(const theme_ctx_t *ctx)
+{
+    s_ctx = ctx ? ctx : &THEME_CTX_BLUEBOX;
+}
+
+const theme_ctx_t *theme_context(void)
+{
+    return s_ctx;
+}
+
+void theme_set_entry_anim(bool on)
+{
+    s_entry_anim = on;
+}
+
+bool theme_entry_anim(void)
+{
+    return s_entry_anim;
+}
+
 static void reset(lv_obj_t *o)
 {
     lv_obj_remove_style_all(o);
@@ -21,6 +63,18 @@ lv_obj_t *theme_screen(lv_obj_t *parent)
     lv_obj_t *o = theme_box(parent, 0, 0, SCREEN_W, SCREEN_H);
     lv_obj_set_style_bg_color(o, C(C_BG), 0);
     lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
+    return o;
+}
+
+lv_obj_t *theme_context_screen(lv_obj_t *parent, const theme_ctx_t *ctx)
+{
+    lv_obj_t *o = theme_screen(parent);
+    lv_obj_set_style_bg_color(o, C(ctx->bg), 0);
+    // The ring is the root's own border, so it costs no extra object.
+    lv_obj_set_style_radius(o, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_border_color(o, C(ctx->ring), 0);
+    lv_obj_set_style_border_width(o, RING_W, 0);
+    lv_obj_set_style_border_opa(o, LV_OPA_COVER, 0);
     return o;
 }
 
@@ -141,7 +195,7 @@ void theme_dots(lv_obj_t *parent, int n, int on)
         int w = i == on ? 22 : 9;
         lv_obj_t *d = theme_box(parent, x, SCREEN_H - 30 - 9, w, 9);
         lv_obj_set_style_radius(d, 5, 0);
-        lv_obj_set_style_bg_color(d, C(i == on ? C_TEXT : C_DOT), 0);
+        lv_obj_set_style_bg_color(d, C(i == on ? s_ctx->dot : s_ctx->dot_off), 0);
         lv_obj_set_style_bg_opa(d, LV_OPA_COVER, 0);
         x += w + 8;
     }

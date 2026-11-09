@@ -6,6 +6,8 @@
 // Screens use these tokens only; no per-screen font sizes or colours.
 #pragma once
 
+#include <stdbool.h>
+
 #include "lvgl.h"
 
 #define SCREEN_W 466
@@ -44,6 +46,44 @@
 #define C_RED_FILL 0x3A1820
 #define C_RED_BTN 0x7F1D1D
 
+// ---- contexts -----------------------------------------------------------------------------
+// The background says which context a screen belongs to; a ring at the screen edge keeps a black
+// screen from looking switched off. Swiping up/down moves between contexts, left/right within one.
+#define RING_W 6
+typedef struct {
+    uint32_t bg; // screen background
+    uint32_t ring; // RING_W ring at the edge
+    uint32_t header; // context header text
+    uint32_t secondary; // secondary text on this background
+    uint32_t dot; // the active page dot and the carousel progress arc
+    uint32_t dot_off; // the other page dots
+} theme_ctx_t;
+
+#define C_CTX_BB_BG 0x000020
+#define C_CTX_BB_RING 0x0033C8
+#define C_CTX_BB_DOT 0x2E7BFF
+#define C_CTX_GH_BG 0x000000
+#define C_CTX_GH_RING 0x4A4D57
+#define C_CTX_GH_DOT 0xC9CDD6
+#define C_CTX_GH_DOT_OFF 0x2E3038
+// Claude / coding-agent context. Not shown yet: its data is not in the contract (needs an ADR).
+#define C_CTX_AGENT_BG 0x1C0C03
+#define C_CTX_AGENT_RING 0xE8692A
+#define C_CTX_AGENT_TEXT2 0xC2B5AA
+#define C_CTX_AGENT_DOT_OFF 0x4A2A16
+
+extern const theme_ctx_t THEME_CTX_BLUEBOX;
+extern const theme_ctx_t THEME_CTX_GITHUB;
+extern const theme_ctx_t THEME_CTX_AGENT;
+
+// ---- sleep scene ----------------------------------------------------------------------------
+#define C_SLEEP_BG 0x000000
+#define C_SLEEP_CLOUD 0x3A4466
+#define C_SLEEP_Z1 0x4A5578
+#define C_SLEEP_Z2 0x3A4466
+#define C_SLEEP_Z3 0x2A3350
+#define C_SLEEP_TEXT 0x4A5578
+
 // ---- fonts (Montserrat, built into LVGL; enabled in sdkconfig.defaults) ----------------
 #define F_24 (&lv_font_montserrat_24)
 #define F_28 (&lv_font_montserrat_28)
@@ -78,6 +118,14 @@ static inline lv_color_t C(uint32_t hex)
 lv_obj_t *theme_box(lv_obj_t *parent, int x, int y, int w, int h);
 // Full-screen root for a screen (opaque background).
 lv_obj_t *theme_screen(lv_obj_t *parent);
+// Full-screen root of a context screen: the context background and the ring at the edge.
+lv_obj_t *theme_context_screen(lv_obj_t *parent, const theme_ctx_t *ctx);
+// The context the next screens are built for (ui.c sets it before building one).
+void theme_set_context(const theme_ctx_t *ctx);
+const theme_ctx_t *theme_context(void);
+// When set, screens built next play their entry animations (hero pop, rows rising).
+void theme_set_entry_anim(bool on);
+bool theme_entry_anim(void);
 lv_obj_t *theme_label(lv_obj_t *parent, const char *text, const lv_font_t *font, uint32_t color);
 // Centered single line at a given y; ends in "..." if wider than `w` (0 = the safe width).
 lv_obj_t *theme_center(lv_obj_t *parent, const char *text, const lv_font_t *font, uint32_t color, int y);

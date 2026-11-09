@@ -36,4 +36,13 @@ lv_obj_t *widget_spinner(lv_obj_t *parent, int size, uint32_t color);
 void widget_pulse(lv_obj_t *obj, uint32_t period_ms);
 // Slide a freshly created screen in from the right (+1) or left (-1) and delete `old` afterwards.
 void widget_slide_in(lv_obj_t *fresh, lv_obj_t *old, int direction);
+// Between contexts: from below (+1) or above (-1); both screens are visible while they move.
+void widget_slide_vertical(lv_obj_t *fresh, lv_obj_t *old, int direction);
+// Ends a transition still running (the old screen is deleted, the new one put in place).
+// Call before deleting or replacing the current screen.
+void widget_transition_finish(void);
+// Carousel progress: an arc over the edge ring that fills over `total_ms` (starting `elapsed_ms` in,
+// when a screen is rebuilt mid-way), then calls `done`.
+lv_obj_t *widget_progress_edge(
+    lv_obj_t *parent, uint32_t color, uint32_t total_ms, uint32_t elapsed_ms, lv_anim_completed_cb_t done);
 void widget_fade_in(lv_obj_t *obj, uint32_t duration_ms, uint32_t delay_ms);
