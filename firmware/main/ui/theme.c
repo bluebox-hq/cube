@@ -1,5 +1,70 @@
 #include "ui/theme.h"
 
+const theme_ctx_t THEME_CTX_BLUEBOX = {.bg = C_CTX_BB_BG,
+    .ring = C_CTX_BB_RING,
+    .header = C_MUTED,
+    .secondary = C_MUTED,
+    .dot = C_CTX_BB_DOT,
+    .dot_off = C_DOT};
+const theme_ctx_t THEME_CTX_GITHUB = {.bg = C_CTX_GH_BG,
+    .ring = C_CTX_GH_RING,
+    .header = C_MUTED,
+    .secondary = C_MUTED,
+    .dot = C_CTX_GH_DOT,
+    .dot_off = C_CTX_GH_DOT_OFF};
+const theme_ctx_t THEME_CTX_AGENT = {.bg = C_CTX_AGENT_BG,
+    .ring = C_CTX_AGENT_RING,
+    .header = C_CTX_AGENT_RING,
+    .secondary = C_CTX_AGENT_TEXT2,
+    .dot = C_CTX_AGENT_RING,
+    .dot_off = C_CTX_AGENT_DOT_OFF};
+
+static const theme_ctx_t *s_ctx = &THEME_CTX_BLUEBOX;
+static bool s_entry_anim;
+
+void theme_set_context(const theme_ctx_t *ctx)
+{
+    s_ctx = ctx ? ctx : &THEME_CTX_BLUEBOX;
+}
+
+const theme_ctx_t *theme_context(void)
+{
+    return s_ctx;
+}
+
+void theme_set_entry_anim(bool on)
+{
+    s_entry_anim = on;
+}
+
+bool theme_entry_anim(void)
+{
+    return s_entry_anim;
+}
+
+#define POP_FROM (LV_SCALE_NONE * 9 / 10)
+#define POP_MS 400
+
+static void scale_exec(void *var, int32_t v)
+{
+    lv_obj_set_style_transform_scale(var, v, 0);
+}
+
+void theme_pop_in(lv_obj_t *obj, int w, int h)
+{
+    lv_obj_set_style_transform_pivot_x(obj, w / 2, 0);
+    lv_obj_set_style_transform_pivot_y(obj, h / 2, 0);
+    lv_obj_set_style_transform_scale(obj, POP_FROM, 0);
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, obj);
+    lv_anim_set_exec_cb(&a, scale_exec);
+    lv_anim_set_values(&a, POP_FROM, LV_SCALE_NONE);
+    lv_anim_set_duration(&a, POP_MS);
+    lv_anim_set_path_cb(&a, lv_anim_path_overshoot);
+    lv_anim_start(&a);
+}
+
 static void reset(lv_obj_t *o)
 {
     lv_obj_remove_style_all(o);
@@ -21,6 +86,18 @@ lv_obj_t *theme_screen(lv_obj_t *parent)
     lv_obj_t *o = theme_box(parent, 0, 0, SCREEN_W, SCREEN_H);
     lv_obj_set_style_bg_color(o, C(C_BG), 0);
     lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
+    return o;
+}
+
+lv_obj_t *theme_context_screen(lv_obj_t *parent, const theme_ctx_t *ctx)
+{
+    lv_obj_t *o = theme_screen(parent);
+    lv_obj_set_style_bg_color(o, C(ctx->bg), 0);
+    // The ring is the root's own border, so it costs no extra object.
+    lv_obj_set_style_radius(o, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_border_color(o, C(ctx->ring), 0);
+    lv_obj_set_style_border_width(o, RING_W, 0);
+    lv_obj_set_style_border_opa(o, LV_OPA_COVER, 0);
     return o;
 }
 
@@ -88,6 +165,9 @@ void theme_hero(lv_obj_t *parent, const char *value, uint32_t value_color, const
     }
     int x = (SCREEN_W - vw - (s ? 10 + sw : 0)) / 2;
     lv_obj_set_pos(v, x, y);
+    if (s_entry_anim) {
+        theme_pop_in(v, vw, lv_font_get_line_height(T_HERO));
+    }
     if (s) {
         // Baseline of the suffix on the baseline of the value.
         int dy = lv_font_get_line_height(T_HERO) - lv_font_get_line_height(T_PRIMARY) - 4;
@@ -141,7 +221,7 @@ void theme_dots(lv_obj_t *parent, int n, int on)
         int w = i == on ? 22 : 9;
         lv_obj_t *d = theme_box(parent, x, SCREEN_H - 30 - 9, w, 9);
         lv_obj_set_style_radius(d, 5, 0);
-        lv_obj_set_style_bg_color(d, C(i == on ? C_TEXT : C_DOT), 0);
+        lv_obj_set_style_bg_color(d, C(i == on ? s_ctx->dot : s_ctx->dot_off), 0);
         lv_obj_set_style_bg_opa(d, LV_OPA_COVER, 0);
         x += w + 8;
     }

@@ -11,15 +11,30 @@
 // or a few supporting lines, a "+N more" count, one footer line. Read at 50-80 cm, so nothing is
 // smaller than T_BODY; long text is cut with "..." rather than shrunk.
 
-#define BB_DOTS 6
-#define GH_DOTS 2
 #define BTN_W 160
 #define BTN_Y 304
 
+// Phase, overlay and error screens: unchanged navy, no context ring.
 static screen_t base(lv_obj_t *parent)
 {
     screen_t s = {0};
     s.root = theme_screen(parent);
+    return s;
+}
+
+// A screen of the rotation: context background and edge ring. ui.c adds the page dots.
+static screen_t ctx_base(lv_obj_t *parent)
+{
+    screen_t s = {0};
+    s.root = theme_context_screen(parent, theme_context());
+    return s;
+}
+
+// A detail opened from a context screen (report, merge): the context background, no ring.
+static screen_t detail_base(lv_obj_t *parent)
+{
+    screen_t s = base(parent);
+    lv_obj_set_style_bg_color(s.root, C(theme_context()->bg), 0);
     return s;
 }
 
@@ -334,9 +349,9 @@ static void away_column(lv_obj_t *root, int cx, int n, const char *label, uint32
     lv_obj_set_pos(l, cx - 56, 296);
 }
 
-screen_t screen_pickup(lv_obj_t *parent, const cube_state_t *s, time_t now, int dots_on)
+screen_t screen_pickup(lv_obj_t *parent, const cube_state_t *s, time_t now)
 {
-    screen_t sc = base(parent);
+    screen_t sc = ctx_base(parent);
     int autonomy = (int)(s->pickup.autonomy * 1000.f + 0.5f);
     lv_obj_t *ring = widget_ring(sc.root, 428, 14, C_BLUE, C_LINE, autonomy);
     widget_pulse(ring, 2400);
@@ -381,7 +396,6 @@ screen_t screen_pickup(lv_obj_t *parent, const cube_state_t *s, time_t now, int 
     away_column(sc.root, SCREEN_W / 2, s->pickup.away_reports, "reports", C_BLUE_TEXT);
     away_column(sc.root, SCREEN_W / 2 + 120, s->pickup.away_prs, "PRs", C_AMBER);
 
-    theme_dots(sc.root, BB_DOTS, dots_on);
     return sc;
 }
 
@@ -398,9 +412,9 @@ static void count_hero(lv_obj_t *root, int total, int fresh, const char *noun)
 
 screen_t screen_investigations(lv_obj_t *parent, const cube_state_t *s, time_t now, lv_event_cb_t on_row)
 {
-    screen_t sc = base(parent);
+    screen_t sc = ctx_base(parent);
     const typeof(s->investigations) *inv = &s->investigations;
-    theme_header(sc.root, "INVESTIGATIONS", C_MUTED);
+    theme_header(sc.root, "INVESTIGATIONS", theme_context()->header);
     if (inv->state != CS_SECTION_OK) {
         unavailable(sc.root, inv->reason, "Bluebox did not return investigations.");
     } else if (inv->count == 0) {
@@ -422,31 +436,28 @@ screen_t screen_investigations(lv_obj_t *parent, const cube_state_t *s, time_t n
         more(sc.root, inv->total, shown);
         theme_footer(sc.root, "tap for the report", C_MUTED);
     }
-    theme_dots(sc.root, BB_DOTS, 1);
     return sc;
 }
 
 screen_t screen_routines(lv_obj_t *parent, const cube_state_t *s)
 {
-    screen_t sc = base(parent);
-    theme_header(sc.root, "ROUTINES", C_MUTED);
+    screen_t sc = ctx_base(parent);
+    theme_header(sc.root, "ROUTINES", theme_context()->header);
     if (s->routines.state != CS_SECTION_OK) {
         unavailable(sc.root, s->routines.reason, "Bluebox doesn't expose routines yet.");
     } else {
         theme_paragraph(sc.root, "Routines arrive with the next contract", T_BODY, C_MUTED, 200, SAFE_W, 2);
     }
-    theme_dots(sc.root, BB_DOTS, 2);
     return sc;
 }
 
 screen_t screen_findings(lv_obj_t *parent, const cube_state_t *s, time_t now)
 {
-    screen_t sc = base(parent);
+    screen_t sc = ctx_base(parent);
     const typeof(s->findings) *f = &s->findings;
-    theme_header(sc.root, "FINDINGS", C_MUTED);
+    theme_header(sc.root, "FINDINGS", theme_context()->header);
     if (f->state != CS_SECTION_OK) {
         unavailable(sc.root, f->reason, "Findings need Dynatrace problems or investigation severities.");
-        theme_dots(sc.root, BB_DOTS, 3);
         return sc;
     }
     count_hero(sc.root, f->total, f->fresh, "open");
@@ -466,7 +477,6 @@ screen_t screen_findings(lv_obj_t *parent, const cube_state_t *s, time_t now)
         theme_center(sc.root, sub, T_BODY, sev[0] ? severity_color(top->severity) : C_MUTED, 246);
         more(sc.root, f->total, 1);
     }
-    theme_dots(sc.root, BB_DOTS, 3);
     return sc;
 }
 
@@ -494,16 +504,15 @@ static void fmt_k(int n, char *out, int cap)
 screen_t screen_environment(lv_obj_t *parent, const cube_state_t *s, time_t now)
 {
     (void)now;
-    screen_t sc = base(parent);
+    screen_t sc = ctx_base(parent);
     const typeof(s->environment) *e = &s->environment;
     char buf[48], k[16];
     bool att_ok = e->attention_services.state == CS_SECTION_OK;
     bool traffic = e->traffic.state == CS_SECTION_OK;
     bool telemetry = e->telemetry.state == CS_SECTION_OK;
-    theme_header(sc.root, "ENVIRONMENT", C_MUTED);
+    theme_header(sc.root, "ENVIRONMENT", theme_context()->header);
     if (!att_ok && !traffic) {
         unavailable(sc.root, e->attention_services.reason, "No environment data.");
-        theme_dots(sc.root, BB_DOTS, 4);
         return sc;
     }
 
@@ -545,7 +554,6 @@ screen_t screen_environment(lv_obj_t *parent, const cube_state_t *s, time_t now)
     } else {
         theme_center(sc.root, "Traffic needs Dynatrace", T_BODY, C_MUTED, Y_MORE);
     }
-    theme_dots(sc.root, BB_DOTS, 4);
     return sc;
 }
 
@@ -564,10 +572,10 @@ static void history_block(
 
 screen_t screen_history(lv_obj_t *parent, const cube_state_t *s)
 {
-    screen_t sc = base(parent);
+    screen_t sc = ctx_base(parent);
     char buf[64];
     snprintf(buf, sizeof(buf), "LAST %d DAYS", s->history.days > 0 ? s->history.days : 30);
-    theme_header(sc.root, buf, C_MUTED);
+    theme_header(sc.root, buf, theme_context()->header);
     int n = s->history.count > 0 ? s->history.count : CS_HISTORY;
     history_block(
         sc.root, 92, "Issues by Bluebox", s->history.issues_opened, s->history.issues_per_day, n, C_BLUE);
@@ -576,7 +584,6 @@ screen_t screen_history(lv_obj_t *parent, const cube_state_t *s)
     snprintf(buf, sizeof(buf), "today: %d issues, %d PR%s", s->history.issues_per_day[today_i],
         s->history.prs_per_day[today_i], s->history.prs_per_day[today_i] == 1 ? "" : "s");
     theme_center(sc.root, buf, T_BODY, C_TEXT, 322);
-    theme_dots(sc.root, BB_DOTS, 5);
     return sc;
 }
 
@@ -610,8 +617,8 @@ static void list_hero(lv_obj_t *root, int count, const char *noun)
 
 screen_t screen_prs(lv_obj_t *parent, const cube_state_t *s, lv_event_cb_t on_row)
 {
-    screen_t sc = base(parent);
-    theme_header(sc.root, "PULL REQUESTS", C_MUTED);
+    screen_t sc = ctx_base(parent);
+    theme_header(sc.root, "PULL REQUESTS", theme_context()->header);
     if (!s->sources.github.ok && s->github.pr_count == 0) {
         unavailable(sc.root, CS_REASON_SOURCE_ERROR, "");
     } else if (s->github.pr_count == 0) {
@@ -637,7 +644,6 @@ screen_t screen_prs(lv_obj_t *parent, const cube_state_t *s, lv_event_cb_t on_ro
         more(sc.root, s->github.pr_count, shown);
         theme_footer(sc.root, top_ready ? "tap, then hold to merge" : "tap for details", C_MUTED);
     }
-    theme_dots(sc.root, GH_DOTS, 0);
     return sc;
 }
 
@@ -650,7 +656,7 @@ static void check_line(lv_obj_t *root, int y, bool ok, const char *text)
 
 screen_t screen_merge(lv_obj_t *parent, const cs_pr_t *pr, bool paused)
 {
-    screen_t sc = base(parent);
+    screen_t sc = detail_base(parent);
     bool ready = !strcmp(pr->status, "ready") && !paused;
     sc.ring = widget_ring(sc.root, 438, 14, ready ? C_GREEN : C_LINE, C_LINE, 0);
 
@@ -688,8 +694,8 @@ screen_t screen_merge(lv_obj_t *parent, const cs_pr_t *pr, bool paused)
 
 screen_t screen_issues(lv_obj_t *parent, const cube_state_t *s, time_t now)
 {
-    screen_t sc = base(parent);
-    theme_header(sc.root, "ASSIGNED TO ME", C_MUTED);
+    screen_t sc = ctx_base(parent);
+    theme_header(sc.root, "ASSIGNED TO ME", theme_context()->header);
     if (!s->sources.github.ok && s->github.issue_count == 0) {
         unavailable(sc.root, CS_REASON_SOURCE_ERROR, "");
     } else if (s->github.issue_count == 0) {
@@ -719,7 +725,6 @@ screen_t screen_issues(lv_obj_t *parent, const cube_state_t *s, time_t now)
         more(sc.root, s->github.issue_count, shown);
         theme_footer(sc.root, "reply on GitHub", C_MUTED);
     }
-    theme_dots(sc.root, GH_DOTS, 1);
     return sc;
 }
 
@@ -727,7 +732,7 @@ screen_t screen_issues(lv_obj_t *parent, const cube_state_t *s, time_t now)
 
 screen_t screen_report_loading(lv_obj_t *parent, const cs_investigation_t *inv)
 {
-    screen_t sc = base(parent);
+    screen_t sc = detail_base(parent);
     theme_center(sc.root, inv->entity, T_BODY, C_MUTED, 64);
     theme_paragraph(sc.root, inv->title, T_TITLE, C_TEXT, 100, 340, 2);
     lv_obj_t *sp = widget_spinner(sc.root, 48, C_BLUE);
@@ -739,7 +744,7 @@ screen_t screen_report_loading(lv_obj_t *parent, const cs_investigation_t *inv)
 
 screen_t screen_report(lv_obj_t *parent, const cube_report_t *r, lv_event_cb_t on_button)
 {
-    screen_t sc = base(parent);
+    screen_t sc = detail_base(parent);
     theme_center(sc.root, r->entity, T_BODY, C_MUTED, 60);
     theme_paragraph(sc.root, r->title, T_PRIMARY, C_TEXT, 94, 340, 2);
     // One section at legible size: the root cause when Bluebox has one, else the summary.
@@ -761,7 +766,7 @@ screen_t screen_report(lv_obj_t *parent, const cube_report_t *r, lv_event_cb_t o
 screen_t screen_message(
     lv_obj_t *parent, const char *symbol, uint32_t color, const char *title, const char *text)
 {
-    screen_t sc = base(parent);
+    screen_t sc = detail_base(parent);
     theme_center(sc.root, symbol, T_HERO, color, 126);
     theme_center(sc.root, title, T_TITLE, C_TEXT, 196);
     theme_paragraph(sc.root, text, T_BODY, C_MUTED, 246, SAFE_W, 3);
@@ -836,4 +841,156 @@ screen_t screen_offline(lv_obj_t *parent, time_t last_update, time_t now, const 
     lv_obj_set_pos(sp, (SCREEN_W - w) / 2, 312);
     lv_obj_set_pos(l, (SCREEN_W - w) / 2 + 32, 308);
     return sc;
+}
+
+// ---------------------------------------------------------------- sleep
+
+// Cloud outline in a 204 x 126 box (union of three circles on a flat base).
+static const lv_point_precise_t CLOUD[] = {{184, 82}, {182, 90}, {178, 98}, {173, 104}, {165, 109},
+    {156, 112}, {45, 111}, {36, 109}, {29, 103}, {24, 97}, {21, 90}, {20, 82}, {21, 74}, {24, 67}, {29, 61},
+    {36, 55}, {45, 53}, {56, 53}, {57, 47}, {59, 41}, {62, 36}, {66, 31}, {70, 26}, {75, 22}, {81, 19},
+    {87, 16}, {93, 15}, {100, 14}, {107, 15}, {113, 16}, {119, 19}, {125, 22}, {130, 26}, {134, 31},
+    {138, 36}, {141, 41}, {143, 47}, {151, 48}, {161, 49}, {169, 53}, {176, 59}, {181, 66}, {183, 74},
+    {184, 82}};
+
+#define SLEEP_BOB_PX 6
+#define SLEEP_BOB_MS 3000 // each way: 6 s per bob
+#define SLEEP_Z_MS 4500
+#define SLEEP_Z_GAP_MS 1500
+#define SLEEP_Z_RISE_X 26
+#define SLEEP_Z_RISE_Y 44
+#define SLEEP_BREATHE_MS 4000
+#define SLEEP_PAD_TOP (SLEEP_Z_RISE_Y + 8) // room above the drawing for the highest z at the top of its rise
+#define SLEEP_PAD_RIGHT SLEEP_Z_RISE_X // and to the right, where the last z drifts past the drawing
+
+static void translate_y_exec(void *var, int32_t v)
+{
+    lv_obj_set_style_translate_y(var, v, 0);
+}
+
+// v 0..1000: up and to the right, fading in quickly and out slowly.
+static void z_exec(void *var, int32_t v)
+{
+    lv_obj_set_style_translate_x(var, v * SLEEP_Z_RISE_X / 1000, 0);
+    lv_obj_set_style_translate_y(var, -v * SLEEP_Z_RISE_Y / 1000, 0);
+    int32_t opa = v < 200 ? v * 255 / 200 : (1000 - v) * 255 / 800;
+    lv_obj_set_style_opa(var, (lv_opa_t)opa, 0);
+}
+
+screen_t screen_sleep(lv_obj_t *parent)
+{
+    screen_t sc = base(parent);
+    lv_obj_set_style_bg_color(sc.root, C(C_SLEEP_BG), 0);
+    // Everything sits in one box so ui.c can nudge the whole drawing against burn-in.
+    // The box clips its children, so it reaches SLEEP_PAD_TOP above the drawing and SLEEP_PAD_RIGHT past
+    // it: the rising z's stay inside for their whole path. Positions below are in drawing coordinates
+    // (0, 0 = top left of the 300 x 290 drawing), placed at (0, SLEEP_PAD_TOP) in the box.
+    sc.scene = theme_box(
+        sc.root, (SCREEN_W - 300) / 2, 90 - SLEEP_PAD_TOP, 300 + SLEEP_PAD_RIGHT, 290 + SLEEP_PAD_TOP);
+
+    lv_obj_t *cloud = lv_line_create(sc.scene);
+    lv_line_set_points(cloud, CLOUD, sizeof(CLOUD) / sizeof(CLOUD[0]));
+    lv_obj_set_style_line_width(cloud, 4, 0);
+    lv_obj_set_style_line_color(cloud, C(C_SLEEP_CLOUD), 0);
+    lv_obj_set_style_line_rounded(cloud, true, 0);
+    lv_obj_set_pos(cloud, 20, SLEEP_PAD_TOP + 80);
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, cloud);
+    lv_anim_set_exec_cb(&a, translate_y_exec);
+    lv_anim_set_values(&a, -SLEEP_BOB_PX, SLEEP_BOB_PX);
+    lv_anim_set_duration(&a, SLEEP_BOB_MS);
+    lv_anim_set_reverse_duration(&a, SLEEP_BOB_MS);
+    lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
+    lv_anim_set_path_cb(&a, lv_anim_path_ease_in_out);
+    lv_anim_start(&a);
+
+    static const struct {
+        const char *text;
+        const lv_font_t *font;
+        uint32_t color;
+        int x, y;
+    } Z[] = {
+        {"Z", F_48, C_SLEEP_Z1, 196, 44}, {"z", F_32, C_SLEEP_Z2, 236, 14}, {"z", F_24, C_SLEEP_Z3, 264, 0}};
+    for (int i = 0; i < 3; i++) {
+        lv_obj_t *z = theme_label(sc.scene, Z[i].text, Z[i].font, Z[i].color);
+        lv_obj_set_pos(z, Z[i].x, SLEEP_PAD_TOP + Z[i].y);
+        lv_obj_set_style_opa(z, LV_OPA_TRANSP, 0);
+        lv_anim_init(&a);
+        lv_anim_set_var(&a, z);
+        lv_anim_set_exec_cb(&a, z_exec);
+        lv_anim_set_values(&a, 0, 1000);
+        lv_anim_set_duration(&a, SLEEP_Z_MS);
+        lv_anim_set_delay(&a, (uint32_t)i * SLEEP_Z_GAP_MS);
+        lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
+        lv_anim_start(&a);
+    }
+
+    lv_obj_t *quiet = theme_label(sc.scene, "all quiet", T_BODY, C_SLEEP_TEXT);
+    lv_obj_set_width(quiet, 300);
+    lv_obj_set_style_text_align(quiet, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_pos(quiet, 0, SLEEP_PAD_TOP + 236);
+    widget_pulse(quiet, SLEEP_BREATHE_MS);
+    return sc;
+}
+
+// ---------------------------------------------------------------- rotation
+
+// A section the source failed to deliver stays as its error screen ("No answer yet, retrying");
+// one the contract or the tier does not provide leaves the rotation.
+static bool section_shown(cs_section_state_t state, cs_reason_t reason)
+{
+    return state == CS_SECTION_OK || (state == CS_SECTION_UNAVAILABLE && reason == CS_REASON_SOURCE_ERROR);
+}
+
+bool screen_has_data_pickup(const cube_state_t *s)
+{
+    // The cloud fills Pickup from GitHub history and the away counters, independently of Bluebox.
+    return s->sources.bluebox.ok || s->sources.github.ok || s->pickup.total > 0 ||
+        s->pickup.away_findings > 0 || s->pickup.away_reports > 0 || s->pickup.away_prs > 0;
+}
+
+bool screen_has_data_investigations(const cube_state_t *s)
+{
+    return section_shown(s->investigations.state, s->investigations.reason);
+}
+
+bool screen_has_data_routines(const cube_state_t *s)
+{
+    // The contract has no routine content yet; even an "ok" section would be a placeholder.
+    (void)s;
+    return false;
+}
+
+bool screen_has_data_findings(const cube_state_t *s)
+{
+    return section_shown(s->findings.state, s->findings.reason);
+}
+
+bool screen_has_data_environment(const cube_state_t *s)
+{
+    const typeof(s->environment) *e = &s->environment;
+    return e->traffic.state == CS_SECTION_OK ||
+        section_shown(e->attention_services.state, e->attention_services.reason);
+}
+
+bool screen_has_data_history(const cube_state_t *s)
+{
+    return s->history.count > 0;
+}
+
+// GitHub screens: shown once GitHub has answered at least once (an outage then shows the error).
+static bool github_seen(const cube_state_t *s)
+{
+    return s->sources.github.ok || s->sources.github.last_ok_at != 0;
+}
+
+bool screen_has_data_prs(const cube_state_t *s)
+{
+    return github_seen(s) || s->github.pr_count > 0;
+}
+
+bool screen_has_data_issues(const cube_state_t *s)
+{
+    return github_seen(s) || s->github.issue_count > 0;
 }

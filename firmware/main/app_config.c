@@ -19,6 +19,24 @@ static app_config_t s_cfg;
 
 static void normalize_cloud(char *dst, size_t cap, const char *in);
 
+static void screen_defaults(void)
+{
+    s_cfg.carousel = APP_CFG_CAROUSEL_DEFAULT;
+    s_cfg.carousel_s = APP_CFG_CAROUSEL_S_DEFAULT;
+    s_cfg.sleep_min = APP_CFG_SLEEP_MIN_DEFAULT;
+    s_cfg.wake_on_event = APP_CFG_WAKE_ON_EVENT_DEFAULT;
+}
+
+bool app_config_valid_carousel_s(int seconds)
+{
+    return seconds == 6 || seconds == 8 || seconds == 12;
+}
+
+bool app_config_valid_sleep_min(int minutes)
+{
+    return minutes == 0 || minutes == 5 || minutes == 15 || minutes == 30;
+}
+
 static void load_str(nvs_handle_t h, const char *key, char *dst, size_t cap)
 {
     size_t len = cap;
@@ -96,12 +114,14 @@ esp_err_t app_config_init(void)
     s_cfg.sound_level = 1;
     s_cfg.auto_rotate = 1;
     s_cfg.rotation_ref = -1;
+    screen_defaults();
     if (nvs_open(NS, NVS_READONLY, &h) != ESP_OK) {
         memset(&s_cfg, 0, sizeof(s_cfg));
         s_cfg.display_rotation = CONFIG_CUBE_DISPLAY_ROTATION;
         s_cfg.sound_level = 1;
         s_cfg.auto_rotate = 1;
         s_cfg.rotation_ref = -1;
+        screen_defaults();
         normalize_cloud(s_cfg.cloud_url, sizeof(s_cfg.cloud_url), CONFIG_CUBE_CLOUD_URL);
         return ESP_OK;
     }
@@ -129,6 +149,19 @@ esp_err_t app_config_init(void)
     uint8_t ref;
     if (nvs_get_u8(h, "rotref", &ref) == ESP_OK && ref <= 3) {
         s_cfg.rotation_ref = ref;
+    }
+    uint8_t u;
+    if (nvs_get_u8(h, "carou", &u) == ESP_OK && u <= 1) {
+        s_cfg.carousel = u;
+    }
+    if (nvs_get_u8(h, "carous", &u) == ESP_OK && app_config_valid_carousel_s(u)) {
+        s_cfg.carousel_s = u;
+    }
+    if (nvs_get_u8(h, "sleepm", &u) == ESP_OK && app_config_valid_sleep_min(u)) {
+        s_cfg.sleep_min = u;
+    }
+    if (nvs_get_u8(h, "wakeev", &u) == ESP_OK && u <= 1) {
+        s_cfg.wake_on_event = u;
     }
     nvs_close(h);
     if (!s_cfg.cloud_url[0]) {
@@ -335,6 +368,38 @@ esp_err_t app_config_set_sound_level(int level)
     return err;
 }
 
+// Memory follows storage, so a failed save can be retried.
+static esp_err_t set_u8_field(const char *key, int value, int *field)
+{
+    esp_err_t err = save_u8(key, (uint8_t)value);
+    if (err == ESP_OK) {
+        *field = value;
+    }
+    return err;
+}
+
+esp_err_t app_config_set_carousel(int on)
+{
+    return on == 0 || on == 1 ? set_u8_field("carou", on, &s_cfg.carousel) : ESP_ERR_INVALID_ARG;
+}
+
+esp_err_t app_config_set_carousel_s(int seconds)
+{
+    return app_config_valid_carousel_s(seconds) ? set_u8_field("carous", seconds, &s_cfg.carousel_s)
+                                                : ESP_ERR_INVALID_ARG;
+}
+
+esp_err_t app_config_set_sleep_min(int minutes)
+{
+    return app_config_valid_sleep_min(minutes) ? set_u8_field("sleepm", minutes, &s_cfg.sleep_min)
+                                               : ESP_ERR_INVALID_ARG;
+}
+
+esp_err_t app_config_set_wake_on_event(int on)
+{
+    return on == 0 || on == 1 ? set_u8_field("wakeev", on, &s_cfg.wake_on_event) : ESP_ERR_INVALID_ARG;
+}
+
 esp_err_t app_config_set_panel_password(const char *record)
 {
     char v[sizeof(s_cfg.panel_pw)];
@@ -363,5 +428,6 @@ esp_err_t app_config_erase(void)
     s_cfg.sound_level = 1;
     s_cfg.auto_rotate = 1;
     s_cfg.rotation_ref = -1;
+    screen_defaults();
     return err;
 }

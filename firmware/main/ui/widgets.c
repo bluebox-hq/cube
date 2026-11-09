@@ -1,8 +1,16 @@
 #include "ui/widgets.h"
 
+#include <string.h>
+
 #include "ui/theme.h"
 
 #define ICON_W 40
+// Entry animations: rows rise RISE_PX and fade in, one after the other.
+#define RISE_PX 14
+#define RISE_MS 350
+#define ROW_STAGGER_MS 150
+#define ROW_DELAY_MS(y) ((uint32_t)((y) > Y_ROW1 ? ((y) - Y_ROW1) / ROW_H : 0) * ROW_STAGGER_MS + 80)
+#define DRAW_MS 350
 
 lv_obj_t *widget_row(lv_obj_t *parent, int y, const widget_row_t *r, lv_event_cb_t on_click, void *user_data)
 {
@@ -29,6 +37,9 @@ lv_obj_t *widget_row(lv_obj_t *parent, int y, const widget_row_t *r, lv_event_cb
     } else if (r->icon) {
         lv_obj_t *ic = theme_label(row, r->icon, T_PRIMARY, r->icon_color);
         lv_obj_set_pos(ic, x, 8);
+        if (theme_entry_anim() && !strcmp(r->icon, LV_SYMBOL_OK)) {
+            widget_draw_in(ic, ROW_DELAY_MS(y) + 200);
+        }
     }
     x += ICON_W;
 
@@ -39,7 +50,56 @@ lv_obj_t *widget_row(lv_obj_t *parent, int y, const widget_row_t *r, lv_event_cb
         lv_obj_t *sub = theme_line(row, r->sub, T_BODY, r->sub_color ? r->sub_color : C_MUTED, text_w);
         lv_obj_set_pos(sub, x, 8 + line1 + 2);
     }
+    if (theme_entry_anim()) {
+        widget_rise_in(row, ROW_DELAY_MS(y));
+    }
     return row;
+}
+
+static void rise_exec(void *var, int32_t v)
+{
+    // v 0..RISE_PX: position and text opacity together. Text opacity is inherited by the labels and,
+    // unlike the object opacity, needs no off-screen layer.
+    lv_obj_set_style_translate_y(var, RISE_PX - v, 0);
+    lv_obj_set_style_text_opa(var, (lv_opa_t)(v * 255 / RISE_PX), 0);
+}
+
+void widget_rise_in(lv_obj_t *obj, uint32_t delay_ms)
+{
+    lv_obj_set_style_translate_y(obj, RISE_PX, 0);
+    lv_obj_set_style_text_opa(obj, LV_OPA_TRANSP, 0);
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, obj);
+    lv_anim_set_exec_cb(&a, rise_exec);
+    lv_anim_set_values(&a, 0, RISE_PX);
+    lv_anim_set_duration(&a, RISE_MS);
+    lv_anim_set_delay(&a, delay_ms);
+    lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+    lv_anim_start(&a);
+}
+
+static void width_exec(void *var, int32_t v)
+{
+    lv_obj_set_width(var, v);
+}
+
+void widget_draw_in(lv_obj_t *label, uint32_t delay_ms)
+{
+    // Revealed left to right, as if drawn: the label is clipped to a growing width.
+    lv_obj_update_layout(label);
+    int32_t w = lv_obj_get_width(label);
+    lv_label_set_long_mode(label, LV_LABEL_LONG_MODE_CLIP);
+    lv_obj_set_width(label, 0);
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, label);
+    lv_anim_set_exec_cb(&a, width_exec);
+    lv_anim_set_values(&a, 0, w);
+    lv_anim_set_duration(&a, DRAW_MS);
+    lv_anim_set_delay(&a, delay_ms);
+    lv_anim_set_path_cb(&a, lv_anim_path_ease_in_out);
+    lv_anim_start(&a);
 }
 
 lv_obj_t *widget_card(lv_obj_t *parent, int x, int y, int w, int h)
@@ -182,59 +242,110 @@ static void x_exec(void *var, int32_t v)
     lv_obj_set_x(var, v);
 }
 
-// The screen on its way out. It is deleted when its slide completes, or at once by the next
-// slide or by widget_slide_settle(), so it is never left behind: lv_anim_start() removes an
-// earlier animation with the same var and exec_cb (lv_anim.c, remove_concurrent_anims), which
-// used to drop the completed callback that deleted it.
-static lv_obj_t *s_leaving;
-
-static void delete_old(lv_anim_t *a)
+static void y_exec(void *var, int32_t v)
 {
-    lv_obj_t *old = lv_anim_get_user_data(a);
-    if (old && old == s_leaving) {
-        s_leaving = NULL;
-        lv_obj_delete(old);
-    }
+    lv_obj_set_y(var, v);
 }
 
-void widget_slide_settle(void)
+// The transition in flight: the screen coming in and the one going out (deleted at the end).
+// Every new slide and every render() ends the previous transition first (widget_transition_finish),
+// so the outgoing screen is never left behind: lv_anim_start() removes an earlier animation with the
+// same var and exec_cb (lv_anim.c, remove_concurrent_anims), which used to drop the completed
+// callback that deleted it (#32).
+static lv_obj_t *s_entering, *s_leaving;
+
+static void slide_done(lv_anim_t *a)
 {
-    lv_obj_t *old = s_leaving;
+    (void)a;
+    if (s_leaving) {
+        lv_obj_delete(s_leaving);
+    }
     s_leaving = NULL;
+    s_entering = NULL;
+}
+
+void widget_transition_finish(void)
+{
+    if (s_entering) {
+        // Deleting the animation does not run its completed callback, so clean up here.
+        lv_anim_delete(s_entering, x_exec);
+        lv_anim_delete(s_entering, y_exec);
+        lv_obj_set_pos(s_entering, 0, 0);
+    }
+    if (s_leaving) {
+        lv_obj_delete(s_leaving);
+    }
+    s_entering = NULL;
+    s_leaving = NULL;
+}
+
+static void slide(lv_obj_t *fresh, lv_obj_t *old, int dx, int dy, uint32_t ms)
+{
+    if (s_leaving == old || s_leaving == fresh) {
+        s_leaving = NULL; // cannot happen; never delete what we are about to animate
+    }
+    widget_transition_finish();
+    lv_anim_exec_xcb_t exec = dx ? x_exec : y_exec;
+    int from = dx ? dx * SCREEN_W : dy * SCREEN_H;
+    if (dx) {
+        lv_obj_set_x(fresh, from);
+    } else {
+        lv_obj_set_y(fresh, from);
+    }
+    s_entering = fresh;
+    s_leaving = old;
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, fresh);
+    lv_anim_set_exec_cb(&a, exec);
+    lv_anim_set_values(&a, from, 0);
+    lv_anim_set_duration(&a, ms);
+    lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+    lv_anim_set_completed_cb(&a, slide_done);
+    lv_anim_start(&a);
     if (old) {
-        lv_obj_delete(old); // also removes its slide animation
+        // Both screens move together, so the seam between them is visible on the way.
+        lv_anim_t b = a;
+        lv_anim_set_var(&b, old);
+        lv_anim_set_values(&b, 0, -from);
+        lv_anim_set_completed_cb(&b, NULL);
+        lv_anim_start(&b);
     }
 }
 
 void widget_slide_in(lv_obj_t *fresh, lv_obj_t *old, int direction)
 {
-    if (s_leaving == old || s_leaving == fresh) {
-        s_leaving = NULL; // cannot happen; never delete what we are about to animate
+    slide(fresh, old, direction >= 0 ? 1 : -1, 0, 260);
+}
+
+void widget_slide_vertical(lv_obj_t *fresh, lv_obj_t *old, int direction)
+{
+    slide(fresh, old, 0, direction >= 0 ? 1 : -1, 340);
+}
+
+static void arc_value_exec(void *var, int32_t v)
+{
+    lv_arc_set_value(var, v);
+}
+
+lv_obj_t *widget_progress_edge(
+    lv_obj_t *parent, uint32_t color, uint32_t total_ms, uint32_t elapsed_ms, lv_anim_completed_cb_t done)
+{
+    if (elapsed_ms >= total_ms) {
+        elapsed_ms = total_ms ? total_ms - 1 : 0;
     }
-    widget_slide_settle();
-    int from = direction >= 0 ? SCREEN_W : -SCREEN_W;
-    lv_obj_set_x(fresh, from);
+    int32_t from = total_ms ? (int32_t)((uint64_t)elapsed_ms * 1000 / total_ms) : 0;
+    lv_obj_t *arc = widget_ring(parent, SCREEN_W, RING_W, color, 0, from);
+    lv_obj_set_style_arc_rounded(arc, false, LV_PART_INDICATOR);
     lv_anim_t a;
     lv_anim_init(&a);
-    lv_anim_set_var(&a, fresh);
-    lv_anim_set_exec_cb(&a, x_exec);
-    lv_anim_set_values(&a, from, 0);
-    lv_anim_set_duration(&a, 260);
-    lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
-    lv_anim_set_user_data(&a, old);
-    lv_anim_set_completed_cb(&a, delete_old);
+    lv_anim_set_var(&a, arc);
+    lv_anim_set_exec_cb(&a, arc_value_exec);
+    lv_anim_set_values(&a, from, 1000);
+    lv_anim_set_duration(&a, total_ms - elapsed_ms);
+    lv_anim_set_completed_cb(&a, done);
     lv_anim_start(&a);
-    if (old) {
-        s_leaving = old;
-        lv_anim_t b;
-        lv_anim_init(&b);
-        lv_anim_set_var(&b, old);
-        lv_anim_set_exec_cb(&b, x_exec); // replaces a slide-in still running on `old`
-        lv_anim_set_values(&b, lv_obj_get_x(old), -from);
-        lv_anim_set_duration(&b, 260);
-        lv_anim_set_path_cb(&b, lv_anim_path_ease_out);
-        lv_anim_start(&b);
-    }
+    return arc;
 }
 
 void widget_fade_in(lv_obj_t *obj, uint32_t duration_ms, uint32_t delay_ms)

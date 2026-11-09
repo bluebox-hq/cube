@@ -37,7 +37,16 @@ void widget_pulse(lv_obj_t *obj, uint32_t period_ms);
 // Slide a freshly created screen in from the right (+1) or left (-1) and delete `old` afterwards.
 // A slide still running from an earlier call ends first: its outgoing screen is deleted at once.
 void widget_slide_in(lv_obj_t *fresh, lv_obj_t *old, int direction);
-// Deletes the screen a running slide is still moving out, if any. Call before deleting the
-// screen that slide moved in, or that screen's slide (and with it the deletion) is lost.
-void widget_slide_settle(void);
+// Between contexts: from below (+1) or above (-1); both screens are visible while they move.
+void widget_slide_vertical(lv_obj_t *fresh, lv_obj_t *old, int direction);
+// Ends a transition still running (the old screen is deleted, the new one put in place).
+// Call before deleting or replacing the current screen.
+void widget_transition_finish(void);
+// Carousel progress: an arc over the edge ring that fills over `total_ms` (starting `elapsed_ms` in,
+// when a screen is rebuilt mid-way), then calls `done`.
+lv_obj_t *widget_progress_edge(
+    lv_obj_t *parent, uint32_t color, uint32_t total_ms, uint32_t elapsed_ms, lv_anim_completed_cb_t done);
 void widget_fade_in(lv_obj_t *obj, uint32_t duration_ms, uint32_t delay_ms);
+// Entry animations (only while theme_entry_anim()): rise 14 px and fade in; a label drawn in left to right.
+void widget_rise_in(lv_obj_t *obj, uint32_t delay_ms);
+void widget_draw_in(lv_obj_t *label, uint32_t delay_ms);

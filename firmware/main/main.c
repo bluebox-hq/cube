@@ -62,7 +62,8 @@ typedef enum {
     EV_SELF_APPROVED,
     EV_NEED_CLOUD_CODE, // no cloud address, or it did not answer: s_cloud_note says why
     EV_CLOUD_CODE, // typed on the cube, in ev.text
-    EV_TICK
+    EV_TICK,
+    EV_SLEEP // the UI's sleep screen came up (flag true) or went away
 } ev_type_t;
 
 typedef struct {
@@ -279,6 +280,13 @@ static void ui_screen_changed(const char *id)
 {
     ev_t ev = {.type = EV_SCREEN};
     strlcpy(ev.text, id, sizeof(ev.text));
+    post(&ev);
+}
+
+// Runs in the LVGL task: only queue it. The panel brightness is set from the main task.
+static void ui_sleep_changed(bool asleep)
+{
+    ev_t ev = {.type = EV_SLEEP, .flag = asleep};
     post(&ev);
 }
 
@@ -771,7 +779,14 @@ static void handle(const ev_t *ev)
             report_properties();
         }
         break;
+    case EV_SLEEP:
+        bsp_display_brightness_set(ev->flag ? SLEEP_BRIGHTNESS : AWAKE_BRIGHTNESS);
+        break;
     case EV_MOTION:
+        // Any movement stops the carousel; a lift also wakes the sleep screen.
+        ui_note_motion(ev->motion.type == MOTION_EVENT_PUT_DOWN ? false
+                : ev->motion.type == MOTION_EVENT_LIFT          ? true
+                                                                : motion_is_lifted());
         switch (ev->motion.type) {
         case MOTION_EVENT_LIFT:
             send_simple("lift");
@@ -910,7 +925,7 @@ void app_main(void)
     ESP_ERROR_CHECK(bsp_i2c_init());
     lv_display_t *disp = bsp_display_start();
     ui_rotate_display(disp, app_config_get()->display_rotation);
-    bsp_display_brightness_set(80);
+    bsp_display_brightness_set(AWAKE_BRIGHTNESS);
     if (sound_boot_wanted()) {
         sound_play_boot(app_config_get()->sound_level); // runs alongside the logo animation
     }
@@ -923,6 +938,7 @@ void app_main(void)
         .on_screen = ui_screen_changed,
         .on_demo = ui_demo,
         .on_cloud_code = ui_cloud_code,
+        .on_sleep = ui_sleep_changed,
     };
     ui_init(&handlers);
     ui_liveness_start(disp); // restarts the cube if the UI ever stops; logs the previous freeze
