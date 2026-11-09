@@ -12,6 +12,9 @@ updates:
       # xunit.v3 3.x drops VSTest; moving to Microsoft.Testing.Platform is a deliberate change, not a bump
       - dependency-name: xunit.v3
         update-types: ["version-update:semver-major"]
+      # 3.x is the OpenTelemetry rewrite; Functions.Worker.ApplicationInsights needs 2.x and the worker crashes on start with 3.x
+      - dependency-name: Microsoft.ApplicationInsights.WorkerService
+        update-types: ["version-update:semver-major"]
     groups:
       azure: { patterns: ["Azure.*", "Microsoft.Azure.*"] }
       microsoft: { patterns: ["Microsoft.*"] }
