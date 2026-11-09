@@ -945,7 +945,9 @@ static bool section_shown(cs_section_state_t state, cs_reason_t reason)
 
 bool screen_has_data_pickup(const cube_state_t *s)
 {
-    return s->sources.bluebox.ok || s->pickup.total > 0;
+    // The cloud fills Pickup from GitHub history and the away counters, independently of Bluebox.
+    return s->sources.bluebox.ok || s->sources.github.ok || s->pickup.total > 0 ||
+        s->pickup.away_findings > 0 || s->pickup.away_reports > 0 || s->pickup.away_prs > 0;
 }
 
 bool screen_has_data_investigations(const cube_state_t *s)
