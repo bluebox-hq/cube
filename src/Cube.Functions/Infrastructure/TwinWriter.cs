@@ -14,10 +14,14 @@ namespace Cube.Functions.Infrastructure;
 /// </summary>
 public sealed class TwinWriter(RegistryManager registry, ServiceClient service, DeviceStore store, ILogger<TwinWriter> log)
 {
+    private const string PatchFormat = "twin-v2:";
+
     public async Task<bool> WriteStateAsync(DeviceRecord device, CubeState state, CancellationToken ct)
     {
         var json = PatchJson(state);
-        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json)));
+        // The prefix changes whenever the way the patch is written changes, so every twin is rewritten once
+        // after such a deployment (v2: twins written before it held {"ValueKind":1}, not the state).
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(PatchFormat + json)));
         if (hash == device.LastTwinHash)
         {
             return false;
