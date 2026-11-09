@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Cube.Functions.Infrastructure;
 using Cube.Functions.Sources;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Cube.Functions.Firmware;
@@ -23,9 +24,14 @@ public interface IFirmwareReleases
 }
 
 /// <summary>GitHub REST, authenticated as the GitHub App installation that covers the firmware repository.</summary>
-public sealed partial class GitHubReleaseClient(IHttpClientFactory httpFactory, IOptions<FirmwareOptions> options, Func<CancellationToken, Task<string>> installationToken) : IFirmwareReleases
+public sealed partial class GitHubReleaseClient(IHttpClientFactory httpFactory, IOptions<FirmwareOptions> options, Func<CancellationToken, Task<string>> installationToken, ILogger<GitHubReleaseClient>? log = null) : IFirmwareReleases
 {
     public const string HttpClientName = "github";
+
+    /// <summary>Pages of 100 releases read at most: 1,000 releases, far more than this repository will publish.</summary>
+    public const int MaxPages = 10;
+
+    private static readonly Uri GitHubApi = new("https://api.github.com/");
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -43,9 +49,31 @@ public sealed partial class GitHubReleaseClient(IHttpClientFactory httpFactory, 
             return await auth.InstallationTokenAsync(installation, ct);
         };
 
+    /// <summary>
+    /// Every page of the release list (GitHub's <c>Link: rel="next"</c>), newest first, up to <see cref="MaxPages"/>
+    /// pages of 100. A stable release behind many pre-releases is on a later page.
+    /// </summary>
     public async Task<IReadOnlyList<FirmwareRelease>> ListAsync(CancellationToken ct)
     {
-        using var request = await RequestAsync($"repos/{Repository()}/releases?per_page=50", "application/vnd.github+json", ct);
+        var result = new List<FirmwareRelease>();
+        Uri? next = new(GitHubApi, $"repos/{Repository()}/releases?per_page=100");
+        for (var page = 0; next is not null; page++)
+        {
+            if (page == MaxPages)
+            {
+                log?.LogWarning("{Repository} has more than {Pages} pages of releases; only the newest {Pages} are offered", Repository(), MaxPages, MaxPages);
+                break;
+            }
+
+            next = await PageAsync(next, result, ct);
+        }
+
+        return result;
+    }
+
+    private async Task<Uri?> PageAsync(Uri uri, List<FirmwareRelease> result, CancellationToken ct)
+    {
+        using var request = await RequestAsync(uri, "application/vnd.github+json", ct);
         using var response = await Http().SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
         if (!response.IsSuccessStatusCode)
         {
@@ -63,7 +91,34 @@ public sealed partial class GitHubReleaseClient(IHttpClientFactory httpFactory, 
             throw new FirmwareSourceException($"GitHub sent an unreadable release list for {Repository()}: {e.Message}");
         }
 
-        var result = new List<FirmwareRelease>();
+        Collect(releases, result);
+        return NextPage(response);
+    }
+
+    /// <summary>The <c>rel="next"</c> URL of a GitHub list response; only ever on the GitHub API, which gets the installation token.</summary>
+    private static Uri? NextPage(HttpResponseMessage response)
+    {
+        if (!response.Headers.TryGetValues("Link", out var values))
+        {
+            return null;
+        }
+
+        foreach (Match m in NextLink().Matches(string.Join(",", values)))
+        {
+            if (Uri.TryCreate(m.Groups["url"].Value, UriKind.Absolute, out var next)
+                && next.Scheme == Uri.UriSchemeHttps && next.IsDefaultPort && string.Equals(next.Host, GitHubApi.Host, StringComparison.OrdinalIgnoreCase))
+            {
+                return next;
+            }
+
+            throw new FirmwareSourceException($"GitHub's next page of releases is not on {GitHubApi.Host}");
+        }
+
+        return null;
+    }
+
+    private static void Collect(List<ReleaseDto> releases, List<FirmwareRelease> result)
+    {
         foreach (var r in releases)
         {
             // Release tags carry the "v" (contracts/firmware.md, the image route); prefix-free parsing is only for the cube's own version.
@@ -76,15 +131,13 @@ public sealed partial class GitHubReleaseClient(IHttpClientFactory httpFactory, 
             var assets = (r.Assets ?? []).Where(a => a.Name is not null).Select(a => new ReleaseAsset(a.Id, a.Name!, a.Size, a.Digest)).ToList();
             result.Add(new FirmwareRelease(r.TagName, version, r.Prerelease, r.Body, assets));
         }
-
-        return result;
     }
 
     public async Task<HttpResponseMessage> OpenAssetAsync(long assetId, string? range, CancellationToken ct)
     {
         // GitHub answers with a redirect to a signed download URL; HttpClient follows it and drops the
         // Authorization header on the way, which the storage host requires.
-        using var request = await RequestAsync($"repos/{Repository()}/releases/assets/{assetId}", "application/octet-stream", ct);
+        using var request = await RequestAsync(new Uri(GitHubApi, $"repos/{Repository()}/releases/assets/{assetId}"), "application/octet-stream", ct);
         if (!string.IsNullOrEmpty(range) && RangeHeaderValue.TryParse(range, out var parsed))
         {
             request.Headers.Range = parsed;
@@ -109,10 +162,14 @@ public sealed partial class GitHubReleaseClient(IHttpClientFactory httpFactory, 
     [GeneratedRegex("^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$")]
     private static partial Regex RepositoryPattern();
 
-    private async Task<HttpRequestMessage> RequestAsync(string path, string accept, CancellationToken ct)
+    /// <summary>One <c>&lt;url&gt;; rel="next"</c> entry of a <c>Link</c> header (RFC 8288).</summary>
+    [GeneratedRegex("""<(?<url>[^>]*)>\s*;\s*rel="next"(?=\s*(?:,|;|$))""")]
+    private static partial Regex NextLink();
+
+    private async Task<HttpRequestMessage> RequestAsync(Uri uri, string accept, CancellationToken ct)
     {
         var token = await installationToken(ct);
-        var request = new HttpRequestMessage(HttpMethod.Get, new Uri("https://api.github.com/" + path));
+        var request = new HttpRequestMessage(HttpMethod.Get, uri);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         request.Headers.Accept.ParseAdd(accept);
         request.Headers.UserAgent.ParseAdd("bluebox-cube");

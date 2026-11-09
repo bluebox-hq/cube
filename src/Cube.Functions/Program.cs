@@ -12,6 +12,7 @@ using Microsoft.Azure.Functions.Worker.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 var builder = FunctionsApplication.CreateBuilder(args);
@@ -47,7 +48,8 @@ services.AddSingleton<IDeviceRecords>(sp => sp.GetRequiredService<DeviceStore>()
 services.AddSingleton<IFirmwareReleases>(sp => new GitHubReleaseClient(
     sp.GetRequiredService<IHttpClientFactory>(),
     sp.GetRequiredService<IOptions<FirmwareOptions>>(),
-    GitHubReleaseClient.InstallationToken(sp.GetRequiredService<SourceFactory>(), sp.GetRequiredService<IOptions<FirmwareOptions>>(), sp.GetRequiredService<IOptions<OwnerOptions>>())));
+    GitHubReleaseClient.InstallationToken(sp.GetRequiredService<SourceFactory>(), sp.GetRequiredService<IOptions<FirmwareOptions>>(), sp.GetRequiredService<IOptions<OwnerOptions>>()),
+    sp.GetRequiredService<ILogger<GitHubReleaseClient>>()));
 services.AddSingleton<FirmwareCatalog>();
 
 builder.Build().Run();

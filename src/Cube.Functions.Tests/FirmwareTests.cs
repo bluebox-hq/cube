@@ -385,9 +385,53 @@ public sealed class GitHubReleaseClientTests
         Assert.True(release.Prerelease);
         Assert.Equal(new ReleaseAsset(7, "bluebox-cube-v0.11.0-app.bin", 1024, "sha256:ab"), Assert.Single(release.Assets));
         var request = Assert.Single(handler.Requests);
-        Assert.Equal("https://api.github.com/repos/pawel-siwek/bluebox-cube/releases?per_page=50", request.RequestUri!.ToString());
+        Assert.Equal("https://api.github.com/repos/pawel-siwek/bluebox-cube/releases?per_page=100", request.RequestUri!.ToString());
         Assert.Equal("Bearer", request.Headers.Authorization?.Scheme);
         Assert.Equal("installation-token", request.Headers.Authorization?.Parameter);
+    }
+
+    [Fact]
+    public async Task Follows_the_next_page_until_the_last()
+    {
+        const string page2 = "https://api.github.com/repositories/42/releases?per_page=100&page=2";
+        var prereleases = string.Join(",", Enumerable.Range(1, 100).Select(i => $$"""{"tag_name":"v0.11.0-rc.{{i}}","draft":false,"prerelease":true,"body":null,"assets":[]}"""));
+        var handler = new Handler(request => request.RequestUri!.ToString() == page2
+            ? Page("""[{"tag_name":"v0.10.0","draft":false,"prerelease":false,"body":null,"assets":[]}]""", $"""<https://api.github.com/repositories/42/releases?per_page=100&page=1>; rel="prev", <https://api.github.com/repositories/42/releases?per_page=100&page=1>; rel="first" """)
+            : Page($"[{prereleases}]", $"""<{page2}>; rel="next", <{page2}>; rel="last" """));
+
+        var releases = await Client(handler).ListAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(101, releases.Count);
+        Assert.Contains(releases, r => r.Tag == "v0.10.0" && !r.Prerelease);
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.Equal(page2, handler.Requests[1].RequestUri!.ToString());
+        Assert.Equal("installation-token", handler.Requests[1].Headers.Authorization?.Parameter);
+    }
+
+    [Fact]
+    public async Task Stops_after_the_page_limit()
+    {
+        var page = 0;
+        var handler = new Handler(_ => Page(
+            """[{"tag_name":"v0.11.0-rc.1","draft":false,"prerelease":true,"body":null,"assets":[]}]""",
+            $"""<https://api.github.com/repositories/42/releases?per_page=100&page={Interlocked.Increment(ref page) + 1}>; rel="next" """));
+
+        var releases = await Client(handler).ListAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(GitHubReleaseClient.MaxPages, handler.Requests.Count);
+        Assert.Equal(GitHubReleaseClient.MaxPages, releases.Count);
+    }
+
+    [Theory]
+    [InlineData("http://api.github.com/repositories/42/releases?page=2")]
+    [InlineData("https://example.com/repositories/42/releases?page=2")]
+    [InlineData("/repositories/42/releases?page=2")]
+    public async Task Next_page_off_the_github_api_is_not_followed(string next)
+    {
+        var handler = new Handler(_ => Page("[]", $"""<{next}>; rel="next" """));
+
+        await Assert.ThrowsAsync<FirmwareSourceException>(() => Client(handler).ListAsync(TestContext.Current.CancellationToken));
+        Assert.Single(handler.Requests);
     }
 
     [Fact]
@@ -441,6 +485,13 @@ public sealed class GitHubReleaseClientTests
         var client = new GitHubReleaseClient(new Factory(new Handler(_ => new HttpResponseMessage(HttpStatusCode.OK))), Options.Create(new FirmwareOptions { Repository = repository }), _ => Task.FromResult("t"));
 
         await Assert.ThrowsAsync<FirmwareNotConfiguredException>(() => client.ListAsync(TestContext.Current.CancellationToken));
+    }
+
+    private static HttpResponseMessage Page(string json, string link)
+    {
+        var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+        response.Headers.TryAddWithoutValidation("Link", link.Trim());
+        return response;
     }
 
     private static GitHubReleaseClient Client(Handler handler) =>
