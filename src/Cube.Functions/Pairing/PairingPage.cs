@@ -91,12 +91,18 @@ public sealed partial class PairingPage
           const body={code:v('code').toUpperCase()};
           if(v('token'))body.blueboxToken=v('token');if(v('login'))body.gitHubLogin=v('login');if(v('inst'))body.gitHubInstallationId=Number(v('inst'));
           if(v('wsid'))body.blueboxWorkspaceId=v('wsid');if(v('wsname'))body.blueboxWorkspaceName=v('wsname');
+          const plain=s=>s===401||s===403?'Your sign-in has expired. Reload this page, sign in and pair again.'
+            :s>=500?'The cloud could not finish pairing (HTTP '+s+'). Wait a minute and try again.'
+            :'The cloud did not accept the request (HTTP '+s+'). Check the fields and try again.';
           try{
-            const r=await fetch('/api/pair/claim',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+            const r=await fetch('/api/pair/claim',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),redirect:'manual'});
+            // An expired sign-in makes App Service authentication redirect to the sign-in page instead of answering.
+            if(r.type==='opaqueredirect'||r.status===0||r.redirected||!(r.headers.get('content-type')||'').includes('application/json')){
+              out.className='err';out.textContent=plain(401);go.disabled=false;return;}
             const j=await r.json().catch(()=>({}));
-            if(r.ok){out.className='ok';out.textContent='Paired '+j.deviceId+'. Look at the cube.';f.reset();}
-            else{out.className='err';out.textContent=j.error||('HTTP '+r.status);go.disabled=false;}
-          }catch(err){out.className='err';out.textContent=String(err);go.disabled=false;}
+            if(r.ok&&j.deviceId){out.className='ok';out.textContent='Paired '+j.deviceId+'. Look at the cube.'+(j.warning?' '+j.warning:'');f.reset();}
+            else{out.className='err';out.textContent=j.error||plain(r.ok?500:r.status);go.disabled=false;}
+          }catch(err){out.className='err';out.textContent='Could not reach the cloud. Check your connection and try again.';go.disabled=false;}
         });
         </script>
         </body>

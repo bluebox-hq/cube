@@ -55,10 +55,20 @@ public sealed class PairingFunctions(DeviceStore store, TwinWriter twin, SecretC
             return new UnauthorizedResult();
         }
 
-        var claim = await JsonSerializer.DeserializeAsync<ClaimRequest>(request.Body, Json, ct);
+        ClaimRequest? claim;
+        try
+        {
+            claim = await JsonSerializer.DeserializeAsync<ClaimRequest>(request.Body, Json, ct);
+        }
+        catch (JsonException)
+        {
+            // An empty body, broken JSON or text in a number field (the App ID pasted as the installation id).
+            return new BadRequestObjectResult(new { error = "The request was not valid JSON. The installation id must be a number; reload the page and try again." });
+        }
+
         if (claim is null || string.IsNullOrWhiteSpace(claim.Code))
         {
-            return new BadRequestObjectResult(new { error = "code is required" });
+            return new BadRequestObjectResult(new { error = "Fill in the code from the cube." });
         }
 
         // The install-time defaults from scripts/deploy.sh (installation, login, workspace, and the install-level
@@ -67,6 +77,23 @@ public sealed class PairingFunctions(DeviceStore store, TwinWriter twin, SecretC
         var isOwner = owner.Value.IsOwner(principal.ObjectId);
         var defaults = isOwner ? owner.Value : new OwnerOptions();
         var installationId = claim.GitHubInstallationId is > 0 ? claim.GitHubInstallationId.Value : defaults.GitHubInstallationId;
+        try
+        {
+            return await ClaimAsync(principal, claim, isOwner, defaults, installationId, ct);
+        }
+        catch (Exception e) when (!(e is OperationCanceledException && ct.IsCancellationRequested))
+        {
+            // Only the caller going away is a real cancellation; an HttpClient timeout also surfaces as
+            // TaskCanceledException and deserves an answer.
+            // The page shows one sentence the owner can act on; the exception itself goes to the log only.
+            var (status, message) = PairingErrors.Describe(e, installationId);
+            log.LogError(e, "Pairing claim failed with {Status}: {Reason}", status, message);
+            return new ObjectResult(new { error = message }) { StatusCode = status };
+        }
+    }
+
+    private async Task<IActionResult> ClaimAsync(ClientPrincipal principal, ClaimRequest claim, bool isOwner, OwnerOptions defaults, long installationId, CancellationToken ct)
+    {
         var login = !string.IsNullOrWhiteSpace(claim.GitHubLogin) ? claim.GitHubLogin.Trim() : defaults.GitHubLogin;
         var hasToken = !string.IsNullOrWhiteSpace(claim.BlueboxToken);
         var why = isOwner ? "this cloud has no defaults" : "the cloud's defaults belong to the account that installed it";
@@ -83,7 +110,7 @@ public sealed class PairingFunctions(DeviceStore store, TwinWriter twin, SecretC
         var device = await store.FindByPairingCodeAsync(claim.Code.Trim().ToUpperInvariant(), ct);
         if (device is null || device.PairingCodeExpiresAt < DateTimeOffset.UtcNow)
         {
-            return new NotFoundObjectResult(new { error = "unknown or expired code" });
+            return new NotFoundObjectResult(new { error = "That code is not known or has expired. Use the code the cube shows now; it changes every ten minutes." });
         }
 
         // Verify the GitHub installation belongs to the signed-in user's login before trusting it.
@@ -92,7 +119,7 @@ public sealed class PairingFunctions(DeviceStore store, TwinWriter twin, SecretC
         var repos = await gh.GitHubApps.Installation.GetAllRepositoriesForCurrent();
         if (repos.TotalCount == 0)
         {
-            return new BadRequestObjectResult(new { error = "the GitHub App has no repositories on that installation" });
+            return new BadRequestObjectResult(new { error = "The GitHub App has no repositories on that installation. Give it at least one repository on github.com/settings/installations, then pair again." });
         }
 
         if (device.PendingKeyHash is not null)
@@ -158,10 +185,22 @@ public sealed class PairingFunctions(DeviceStore store, TwinWriter twin, SecretC
         device.AwaySince = DateTimeOffset.UtcNow;
         await store.UpsertAsync(device, ct);
         await twin.WritePairingAsync(device.DeviceId, null, null, ct);
-        await refresh.RunAsync(device, ct);
-
         log.LogInformation("Paired {DeviceId} to {Owner}", device.DeviceId, device.OwnerLogin);
-        return new OkObjectResult(new { deviceId = device.DeviceId, dynatrace = device.DynatraceConnected });
+
+        // The cube is paired from here on. A first refresh that fails is retried by the poll timer
+        // every minute, so it must not turn a finished pairing into an error page.
+        string? warning = null;
+        try
+        {
+            await refresh.RunAsync(device, ct);
+        }
+        catch (Exception e) when (!(e is OperationCanceledException && ct.IsCancellationRequested))
+        {
+            log.LogWarning(e, "First refresh after pairing failed for {DeviceId}", device.DeviceId);
+            warning = "The first data refresh failed; the cloud tries again every minute.";
+        }
+
+        return new OkObjectResult(new { deviceId = device.DeviceId, dynatrace = device.DynatraceConnected, warning });
     }
 
     /// <summary>
