@@ -94,6 +94,30 @@ public sealed class CubeProjectionTests
     }
 
     [Fact]
+    public void GitHub_poll_failure_without_last_value_still_projects_and_reports_error()
+    {
+        var state = CubeProjection.Project(Fixtures.Inputs(github: SourceResult.Failed<GitHubSnapshot>()));
+
+        Assert.Equal(SourceStatusKind.Error, state.Sources.GitHub.Status);
+        Assert.Empty(state.GitHub.Prs);
+        Assert.Empty(state.GitHub.Issues);
+        Assert.Equal(30, state.History.IssuesPerDay.Count);
+        Assert.Equal(0, state.Pickup.Total);
+        Assert.IsType<Section<Investigations>.Available>(state.Investigations);
+    }
+
+    [Fact]
+    public void GitHub_poll_failure_keeps_last_value_and_reports_error()
+    {
+        var last = Fixtures.GitHub(Fixtures.Pr(4, GitHubPullRequestStatus.Ready));
+        var state = CubeProjection.Project(Fixtures.Inputs(github: SourceResult.Failed(Fixtures.Now.AddMinutes(-10), last)));
+
+        Assert.Equal(SourceStatusKind.Error, state.Sources.GitHub.Status);
+        Assert.Equal(Fixtures.Now.AddMinutes(-10), state.Sources.GitHub.LastOkAt);
+        Assert.Equal(4, Assert.Single(state.GitHub.Prs).Number);
+    }
+
+    [Fact]
     public void Ready_pr_lights_the_github_window_green_and_sorts_first()
     {
         var inputs = Fixtures.Inputs(github: SourceResult.Ok(Fixtures.GitHub(

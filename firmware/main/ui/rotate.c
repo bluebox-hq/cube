@@ -12,21 +12,58 @@ static const char *TAG = "rotate";
 static const lv_display_rotation_t TURNS[] = {
     LV_DISPLAY_ROTATION_0, LV_DISPLAY_ROTATION_90, LV_DISPLAY_ROTATION_180, LV_DISPLAY_ROTATION_270};
 
+#define APPLY_PERIOD_MS 50 // how soon a requested rotation is picked up by the LVGL task
+
 static lv_display_t *s_disp;
 static lv_display_flush_cb_t s_panel_flush;
 static uint8_t *s_buf; // one block on its way to the panel; LVGL waits for flush_ready before the next flush
 static size_t s_buf_size;
-static int s_quarter;
+static volatile int s_quarter; // what the screen shows; written only by the LVGL task
+static volatile int s_requested; // what the cube asked for; written by any task, read by the LVGL task
+// The rotation every block of the current refresh is turned with. Taken once per refresh
+// (LV_EVENT_REFR_START), so a frame can never mix two rotations, whatever changes mid-frame.
+static lv_display_rotation_t s_frame_rotation;
+static volatile uint32_t s_flushes;
+
+// lv_display_rotate_area() reads the display's current rotation; this one takes the frame's.
+static void rotate_area(lv_display_rotation_t rotation, lv_area_t *area)
+{
+    int32_t w = lv_area_get_width(area);
+    int32_t h = lv_area_get_height(area);
+    switch (rotation) {
+    case LV_DISPLAY_ROTATION_90:
+        area->y2 = BSP_LCD_V_RES - area->x1 - 1;
+        area->x1 = area->y1;
+        area->x2 = area->x1 + h - 1;
+        area->y1 = area->y2 - w + 1;
+        break;
+    case LV_DISPLAY_ROTATION_180:
+        area->y2 = BSP_LCD_V_RES - area->y1 - 1;
+        area->y1 = area->y2 - h + 1;
+        area->x2 = BSP_LCD_H_RES - area->x1 - 1;
+        area->x1 = area->x2 - w + 1;
+        break;
+    case LV_DISPLAY_ROTATION_270:
+        area->x1 = BSP_LCD_H_RES - area->y2 - 1;
+        area->y2 = area->x2;
+        area->x2 = area->x1 + h - 1;
+        area->y1 = area->y2 - w + 1;
+        break;
+    default:
+        break;
+    }
+}
 
 static void rotated_flush(lv_display_t *disp, const lv_area_t *area, uint8_t *px_map)
 {
-    lv_display_rotation_t rotation = lv_display_get_rotation(disp);
+    s_flushes++;
+    lv_display_rotation_t rotation = s_frame_rotation;
     lv_color_format_t cf = lv_display_get_color_format(disp);
     int32_t w = lv_area_get_width(area);
     int32_t h = lv_area_get_height(area);
 
     lv_area_t panel_area = *area;
-    lv_display_rotate_area(disp, &panel_area);
+    rotate_area(rotation, &panel_area);
     uint32_t src_stride = lv_draw_buf_width_to_stride(w, cf);
     uint32_t dst_stride = lv_draw_buf_width_to_stride(lv_area_get_width(&panel_area), cf);
     if (dst_stride * (size_t)lv_area_get_height(&panel_area) > s_buf_size) {
@@ -46,6 +83,29 @@ static void rotated_flush(lv_display_t *disp, const lv_area_t *area, uint8_t *px
     disp->buf_act->header.stride = dst_stride;
     s_panel_flush(disp, &panel_area, s_buf);
     disp->buf_act->header.stride = lvgl_stride;
+}
+
+static void on_refr_start(lv_event_t *e)
+{
+    (void)e;
+    s_frame_rotation = lv_display_get_rotation(s_disp);
+}
+
+// Runs as an LVGL timer, i.e. in the LVGL task between two refreshes: the only place where
+// the display's rotation may change.
+static void apply_requested(lv_timer_t *t)
+{
+    (void)t;
+    int want = s_requested;
+    if (want == s_quarter) {
+        return;
+    }
+    // lv_display_set_rotation() -> update_resolution() drops pending invalid areas, invalidates the
+    // whole display and marks every layout dirty; the next refresh redraws everything rotated.
+    lv_display_set_rotation(s_disp, TURNS[want]);
+    lv_obj_invalidate(lv_display_get_screen_active(s_disp)); // belt and braces on a square panel
+    s_quarter = want;
+    ESP_LOGI(TAG, "UI turned %d degrees", want * 90);
 }
 
 void ui_rotate_display(lv_display_t *disp, int quarter_turns)
@@ -70,32 +130,38 @@ void ui_rotate_display(lv_display_t *disp, int quarter_turns)
         return;
     }
     s_disp = disp;
+    s_quarter = s_requested = quarter_turns;
+    s_frame_rotation = TURNS[quarter_turns];
     bsp_display_lock((uint32_t)-1);
     s_panel_flush = disp->flush_cb;
     lv_display_set_flush_cb(disp, rotated_flush); // installed for every rotation, so it can change later
+    lv_display_add_event_cb(disp, on_refr_start, LV_EVENT_REFR_START, NULL);
     lv_display_set_rotation(disp, TURNS[quarter_turns]);
+    lv_timer_create(apply_requested, APPLY_PERIOD_MS, NULL);
     bsp_display_unlock();
-    s_quarter = quarter_turns;
     ESP_LOGI(TAG, "UI turned %d degrees", quarter_turns * 90);
 }
 
 void ui_set_rotation(int quarter_turns)
 {
-    if (!s_disp || !s_buf || quarter_turns < 0 || quarter_turns > 3 || quarter_turns == s_quarter) {
+    if (!s_disp || !s_buf || quarter_turns < 0 || quarter_turns > 3 || quarter_turns == s_requested) {
         return;
     }
-    bsp_display_lock((uint32_t)-1);
-    lv_display_set_rotation(s_disp, TURNS[quarter_turns]);
-    // Same resolution both ways on a square panel, so LVGL may not redraw on its own.
-    lv_obj_invalidate(lv_display_get_screen_active(s_disp));
-    lv_obj_invalidate(lv_display_get_layer_top(s_disp));
-    lv_obj_invalidate(lv_display_get_layer_sys(s_disp));
-    bsp_display_unlock();
-    s_quarter = quarter_turns;
-    ESP_LOGI(TAG, "UI turned %d degrees", quarter_turns * 90);
+    s_requested = quarter_turns; // no lock: the LVGL task picks it up within APPLY_PERIOD_MS
+    ESP_LOGI(TAG, "UI turning to %d degrees", quarter_turns * 90);
 }
 
 int ui_rotation(void)
 {
     return s_quarter;
+}
+
+int ui_rotation_requested(void)
+{
+    return s_requested;
+}
+
+uint32_t ui_rotate_flush_count(void)
+{
+    return s_flushes;
 }

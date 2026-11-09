@@ -2,26 +2,14 @@
 
 #include "ui/theme.h"
 
-#define LIST_X 63
-#define LIST_W 340
-#define ROW_H 52
+#define ICON_W 40
 
-lv_obj_t *widget_list(lv_obj_t *parent, int y)
+lv_obj_t *widget_row(lv_obj_t *parent, int y, const widget_row_t *r, lv_event_cb_t on_click, void *user_data)
 {
-    lv_obj_t *list = theme_box(parent, LIST_X, y, LIST_W, SCREEN_H - y - 60);
-    lv_obj_set_flex_flow(list, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(list, 0, 0);
-    return list;
-}
-
-lv_obj_t *widget_row(lv_obj_t *list, const widget_row_t *r, lv_event_cb_t on_click, void *user_data)
-{
-    lv_obj_t *row = theme_box(list, 0, 0, LIST_W, ROW_H);
-    lv_obj_set_style_border_color(row, C(C_LINE), 0);
-    lv_obj_set_style_border_width(row, 1, 0);
-    lv_obj_set_style_border_side(row, LV_BORDER_SIDE_BOTTOM, 0);
+    lv_obj_t *row = theme_box(parent, SAFE_X, y, SAFE_W, ROW_H);
+    lv_obj_set_style_radius(row, 16, 0);
     if (r->is_new) {
-        lv_obj_t *bar = theme_box(row, 0, 10, 3, ROW_H - 20);
+        lv_obj_t *bar = theme_box(row, 0, 14, 4, ROW_H - 28);
         lv_obj_set_style_bg_color(bar, C(C_NEW_BAR), 0);
         lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
         lv_obj_set_style_radius(bar, 2, 0);
@@ -34,36 +22,22 @@ lv_obj_t *widget_row(lv_obj_t *list, const widget_row_t *r, lv_event_cb_t on_cli
     }
 
     int x = 12;
+    int line1 = lv_font_get_line_height(T_PRIMARY);
     if (r->spin) {
-        lv_obj_t *sp = widget_spinner(row, 18, C_TEXT);
-        lv_obj_set_pos(sp, x + 3, (ROW_H - 18) / 2);
+        lv_obj_t *sp = widget_spinner(row, 26, C_TEXT);
+        lv_obj_set_pos(sp, x + 4, 8 + (line1 - 26) / 2);
     } else if (r->icon) {
-        lv_obj_t *ic = theme_label(row, r->icon, F_18, r->icon_color);
-        lv_obj_set_pos(ic, x, 0);
-        lv_obj_set_size(ic, 24, ROW_H);
-        lv_obj_set_style_text_align(ic, LV_TEXT_ALIGN_CENTER, 0);
-        lv_obj_set_style_pad_top(ic, (ROW_H - 18) / 2, 0);
+        lv_obj_t *ic = theme_label(row, r->icon, T_PRIMARY, r->icon_color);
+        lv_obj_set_pos(ic, x, 8);
     }
-    x += 24 + 12;
+    x += ICON_W;
 
-    int right_w = 0;
-    if (r->chip) {
-        lv_obj_t *chip = theme_chip(row, r->chip, r->chip_fg, r->chip_bg);
-        lv_obj_align(chip, LV_ALIGN_RIGHT_MID, 0, 0);
-        lv_obj_update_layout(chip);
-        right_w = lv_obj_get_width(chip) + 10;
-    }
-    int text_w = LIST_W - x - right_w;
-    bool two = r->sub && r->sub[0];
-    lv_obj_t *title = theme_label(row, r->title, two ? F_16 : F_18, C_TEXT);
-    lv_obj_set_width(title, text_w);
-    lv_label_set_long_mode(title, LV_LABEL_LONG_MODE_DOTS);
-    lv_obj_set_pos(title, x, two ? 7 : (ROW_H - 18) / 2);
-    if (two) {
-        lv_obj_t *sub = theme_label(row, r->sub, F_12, C_MUTED);
-        lv_obj_set_width(sub, text_w);
-        lv_label_set_long_mode(sub, LV_LABEL_LONG_MODE_DOTS);
-        lv_obj_set_pos(sub, x, 29);
+    int text_w = SAFE_W - x - 8;
+    lv_obj_t *title = theme_line(row, r->title, T_PRIMARY, C_TEXT, text_w);
+    lv_obj_set_pos(title, x, 8);
+    if (r->sub && r->sub[0]) {
+        lv_obj_t *sub = theme_line(row, r->sub, T_BODY, r->sub_color ? r->sub_color : C_MUTED, text_w);
+        lv_obj_set_pos(sub, x, 8 + line1 + 2);
     }
     return row;
 }
@@ -208,16 +182,36 @@ static void x_exec(void *var, int32_t v)
     lv_obj_set_x(var, v);
 }
 
+// The screen on its way out. It is deleted when its slide completes, or at once by the next
+// slide or by widget_slide_settle(), so it is never left behind: lv_anim_start() removes an
+// earlier animation with the same var and exec_cb (lv_anim.c, remove_concurrent_anims), which
+// used to drop the completed callback that deleted it.
+static lv_obj_t *s_leaving;
+
 static void delete_old(lv_anim_t *a)
 {
     lv_obj_t *old = lv_anim_get_user_data(a);
-    if (old) {
+    if (old && old == s_leaving) {
+        s_leaving = NULL;
         lv_obj_delete(old);
+    }
+}
+
+void widget_slide_settle(void)
+{
+    lv_obj_t *old = s_leaving;
+    s_leaving = NULL;
+    if (old) {
+        lv_obj_delete(old); // also removes its slide animation
     }
 }
 
 void widget_slide_in(lv_obj_t *fresh, lv_obj_t *old, int direction)
 {
+    if (s_leaving == old || s_leaving == fresh) {
+        s_leaving = NULL; // cannot happen; never delete what we are about to animate
+    }
+    widget_slide_settle();
     int from = direction >= 0 ? SCREEN_W : -SCREEN_W;
     lv_obj_set_x(fresh, from);
     lv_anim_t a;
@@ -231,11 +225,12 @@ void widget_slide_in(lv_obj_t *fresh, lv_obj_t *old, int direction)
     lv_anim_set_completed_cb(&a, delete_old);
     lv_anim_start(&a);
     if (old) {
+        s_leaving = old;
         lv_anim_t b;
         lv_anim_init(&b);
         lv_anim_set_var(&b, old);
-        lv_anim_set_exec_cb(&b, x_exec);
-        lv_anim_set_values(&b, 0, -from);
+        lv_anim_set_exec_cb(&b, x_exec); // replaces a slide-in still running on `old`
+        lv_anim_set_values(&b, lv_obj_get_x(old), -from);
         lv_anim_set_duration(&b, 260);
         lv_anim_set_path_cb(&b, lv_anim_path_ease_out);
         lv_anim_start(&b);

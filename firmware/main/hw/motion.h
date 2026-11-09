@@ -28,7 +28,7 @@ bool motion_init(i2c_master_bus_handle_t bus, motion_cb_t cb);
 motion_orientation_t motion_orientation(void);
 // Where gravity points across the board, in quarter turns 0-3 (the IMU sits flat on the
 // board, so its X/Y plane is the screen plane). -1 while the screen faces up or down, or
-// while the cube moves. Changes only after the new direction has held still for a moment
+// while the cube moves. Changes only after the new direction has held still for 2 s
 // and is at least 30 degrees from the diagonal, so a wobble does not flip it.
 int motion_gravity_quarter(void);
 bool motion_is_lifted(void);

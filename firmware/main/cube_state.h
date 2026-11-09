@@ -23,7 +23,8 @@ typedef enum {
     CS_REASON_SOURCE_ERROR
 } cs_reason_t;
 
-typedef enum { CS_SEV_NONE, CS_SEV_LOW, CS_SEV_MEDIUM, CS_SEV_HIGH } cs_severity_t;
+// Ordered: compare with >= CS_SEV_HIGH for "high or worse".
+typedef enum { CS_SEV_NONE, CS_SEV_LOW, CS_SEV_MEDIUM, CS_SEV_HIGH, CS_SEV_CRITICAL } cs_severity_t;
 
 typedef enum { CS_LED_OFF, CS_LED_BLUE, CS_LED_WHITE, CS_LED_GREEN, CS_LED_AMBER, CS_LED_RED } cs_led_color_t;
 typedef enum { CS_PAT_SOLID, CS_PAT_BREATHE, CS_PAT_PULSE, CS_PAT_SPIN } cs_led_pattern_t;
@@ -138,7 +139,7 @@ typedef struct {
 
     struct {
         cs_counter_t attention_services, attention_entities;
-        int kubernetes;
+        int kubernetes; // -1 when the twin does not carry it (Bluebox-only tier)
         struct {
             cs_section_state_t state;
             int requests_per_min;

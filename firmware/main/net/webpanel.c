@@ -283,7 +283,12 @@ static esp_err_t setup_code_post(httpd_req_t *req)
     s_setup_expires_s = now_s() + SETUP_CODE_S;
     char shown[8];
     snprintf(shown, sizeof(shown), "%.3s %.3s", s_setup_code, s_setup_code + 3);
-    ui_show_notice("Web panel code", shown, SETUP_CODE_S);
+    if (!ui_show_notice("Web panel code", shown, SETUP_CODE_S)) {
+        // The screen did not take the lock in time: it is frozen. Answer instead of hanging the
+        // HTTP task (which serves every other request too).
+        s_setup_code[0] = '\0';
+        return send_error(req, "503 Service Unavailable", "screen busy - the cube's display is stuck");
+    }
     ESP_LOGI(TAG, "setup code shown on the screen");
     return send_json(req, "200 OK", cJSON_CreateObject());
 }
@@ -453,7 +458,11 @@ static esp_err_t settings_post(httpd_req_t *req)
     }
     // Rotation applies at once, without a restart. Setting it also marks the cube's current pose as
     // upright for auto-rotation (if the screen is standing), so set it while the cube stands.
+    // Everything is saved first and the screen asked to turn last: ui_set_rotation() only leaves a
+    // request for the LVGL task, so this handler never waits for the screen (a stuck screen must not
+    // keep "Fixed" from being saved).
     bool rotation_changed = false;
+    bool turn = false;
     if (rot) {
         if (rot->valueint != cfg->display_rotation) {
             saved = app_config_set_display_rotation(rot->valueint);
@@ -464,16 +473,15 @@ static esp_err_t settings_post(httpd_req_t *req)
             saved = app_config_set_rotation_ref(quarter);
             rotation_changed = rotation_changed || saved == ESP_OK;
         }
-        if (saved == ESP_OK) {
-            ui_set_rotation(rot->valueint);
-        }
+        turn = saved == ESP_OK;
     }
     if (saved == ESP_OK && ar && ar->valueint != cfg->auto_rotate) {
         saved = app_config_set_auto_rotate(ar->valueint);
         rotation_changed = rotation_changed || saved == ESP_OK;
-        if (saved == ESP_OK && ar->valueint == 0) {
-            ui_set_rotation(cfg->display_rotation); // back to the fixed rotation
-        }
+        turn = turn || (saved == ESP_OK && ar->valueint == 0); // back to the fixed rotation
+    }
+    if (turn) {
+        ui_set_rotation(cfg->display_rotation);
     }
     bool sound_changed = false;
     if (saved == ESP_OK && snd && snd->valueint != cfg->sound_level) {

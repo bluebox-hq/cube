@@ -17,6 +17,7 @@ static const char *TAG = "ui";
 #define BB_SCREENS 6
 #define GH_SCREENS 2
 #define HOLD_MS 1500
+#define NOTICE_LOCK_MS 2000 // a notice waits this long for the screen, then is dropped
 
 typedef enum { CTX_BLUEBOX, CTX_GITHUB } ctx_t;
 typedef enum { DETAIL_NONE, DETAIL_REPORT_LOADING, DETAIL_REPORT, DETAIL_MERGE, DETAIL_MESSAGE } detail_t;
@@ -55,6 +56,12 @@ static void lock(void)
 {
     // The adapter treats a negative timeout as "wait forever"; 0 would fail at once.
     bsp_display_lock((uint32_t)-1);
+}
+
+// For callers that must not hang when the screen is stuck (the web panel's HTTP task).
+static bool try_lock(uint32_t timeout_ms)
+{
+    return bsp_display_lock(timeout_ms) == ESP_OK;
 }
 
 static void unlock(void)
@@ -438,6 +445,7 @@ static void render(int slide)
     lv_obj_t *parent = lv_screen_active();
     lv_obj_t *old = s_scr.root;
     s_holding = false;
+    widget_slide_settle(); // a slide still running: its outgoing screen goes now, before `old` does
     s_scr = build_content(parent);
     if (old) {
         if (slide != 0) {
@@ -614,14 +622,9 @@ void ui_set_paused(bool paused, int prs_waiting)
             banner = NULL;
         }
         if (paused) {
-            char text[48];
-            if (prs_waiting > 0) {
-                snprintf(text, sizeof(text), LV_SYMBOL_PAUSE "  Auto-merge paused - %d waiting", prs_waiting);
-            } else {
-                snprintf(text, sizeof(text), LV_SYMBOL_PAUSE "  Auto-merge paused");
-            }
-            banner = theme_chip(lv_layer_top(), text, C_AMBER, C_AMBER_FILL);
-            lv_obj_align(banner, LV_ALIGN_TOP_MID, 0, 46);
+            // Short enough to fit the narrow top of the circle at T_BODY; the merge screen says the rest.
+            banner = theme_chip(lv_layer_top(), LV_SYMBOL_PAUSE " paused", C_AMBER, C_AMBER_FILL);
+            lv_obj_align(banner, LV_ALIGN_TOP_MID, 0, 12);
         }
         if (s_phase == UI_PHASE_LIVE && s_detail == DETAIL_MERGE && !s_holding) {
             render(0);
@@ -677,9 +680,12 @@ static void notice_expired(lv_timer_t *t)
     }
 }
 
-void ui_show_notice(const char *title, const char *text, int seconds)
+bool ui_show_notice(const char *title, const char *text, int seconds)
 {
-    lock();
+    if (!try_lock(NOTICE_LOCK_MS)) {
+        ESP_LOGW(TAG, "screen busy - notice \"%s\" dropped", title);
+        return false;
+    }
     notice_close();
     if (seconds > 0) {
         s_notice = lv_obj_create(lv_layer_top());
@@ -694,7 +700,7 @@ void ui_show_notice(const char *title, const char *text, int seconds)
         lv_obj_set_style_pad_row(s_notice, 6, 0);
         lv_obj_set_flex_flow(s_notice, LV_FLEX_FLOW_COLUMN);
         lv_obj_set_flex_align(s_notice, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-        lv_obj_t *t = theme_label(s_notice, title, F_16, C_BLUE_TEXT);
+        lv_obj_t *t = theme_label(s_notice, title, T_BODY, C_BLUE_TEXT);
         lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_t *b = theme_label(s_notice, text, F_24, C_TEXT);
         lv_obj_set_width(b, 294);
@@ -705,6 +711,7 @@ void ui_show_notice(const char *title, const char *text, int seconds)
         lv_timer_set_repeat_count(s_notice_timer, 1);
     }
     unlock();
+    return true;
 }
 
 const char *ui_screen_id(void)
