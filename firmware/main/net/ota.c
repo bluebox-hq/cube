@@ -381,7 +381,7 @@ static bool check(bool *found, offer_t *offer, char *err, size_t err_cap)
     strlcpy(channel, s_ota.channel, sizeof(channel));
     unlock();
     url_encode(running_version(), current, sizeof(current));
-    char url[320];
+    char url[512]; // base, device id and version at their longest
     snprintf(url, sizeof(url), "%s/api/devices/%s/firmware?current=%s&channel=%s", base,
         app_config_get()->registration_id, current, channel);
 
@@ -466,7 +466,7 @@ static void install(const offer_t *offer, char *err, size_t err_cap)
 {
     const esp_partition_t *running = esp_ota_get_running_partition();
     const esp_partition_t *next = esp_ota_get_next_update_partition(NULL);
-    char base[APP_CFG_STR], version[3 * VERSION_LEN], url[320];
+    char base[APP_CFG_STR], version[3 * VERSION_LEN], url[512];
     if (!next || !cloud_base(base, sizeof(base))) {
         strlcpy(err, next ? "the cube has no cloud address" : "no OTA slot", err_cap);
         return;
