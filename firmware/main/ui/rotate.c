@@ -1,5 +1,7 @@
 #include "ui/rotate.h"
 
+#include <string.h>
+
 #include "bsp/esp32_s3_touch_amoled_1_75.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
@@ -12,16 +14,13 @@ static const lv_display_rotation_t TURNS[] = {
 
 static lv_display_t *s_disp;
 static lv_display_flush_cb_t s_panel_flush;
-static uint8_t *s_buf; // one rotated block; LVGL waits for flush_ready before the next flush
+static uint8_t *s_buf; // one block on its way to the panel; LVGL waits for flush_ready before the next flush
+static size_t s_buf_size;
 static int s_quarter;
 
 static void rotated_flush(lv_display_t *disp, const lv_area_t *area, uint8_t *px_map)
 {
     lv_display_rotation_t rotation = lv_display_get_rotation(disp);
-    if (rotation == LV_DISPLAY_ROTATION_0) {
-        s_panel_flush(disp, area, px_map);
-        return;
-    }
     lv_color_format_t cf = lv_display_get_color_format(disp);
     int32_t w = lv_area_get_width(area);
     int32_t h = lv_area_get_height(area);
@@ -30,7 +29,16 @@ static void rotated_flush(lv_display_t *disp, const lv_area_t *area, uint8_t *px
     lv_display_rotate_area(disp, &panel_area);
     uint32_t src_stride = lv_draw_buf_width_to_stride(w, cf);
     uint32_t dst_stride = lv_draw_buf_width_to_stride(lv_area_get_width(&panel_area), cf);
-    lv_draw_sw_rotate(px_map, s_buf, w, h, src_stride, dst_stride, rotation, cf);
+    if (dst_stride * (size_t)lv_area_get_height(&panel_area) > s_buf_size) {
+        ESP_LOGE(TAG, "block of %ldx%ld does not fit the flush buffer", (long)w, (long)h);
+        lv_display_flush_ready(disp);
+        return;
+    }
+    if (rotation == LV_DISPLAY_ROTATION_0) {
+        memcpy(s_buf, px_map, src_stride * (size_t)h);
+    } else {
+        lv_draw_sw_rotate(px_map, s_buf, w, h, src_stride, dst_stride, rotation, cf);
+    }
     // The adapter's flush packs rows using the stride of LVGL's active draw buffer, not of the block it
     // is given. A rotated block has a different width, so tell it the rotated stride for this call
     // (the packing runs synchronously inside the call), then put LVGL's value back.
@@ -45,12 +53,20 @@ void ui_rotate_display(lv_display_t *disp, int quarter_turns)
     if (!disp || quarter_turns < 0 || quarter_turns > 3) {
         return;
     }
-    size_t size = (size_t)BSP_LCD_H_RES * BSP_LCD_V_RES * (BSP_LCD_BITS_PER_PIXEL / 8);
-    // The same kind of memory the adapter draws into (plain PSRAM), sized for a whole frame so any
-    // block of any rotation fits.
-    s_buf = heap_caps_aligned_alloc(64, size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    // Internal DMA memory, taken once at boot and before Wi-Fi. A block in PSRAM makes the SPI driver
+    // allocate a contiguous internal DMA copy for every transfer, and that fails (ESP_ERR_NO_MEM, frame
+    // lost) while TLS and Wi-Fi are using the internal heap. A block is at most one LVGL draw buffer.
+    s_buf_size = disp->buf_1->data_size;
+    s_buf = heap_caps_malloc(s_buf_size, MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA | MALLOC_CAP_8BIT);
+    if (s_buf) {
+        ESP_LOGI(TAG, "flush buffer: %u bytes of DMA memory, largest block left %u", (unsigned)s_buf_size,
+                 (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_DMA));
+    } else {
+        ESP_LOGW(TAG, "no DMA memory for the flush buffer; using PSRAM, frames may be lost");
+        s_buf = heap_caps_aligned_alloc(64, s_buf_size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    }
     if (!s_buf) {
-        ESP_LOGE(TAG, "no memory for the rotation buffer; screen stays unrotated");
+        ESP_LOGE(TAG, "no memory for the flush buffer; screen stays unrotated");
         return;
     }
     s_disp = disp;
