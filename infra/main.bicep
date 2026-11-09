@@ -163,8 +163,10 @@ resource functions 'Microsoft.Web/sites@2023-12-01' = {
         { name: 'AzureWebJobsStorage__accountName', value: storage.name }
         { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: insights.properties.ConnectionString }
         { name: 'IotHub__HostName', value: hub.properties.hostName }
-        { name: 'IotHub__EventsName', value: hub.properties.eventHubEndpoints.events.path }
-        { name: 'IotHub__Events', value: '@Microsoft.KeyVault(VaultName=${vault.name};SecretName=${eventsConnection.name})' }
+        // Flat names on purpose: the DeviceEvents trigger refers to these two, and the host on Linux
+        // cannot resolve a binding setting whose name contains '__'.
+        { name: 'IotHubEventsName', value: hub.properties.eventHubEndpoints.events.path }
+        { name: 'IotHubEventsConnection', value: '@Microsoft.KeyVault(VaultName=${vault.name};SecretName=${eventsConnection.name})' }
         { name: 'KeyVault__Uri', value: vault.properties.vaultUri }
         { name: 'GitHub__AppId', value: gitHubAppId }
         { name: 'Pairing__TenantId', value: pairingTenantId }

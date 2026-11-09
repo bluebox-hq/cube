@@ -163,14 +163,17 @@ Settings the code reads (`Infrastructure/Options.cs`, `Program.cs`, `Functions/D
 | `AzureWebJobsStorage__accountName` | yes | Bicep | identity-based host storage and the `cube` table |
 | `APPLICATIONINSIGHTS_CONNECTION_STRING` | yes | Bicep | telemetry |
 | `IotHub__HostName` | yes (`[Required]`) | Bicep | `RegistryManager` / `ServiceClient` over RBAC |
-| `IotHub__EventsName` | yes | Bicep | Event Hub-compatible name for `%IotHub__EventsName%` in the trigger |
-| `IotHub__Events` | yes | Bicep | Key Vault reference to `iothub-events-connection` (the built-in endpoint accepts only a shared access key, not Entra ID) for `Connection = "IotHub__Events"` |
+| `IotHubEventsName` | yes | Bicep | Event Hub-compatible name for `%IotHubEventsName%` in the trigger |
+| `IotHubEventsConnection` | yes | Bicep | Key Vault reference to `iothub-events-connection` (the built-in endpoint accepts only a shared access key, not Entra ID) for `Connection = "IotHubEventsConnection"` |
 | `KeyVault__Uri` | yes (`[Required]`) | Bicep | secrets |
 | `GitHub__AppId` | for GitHub | Bicep param | App JWT issuer |
 | `GitHub__BlueboxLogins__0` | no (default `bluebox[bot]`) | hand | logins counted as "by Bluebox" **(verify the real bot login)** |
 | `Pairing__TenantId` | recommended | Bicep | tenant check on the claim |
 | `Pairing__CodeLifetime` | no (default `00:10:00`) | hand | pairing code TTL |
 | `Sources__BlueboxMcpUrl`, `Sources__Timeout` | no (defaults) | Bicep / hand | MCP endpoint, 10 s timeout |
+
+The two settings the trigger refers to have flat names on purpose.
+On Linux the host cannot resolve a binding setting whose name contains `__` (`'%IotHub__EventsName%' does not resolve to a value`) and does not start; settings read only by the code through options can keep the `Section__Key` form.
 
 `host.json`: Event Hubs `maxEventBatchSize: 32`, App Insights sampling without requests. Do not add `FUNCTIONS_WORKER_RUNTIME`; Flex Consumption takes the runtime from `functionAppConfig`.
 
@@ -188,11 +191,11 @@ az functionapp function keys list -g <rg> -n <functions-name> --function-name Pa
 
 Now activate the GitHub App webhook (App settings → Webhook → Active, URL `https://<functions-host>/api/webhooks/github`, the secret from step 3 → Save). GitHub sends a `ping`; the Function answers `{"ignored":"ping"}` with 200.
 
-Run locally against the real hub: copy `local.settings.json.example` to `local.settings.json`, fill it, `az login`, `func start`. Two corrections to the example file are needed: the trigger's connection setting is named `IotHub__Events` (not `IotHub__EventsConnection`), and `IotHub__EventsName` is missing.
+Run locally against the real hub: copy `local.settings.json.example` to `local.settings.json`, fill it, `az login`, `func start`.
 
 ```sh
-az iot hub connection-string show -n <hub-name> --default-eventhub -o tsv       # → IotHub__Events (local only)
-az iot hub show -n <hub-name> --query properties.eventHubEndpoints.events.path -o tsv  # → IotHub__EventsName
+az iot hub connection-string show -n <hub-name> --default-eventhub -o tsv       # → IotHubEventsConnection (local only)
+az iot hub show -n <hub-name> --query properties.eventHubEndpoints.events.path -o tsv  # → IotHubEventsName
 ```
 
 Your user needs Key Vault Secrets User, IoT Hub Data Contributor and (if you replace `UseDevelopmentStorage=true` with `AzureWebJobsStorage__accountName=<storage-name>`) Storage Blob Data Owner + Table Data Contributor; otherwise run Azurite. The local and cloud `DeviceEvents` both read the `$Default` consumer group — stop the cloud app (`az functionapp stop`) while debugging locally. `PairingClaim` has no Easy Auth locally; send `X-MS-CLIENT-PRINCIPAL: <base64 of {"claims":[{"typ":"oid","val":"<your-oid>"},{"typ":"tid","val":"<tenant-id>"}]}>`.
@@ -276,7 +279,7 @@ Do not run `az iot hub monitor-events` while verifying: it reads the same `$Defa
 | `/api/pair/claim` returns 401 with a valid session | `tid` claim ≠ `Pairing__TenantId`, or no `X-MS-CLIENT-PRINCIPAL` (called from a different origin) | sign in with an account from the configured tenant; call from the `/.auth/me` tab |
 | Easy Auth redirect loop / `AADSTS50011` | redirect URI not on the app registration, or ID tokens not enabled | step 4's `az ad app update`; check the exact host in the error |
 | Logs: `403` from Key Vault, hub or storage right after deployment | role assignments not propagated yet | wait 5–10 minutes, `az functionapp restart` |
-| `DeviceEvents` never fires | the Key Vault reference in `IotHub__Events` not resolving (Functions → Environment variables shows a red status), or another consumer on `$Default` | check settings and roles from step 4; stop `monitor-events` / local `func start` |
+| `DeviceEvents` never fires | the Key Vault reference in `IotHubEventsConnection` not resolving (Functions → Environment variables shows a red status), or another consumer on `$Default` | check settings and roles from step 4; stop `monitor-events` / local `func start` |
 | Webhook delivery red, 401 | secret in GitHub ≠ `github-webhook-secret` | set both to the same value (step 3 and 5) |
 | Webhook 200 `{"refreshed":0}` | installation id in the Table row ≠ the App installation that sent the event | re-pair with the correct id from step 3 |
 | `PairingClaim` 400 "no repositories on that installation" | App installed with no repos selected, or wrong id | GitHub → Settings → Applications → Configure → add repos |
