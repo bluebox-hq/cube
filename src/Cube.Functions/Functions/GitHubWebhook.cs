@@ -45,7 +45,7 @@ public sealed class GitHubWebhook(SecretClient secrets, DeviceStore store, Refre
             {
                 await refresh.RunAsync(device, ct);
             }
-            catch (Exception e) when (e is not OperationCanceledException)
+            catch (Exception e) when (!(e is OperationCanceledException && ct.IsCancellationRequested))
             {
                 log.LogError(e, "Refresh after {Event} failed for {DeviceId}", eventName, device.DeviceId);
             }

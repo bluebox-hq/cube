@@ -20,7 +20,7 @@ public sealed class PollTimer(DeviceStore store, Refresh refresh, ILogger<PollTi
             {
                 await refresh.RunAsync(device, ct);
             }
-            catch (Exception e) when (e is not OperationCanceledException)
+            catch (Exception e) when (!(e is OperationCanceledException && ct.IsCancellationRequested))
             {
                 log.LogError(e, "Refresh failed for {DeviceId}", device.DeviceId);
             }

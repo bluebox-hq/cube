@@ -16,7 +16,7 @@ public sealed class Refresh(SourceFactory sources, TwinWriter twin, ILogger<Refr
 {
     private static readonly TimeSpan InvestigationsWindow = TimeSpan.FromDays(30);
 
-    private readonly ConcurrentDictionary<(string DeviceId, string Source), (object Value, DateTimeOffset At)> lastGood = new();
+    private readonly ConcurrentDictionary<(string DeviceId, string Source, string Pairing), (object Value, DateTimeOffset At)> lastGood = new();
 
     public async Task RunAsync(DeviceRecord device, CancellationToken ct)
     {
@@ -41,7 +41,7 @@ public sealed class Refresh(SourceFactory sources, TwinWriter twin, ILogger<Refr
         {
             dt = await sources.DynatraceAsync(device, ct);
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (Exception e) when (!(e is OperationCanceledException && ct.IsCancellationRequested))
         {
             log.LogWarning(e, "dynatrace credentials unreadable for {DeviceId}", device.DeviceId);
             dynatrace = SourceResult.Failed<DynatraceSnapshot>();
@@ -60,18 +60,24 @@ public sealed class Refresh(SourceFactory sources, TwinWriter twin, ILogger<Refr
     private async Task<SourceResult<T>> Poll<T>(DeviceRecord device, DateTimeOffset now, Func<Task<T>> read, string name, CancellationToken ct)
         where T : class
     {
-        var key = (device.DeviceId, name);
+        var key = (device.DeviceId, name, PairingScope(device));
         try
         {
             var value = await read();
-            lastGood[key] = (value, now);
+            // Timer and webhook refreshes can overlap; a slower, older read must not replace a newer one.
+            lastGood.AddOrUpdate(key, (value, now), (_, existing) => existing.At > now ? existing : (value, now));
             return SourceResult.Ok(value, now);
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        // An HTTP timeout is a TaskCanceledException too; only the invocation's own cancellation propagates.
+        catch (Exception e) when (!(e is OperationCanceledException && ct.IsCancellationRequested))
         {
             var last = lastGood.TryGetValue(key, out var entry) ? entry : default;
             log.LogWarning(e, "{Source} poll failed for {DeviceId} ({Error}); last good read {LastOkAt}", name, device.DeviceId, e.GetType().Name, last.Value is null ? "none" : last.At.ToString("O"));
             return last.Value is T previous ? SourceResult.Failed(last.At, previous) : SourceResult.Failed<T>();
         }
     }
+
+    /// <summary>Everything that decides whose data a source returns: after a new owner, installation or workspace the old snapshot is never used.</summary>
+    private static string PairingScope(DeviceRecord device) =>
+        $"{device.OwnerId}|{device.GitHubInstallationId}|{device.BlueboxWorkspaceId}";
 }
