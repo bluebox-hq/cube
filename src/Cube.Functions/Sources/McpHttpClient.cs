@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -6,8 +7,8 @@ using System.Text.Json.Nodes;
 namespace Cube.Functions.Sources;
 
 /// <summary>
-/// Minimal MCP client over Streamable HTTP: initialize once, then tools/call. JSON-RPC 2.0,
-/// JSON responses only (no SSE), which is what read-only tool calls need. Kept dependency-free so
+/// Minimal MCP client over Streamable HTTP: initialize once, then tools/call. JSON-RPC 2.0. A server
+/// may answer with plain JSON or with an event stream; both are read. Kept dependency-free so
 /// upstream SDK churn cannot break the poll.
 /// </summary>
 public sealed class McpHttpClient(HttpClient http)
@@ -54,7 +55,8 @@ public sealed class McpHttpClient(HttpClient http)
 
     private async Task<JsonNode> RpcAsync(string method, object @params, CancellationToken ct)
     {
-        using var request = NewRequest(new { jsonrpc = "2.0", id = Interlocked.Increment(ref nextId), method, @params });
+        var id = Interlocked.Increment(ref nextId);
+        using var request = NewRequest(new { jsonrpc = "2.0", id, method, @params });
         using var response = await http.SendAsync(request, ct);
         if (response.Headers.TryGetValues("Mcp-Session-Id", out var ids))
         {
@@ -62,13 +64,40 @@ public sealed class McpHttpClient(HttpClient http)
         }
 
         response.EnsureSuccessStatusCode();
-        var envelope = await response.Content.ReadFromJsonAsync<JsonNode>(cancellationToken: ct) ?? throw new McpException("empty JSON-RPC response");
+        var body = await response.Content.ReadAsStringAsync(ct);
+        var envelope = (response.Content.Headers.ContentType?.MediaType == "text/event-stream" ? FromEventStream(body, id) : JsonNode.Parse(body))
+            ?? throw new McpException($"{method}: empty JSON-RPC response");
         if (envelope["error"] is { } error)
         {
             throw new McpException($"{method}: {error["message"]?.GetValue<string>() ?? error.ToJsonString()}");
         }
 
         return envelope["result"] ?? throw new McpException($"{method}: no result");
+    }
+
+    /// <summary>The event carrying the response to request <paramref name="id"/>; a server may send notifications before it.</summary>
+    private static JsonNode? FromEventStream(string body, int id)
+    {
+        var data = new List<string>();
+        foreach (var line in body.ReplaceLineEndings("\n").Split('\n').Append(string.Empty))
+        {
+            if (line.StartsWith("data:", StringComparison.Ordinal))
+            {
+                data.Add(line[5..].TrimStart(' '));
+            }
+            else if (line.Length == 0 && data.Count > 0)
+            {
+                var message = JsonNode.Parse(string.Join('\n', data));
+                if (message?["id"]?.ToJsonString() == id.ToString(CultureInfo.InvariantCulture))
+                {
+                    return message;
+                }
+
+                data.Clear();
+            }
+        }
+
+        return null;
     }
 
     private async Task NotifyAsync(string method, CancellationToken ct)
