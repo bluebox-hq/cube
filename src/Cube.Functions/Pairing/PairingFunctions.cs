@@ -54,7 +54,17 @@ public sealed class PairingFunctions(DeviceStore store, TwinWriter twin, SecretC
             return new UnauthorizedResult();
         }
 
-        var claim = await JsonSerializer.DeserializeAsync<ClaimRequest>(request.Body, Json, ct);
+        ClaimRequest? claim;
+        try
+        {
+            claim = await JsonSerializer.DeserializeAsync<ClaimRequest>(request.Body, Json, ct);
+        }
+        catch (JsonException)
+        {
+            // An empty body, broken JSON or text in a number field (the App ID pasted as the installation id).
+            return new BadRequestObjectResult(new { error = "The request was not valid JSON. The installation id must be a number; reload the page and try again." });
+        }
+
         if (claim is null || string.IsNullOrWhiteSpace(claim.Code) || string.IsNullOrWhiteSpace(claim.BlueboxToken) || string.IsNullOrWhiteSpace(claim.GitHubLogin) || claim.GitHubInstallationId <= 0)
         {
             return new BadRequestObjectResult(new { error = "Fill in the code from the cube, the Bluebox access token, your GitHub login and the GitHub App installation id." });
@@ -64,8 +74,10 @@ public sealed class PairingFunctions(DeviceStore store, TwinWriter twin, SecretC
         {
             return await ClaimAsync(principal, claim, ct);
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (Exception e) when (!(e is OperationCanceledException && ct.IsCancellationRequested))
         {
+            // Only the caller going away is a real cancellation; an HttpClient timeout also surfaces as
+            // TaskCanceledException and deserves an answer.
             // The page shows one sentence the owner can act on; the exception itself goes to the log only.
             var (status, message) = PairingErrors.Describe(e, claim.GitHubInstallationId);
             log.LogError(e, "Pairing claim failed with {Status}: {Reason}", status, message);
@@ -141,7 +153,7 @@ public sealed class PairingFunctions(DeviceStore store, TwinWriter twin, SecretC
         {
             await refresh.RunAsync(device, ct);
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (Exception e) when (!(e is OperationCanceledException && ct.IsCancellationRequested))
         {
             log.LogWarning(e, "First refresh after pairing failed for {DeviceId}", device.DeviceId);
             warning = "The first data refresh failed; the cloud tries again every minute.";
