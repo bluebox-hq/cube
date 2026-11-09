@@ -860,6 +860,8 @@ static const lv_point_precise_t CLOUD[] = {{184, 82}, {182, 90}, {178, 98}, {173
 #define SLEEP_Z_RISE_X 26
 #define SLEEP_Z_RISE_Y 44
 #define SLEEP_BREATHE_MS 4000
+#define SLEEP_PAD_TOP (SLEEP_Z_RISE_Y + 8) // room above the drawing for the highest z at the top of its rise
+#define SLEEP_PAD_RIGHT SLEEP_Z_RISE_X // and to the right, where the last z drifts past the drawing
 
 static void translate_y_exec(void *var, int32_t v)
 {
@@ -880,14 +882,18 @@ screen_t screen_sleep(lv_obj_t *parent)
     screen_t sc = base(parent);
     lv_obj_set_style_bg_color(sc.root, C(C_SLEEP_BG), 0);
     // Everything sits in one box so ui.c can nudge the whole drawing against burn-in.
-    sc.scene = theme_box(sc.root, (SCREEN_W - 300) / 2, 90, 300, 290);
+    // The box clips its children, so it reaches SLEEP_PAD_TOP above the drawing and SLEEP_PAD_RIGHT past
+    // it: the rising z's stay inside for their whole path. Positions below are in drawing coordinates
+    // (0, 0 = top left of the 300 x 290 drawing), placed at (0, SLEEP_PAD_TOP) in the box.
+    sc.scene = theme_box(
+        sc.root, (SCREEN_W - 300) / 2, 90 - SLEEP_PAD_TOP, 300 + SLEEP_PAD_RIGHT, 290 + SLEEP_PAD_TOP);
 
     lv_obj_t *cloud = lv_line_create(sc.scene);
     lv_line_set_points(cloud, CLOUD, sizeof(CLOUD) / sizeof(CLOUD[0]));
     lv_obj_set_style_line_width(cloud, 4, 0);
     lv_obj_set_style_line_color(cloud, C(C_SLEEP_CLOUD), 0);
     lv_obj_set_style_line_rounded(cloud, true, 0);
-    lv_obj_set_pos(cloud, 20, 80);
+    lv_obj_set_pos(cloud, 20, SLEEP_PAD_TOP + 80);
     lv_anim_t a;
     lv_anim_init(&a);
     lv_anim_set_var(&a, cloud);
@@ -908,7 +914,7 @@ screen_t screen_sleep(lv_obj_t *parent)
         {"Z", F_48, C_SLEEP_Z1, 196, 44}, {"z", F_32, C_SLEEP_Z2, 236, 14}, {"z", F_24, C_SLEEP_Z3, 264, 0}};
     for (int i = 0; i < 3; i++) {
         lv_obj_t *z = theme_label(sc.scene, Z[i].text, Z[i].font, Z[i].color);
-        lv_obj_set_pos(z, Z[i].x, Z[i].y);
+        lv_obj_set_pos(z, Z[i].x, SLEEP_PAD_TOP + Z[i].y);
         lv_obj_set_style_opa(z, LV_OPA_TRANSP, 0);
         lv_anim_init(&a);
         lv_anim_set_var(&a, z);
@@ -923,7 +929,7 @@ screen_t screen_sleep(lv_obj_t *parent)
     lv_obj_t *quiet = theme_label(sc.scene, "all quiet", T_BODY, C_SLEEP_TEXT);
     lv_obj_set_width(quiet, 300);
     lv_obj_set_style_text_align(quiet, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_pos(quiet, 0, 236);
+    lv_obj_set_pos(quiet, 0, SLEEP_PAD_TOP + 236);
     widget_pulse(quiet, SLEEP_BREATHE_MS);
     return sc;
 }
