@@ -1092,7 +1092,7 @@ screen_t screen_sleep(lv_obj_t *parent)
 // ---------------------------------------------------------------- waiting (no screen has data)
 
 #define WAIT_CX (SCREEN_W / 2)
-#define WAIT_CY 158 // centre of the cube and the rings
+#define WAIT_CY 140 // centre of the cube and the rings
 #define WAIT_CUBE 28
 #define WAIT_CUBE_MAX (WAIT_CUBE * 118 / 100)
 #define WAIT_BREATH_MS 1500 // each way: 3 s per breath
@@ -1104,9 +1104,13 @@ screen_t screen_sleep(lv_obj_t *parent)
 #define WAIT_DOTS_MS 1500
 #define WAIT_DOTS_GAP_MS 250
 #define WAIT_DOT_LOW 60 // opacity of a dot between its blinks
-#define WAIT_SRC_DOT 12
-#define WAIT_SRC_GAP 10 // between a source's dot and its name
-#define WAIT_SRC_SPACE 36 // between two sources
+#define WAIT_TITLE_Y 252 // "Nothing yet"
+#define WAIT_TEXT_Y 294 // "Waiting for signals"
+#define WAIT_SRC_Y 340 // top of the source icons; their names sit under them
+#define WAIT_ICON 30 // icon height (the Bluebox mark is a little narrower)
+#define WAIT_ICON_STROKE 3
+#define WAIT_ICON_GAP 2 // between an icon and its name
+#define WAIT_SRC_SPACE 28 // between two sources
 #define WAIT_SRC_MS 1500 // each way: 3 s per pulse
 #define WAIT_SRC_GAP_MS 1000
 #define WAIT_SRC_LOW (LV_OPA_COVER * 35 / 100)
@@ -1187,6 +1191,95 @@ static wait_src_t wait_agents(const cube_state_t *s)
         : WAIT_SRC_ERROR;
 }
 
+// Source icons: the Bluebox mark, and generic glyphs drawn from lines for the others (no
+// third-party logos). Each fits a WAIT_ICON square; the points are static because lv_line keeps them.
+typedef enum { WAIT_ICON_BLUEBOX, WAIT_ICON_BRANCH, WAIT_ICON_PROMPT } wait_icon_t;
+
+#define WAIT_NODE 9 // a branch node's diameter
+#define WAIT_TRUNK_X 8 // x of the branch's trunk, the centre of its two left nodes
+#define WAIT_FORK_X 22 // x of the node that forks off
+#define WAIT_FORK_R (WAIT_FORK_X - WAIT_TRUNK_X)
+
+static void wait_stroke(lv_obj_t *obj, uint32_t color)
+{
+    lv_obj_set_style_line_width(obj, WAIT_ICON_STROKE, 0);
+    lv_obj_set_style_line_color(obj, C(color), 0);
+    lv_obj_set_style_line_rounded(obj, true, 0);
+}
+
+static void wait_node(lv_obj_t *parent, int cx, int cy, uint32_t color)
+{
+    lv_obj_t *node = theme_box(parent, cx - WAIT_NODE / 2, cy - WAIT_NODE / 2, WAIT_NODE, WAIT_NODE);
+    lv_obj_set_style_radius(node, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(node, C(color), 0);
+    lv_obj_set_style_bg_opa(node, LV_OPA_COVER, 0);
+}
+
+// A git branch: a trunk between two nodes and a third node that forks off it in a quarter circle.
+static lv_obj_t *wait_icon_branch(lv_obj_t *parent, uint32_t color)
+{
+    static const lv_point_precise_t TRUNK[] = {
+        {WAIT_TRUNK_X, WAIT_NODE / 2}, {WAIT_TRUNK_X, WAIT_ICON - WAIT_NODE / 2}};
+    lv_obj_t *box = theme_box(parent, 0, 0, WAIT_ICON, WAIT_ICON);
+    lv_obj_t *trunk = lv_line_create(box);
+    lv_line_set_points(trunk, TRUNK, 2);
+    wait_stroke(trunk, color);
+
+    // The fork leaves the trunk upright and arrives level with its node: a quarter circle centred
+    // right of the trunk, from 180 (on the trunk) to 270 degrees (at the fork node).
+    int fork_y = WAIT_NODE / 2 + 2;
+    lv_obj_t *fork = lv_arc_create(box);
+    lv_obj_remove_style(fork, NULL, LV_PART_KNOB);
+    lv_obj_remove_flag(fork, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_size(fork, 2 * WAIT_FORK_R, 2 * WAIT_FORK_R);
+    lv_obj_set_pos(fork, WAIT_TRUNK_X - WAIT_ICON_STROKE / 2, fork_y - WAIT_ICON_STROKE / 2);
+    lv_arc_set_rotation(fork, 0);
+    lv_arc_set_bg_angles(fork, 180, 270);
+    lv_obj_set_style_arc_width(fork, WAIT_ICON_STROKE, LV_PART_MAIN);
+    lv_obj_set_style_arc_color(fork, C(color), LV_PART_MAIN);
+    lv_obj_set_style_arc_rounded(fork, true, LV_PART_MAIN);
+    lv_obj_set_style_arc_opa(fork, LV_OPA_TRANSP, LV_PART_INDICATOR);
+
+    wait_node(box, WAIT_TRUNK_X, WAIT_NODE / 2, color);
+    wait_node(box, WAIT_TRUNK_X, WAIT_ICON - WAIT_NODE / 2 - 1, color);
+    wait_node(box, WAIT_FORK_X, fork_y, color);
+    return box;
+}
+
+// A terminal prompt: ">_" in a rounded square (points inside the border).
+static lv_obj_t *wait_icon_prompt(lv_obj_t *parent, uint32_t color)
+{
+    static const lv_point_precise_t CHEVRON[] = {{5, 6}, {11, 12}, {5, 18}};
+    static const lv_point_precise_t CURSOR[] = {{13, 18}, {19, 18}};
+    lv_obj_t *box = theme_box(parent, 0, 0, WAIT_ICON, WAIT_ICON);
+    lv_obj_set_style_radius(box, 7, 0);
+    lv_obj_set_style_border_width(box, WAIT_ICON_STROKE, 0);
+    lv_obj_set_style_border_color(box, C(color), 0);
+    lv_obj_t *chevron = lv_line_create(box);
+    lv_line_set_points(chevron, CHEVRON, 3);
+    wait_stroke(chevron, color);
+    lv_obj_t *cursor = lv_line_create(box);
+    lv_line_set_points(cursor, CURSOR, 2);
+    wait_stroke(cursor, color);
+    return box;
+}
+
+// `ok` keeps the Bluebox mark in its brand blues; otherwise every icon is drawn in `color`.
+static lv_obj_t *wait_icon(lv_obj_t *parent, wait_icon_t icon, bool ok, uint32_t color)
+{
+    switch (icon) {
+    case WAIT_ICON_BLUEBOX: {
+        const uint32_t flat[4] = {color, color, color, color};
+        return logo_create(parent, WAIT_ICON, ok ? LOGO_BRAND : flat);
+    }
+    case WAIT_ICON_BRANCH:
+        return wait_icon_branch(parent, color);
+    case WAIT_ICON_PROMPT:
+        return wait_icon_prompt(parent, color);
+    }
+    return NULL;
+}
+
 screen_t screen_waiting(lv_obj_t *parent, const cube_state_t *s)
 {
     screen_t sc = base(parent);
@@ -1216,7 +1309,7 @@ screen_t screen_waiting(lv_obj_t *parent, const cube_state_t *s)
     lv_obj_align(core, LV_ALIGN_CENTER, 0, 0);
     wait_anim(cube, cube_exec, WAIT_CUBE, WAIT_CUBE_MAX, WAIT_BREATH_MS, WAIT_BREATH_MS, 0);
 
-    theme_center(sc.root, "Nothing yet", T_TITLE, C_TEXT, 274);
+    theme_center(sc.root, "Nothing yet", T_TITLE, C_TEXT, WAIT_TITLE_Y);
 
     // "Waiting for signals" and three dots that blink in turn, centred together.
     static const char WAITING[] = "Waiting for signals";
@@ -1224,10 +1317,10 @@ screen_t screen_waiting(lv_obj_t *parent, const cube_state_t *s)
     int dw = lv_text_get_width(".", 1, T_BODY, 0);
     int x = (SCREEN_W - tw - 3 * dw) / 2;
     lv_obj_t *waiting = theme_label(sc.root, WAITING, T_BODY, C_MUTED);
-    lv_obj_set_pos(waiting, x, 318);
+    lv_obj_set_pos(waiting, x, WAIT_TEXT_Y);
     for (int i = 0; i < 3; i++) {
         lv_obj_t *dot = theme_label(sc.root, ".", T_BODY, C_MUTED);
-        lv_obj_set_pos(dot, x + tw + i * dw, 318);
+        lv_obj_set_pos(dot, x + tw + i * dw, WAIT_TEXT_Y);
         lv_obj_set_style_opa(dot, WAIT_DOT_LOW, 0);
         wait_anim(dot, dot_exec, 0, WAIT_DOTS_MS, WAIT_DOTS_MS, 0, (uint32_t)i * WAIT_DOTS_GAP_MS);
     }
@@ -1235,12 +1328,13 @@ screen_t screen_waiting(lv_obj_t *parent, const cube_state_t *s)
     // Which source answers: the diagnostic of this screen.
     const struct {
         const char *name;
+        wait_icon_t icon;
         uint32_t ok_color;
         wait_src_t state;
     } SRC[] = {
-        {"BB", C_CTX_BB_DOT, wait_source(s->sources.bluebox.status)},
-        {"GH", C_CTX_GH_DOT, wait_source(s->sources.github.status)},
-        {"AI", C_CTX_AGENT_RING, wait_agents(s)},
+        {"Bluebox", WAIT_ICON_BLUEBOX, C_CTX_BB_DOT, wait_source(s->sources.bluebox.status)},
+        {"GitHub", WAIT_ICON_BRANCH, C_CTX_GH_DOT, wait_source(s->sources.github.status)},
+        {"Agents", WAIT_ICON_PROMPT, C_CTX_AGENT_RING, wait_agents(s)},
     };
     int n = (int)(sizeof(SRC) / sizeof(SRC[0]));
     int w[3] = {0};
@@ -1248,26 +1342,26 @@ screen_t screen_waiting(lv_obj_t *parent, const cube_state_t *s)
     for (int i = 0; i < n; i++) {
         if (SRC[i].state != WAIT_SRC_HIDDEN) {
             int name_w = lv_text_get_width(SRC[i].name, (uint32_t)strlen(SRC[i].name), T_BODY, 0);
-            w[i] = WAIT_SRC_DOT + WAIT_SRC_GAP + name_w;
+            w[i] = name_w > WAIT_ICON ? name_w : WAIT_ICON;
             total += (shown++ ? WAIT_SRC_SPACE : 0) + w[i];
         }
     }
-    int line_h = lv_font_get_line_height(T_BODY);
+    int item_h = WAIT_ICON + WAIT_ICON_GAP + lv_font_get_line_height(T_BODY);
     x = (SCREEN_W - total) / 2;
     for (int i = 0, k = 0; i < n; i++) {
         if (SRC[i].state == WAIT_SRC_HIDDEN) {
             continue;
         }
-        lv_obj_t *item = theme_box(sc.root, x, Y_FOOT, w[i], line_h);
-        lv_obj_t *dot = theme_box(item, 0, (line_h - WAIT_SRC_DOT) / 2, WAIT_SRC_DOT, WAIT_SRC_DOT);
-        lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
+        lv_obj_t *item = theme_box(sc.root, x, WAIT_SRC_Y, w[i], item_h);
         uint32_t color = SRC[i].state == WAIT_SRC_OK ? SRC[i].ok_color
             : SRC[i].state == WAIT_SRC_ERROR         ? C_RED
                                                      : C_DIM;
-        lv_obj_set_style_bg_color(dot, C(color), 0);
-        lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
+        lv_obj_t *icon = wait_icon(item, SRC[i].icon, SRC[i].state == WAIT_SRC_OK, color);
+        if (icon) {
+            lv_obj_align(icon, LV_ALIGN_TOP_MID, 0, 0);
+        }
         lv_obj_t *name = theme_label(item, SRC[i].name, T_BODY, C_MUTED);
-        lv_obj_set_pos(name, WAIT_SRC_DOT + WAIT_SRC_GAP, 0);
+        lv_obj_align(name, LV_ALIGN_TOP_MID, 0, WAIT_ICON + WAIT_ICON_GAP);
         lv_obj_set_style_opa(item, WAIT_SRC_LOW, 0);
         wait_anim(item, opa_exec, WAIT_SRC_LOW, LV_OPA_COVER, WAIT_SRC_MS, WAIT_SRC_MS,
             (uint32_t)k++ * WAIT_SRC_GAP_MS);
