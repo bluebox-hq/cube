@@ -18,9 +18,11 @@ public sealed class DeviceEvents(DeviceStore store, Refresh refresh, TwinWriter 
     private static readonly TimeSpan HoldTokenLifetime = TimeSpan.FromSeconds(30);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
+    // Setting names used by a binding stay flat: the host on Linux cannot resolve a name with "__"
+    // ('%IotHub__EventsName%' does not resolve to a value) and never starts.
     [Function(nameof(DeviceEvents))]
     public async Task Run(
-        [EventHubTrigger("%IotHub__EventsName%", Connection = "IotHub__Events", IsBatched = true)] EventData[] events,
+        [EventHubTrigger("%IotHubEventsName%", Connection = "IotHubEventsConnection", IsBatched = true)] EventData[] events,
         CancellationToken ct)
     {
         foreach (var data in events)

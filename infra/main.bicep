@@ -28,6 +28,26 @@ param pairingTenantId string = tenant().tenantId
 @description('App registration (client id) used by App Service authentication for the pairing page.')
 param pairingClientId string
 
+// Install-time defaults collected by scripts/deploy.sh. None of these is a secret: the Bluebox
+// access token and the Dynatrace platform token go straight to Key Vault, never through Bicep.
+@description('Bluebox MCP endpoint.')
+param blueboxMcpUrl string = 'https://app.bluebox.ai/v1/mcp'
+
+@description('Default Bluebox workspace id (X-Workspace-Id) for cubes paired without one; empty = the token default.')
+param blueboxWorkspaceId string = ''
+
+@description('Default Bluebox workspace name shown on the cube.')
+param blueboxWorkspaceName string = ''
+
+@description('Entra ID object id of the account that ran the install. Only it may pair a cube with the install-time defaults, and only its cubes read the install-level secrets. Empty = no defaults for anyone.')
+param ownerObjectId string = ''
+
+@description('Default GitHub login of the owner (Assigned to me, merge comments).')
+param ownerGitHubLogin string = ''
+
+@description('Default GitHub App installation id; 0 = none, the pairing page asks for it.')
+param ownerGitHubInstallationId int = 0
+
 var suffix = toLower(uniqueString(resourceGroup().id))
 var storageName = toLower('${name}${suffix}')
 var tags = { project: 'bluebox-cube' }
@@ -163,12 +183,19 @@ resource functions 'Microsoft.Web/sites@2023-12-01' = {
         { name: 'AzureWebJobsStorage__accountName', value: storage.name }
         { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: insights.properties.ConnectionString }
         { name: 'IotHub__HostName', value: hub.properties.hostName }
-        { name: 'IotHub__EventsName', value: hub.properties.eventHubEndpoints.events.path }
-        { name: 'IotHub__Events', value: '@Microsoft.KeyVault(VaultName=${vault.name};SecretName=${eventsConnection.name})' }
+        // Flat names on purpose: the DeviceEvents trigger refers to these two, and the host on Linux
+        // cannot resolve a binding setting whose name contains '__'.
+        { name: 'IotHubEventsName', value: hub.properties.eventHubEndpoints.events.path }
+        { name: 'IotHubEventsConnection', value: '@Microsoft.KeyVault(VaultName=${vault.name};SecretName=${eventsConnection.name})' }
         { name: 'KeyVault__Uri', value: vault.properties.vaultUri }
         { name: 'GitHub__AppId', value: gitHubAppId }
         { name: 'Pairing__TenantId', value: pairingTenantId }
-        { name: 'Sources__BlueboxMcpUrl', value: 'https://app.bluebox.ai/v1/mcp' }
+        { name: 'Sources__BlueboxMcpUrl', value: blueboxMcpUrl }
+        { name: 'Owner__ObjectId', value: ownerObjectId }
+        { name: 'Owner__GitHubLogin', value: ownerGitHubLogin }
+        { name: 'Owner__GitHubInstallationId', value: string(ownerGitHubInstallationId) }
+        { name: 'Owner__BlueboxWorkspaceId', value: blueboxWorkspaceId }
+        { name: 'Owner__BlueboxWorkspaceName', value: blueboxWorkspaceName }
       ]
     }
   }
@@ -187,7 +214,8 @@ resource auth 'Microsoft.Web/sites/config@2023-12-01' = {
     identityProviders: {
       azureActiveDirectory: {
         enabled: true
-        registration: { openIdIssuer: 'https://login.microsoftonline.com/${pairingTenantId}/v2.0', clientId: pairingClientId }
+        // environment().authentication.loginEndpoint is 'https://login.microsoftonline.com/' in public Azure (trailing slash included).
+        registration: { openIdIssuer: '${environment().authentication.loginEndpoint}${pairingTenantId}/v2.0', clientId: pairingClientId }
         validation: { allowedAudiences: ['api://${pairingClientId}'] }
       }
     }
@@ -198,7 +226,9 @@ resource auth 'Microsoft.Web/sites/config@2023-12-01' = {
 // ---- RBAC for the Functions identity ------------------------------------------------------------
 
 var roles = {
-  keyVaultSecretsUser: '4633458b-17de-408a-b874-0445c86b69e6'
+  // Officer, not User: the app writes secrets too (a cube's pending key in DeviceHello, the
+  // owner's tokens in PairingClaim) and deletes the pending key after approval.
+  keyVaultSecretsOfficer: 'b86a8fe4-44ce-4948-aee5-eccb2c155cd7'
   iotHubDataContributor: '4fc6c259-987e-4a07-842e-c321cc9d413f'
   azureEventHubsDataReceiver: 'a638d3c7-ab3a-418d-83e6-5f17a39d4fde'
   storageBlobDataOwner: 'b7e6dc6d-f1e8-4753-8033-0f276bb0955b'
@@ -208,9 +238,9 @@ var roles = {
 }
 
 resource vaultRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  name: guid(vault.id, functions.id, roles.keyVaultSecretsUser)
+  name: guid(vault.id, functions.id, roles.keyVaultSecretsOfficer)
   scope: vault
-  properties: { principalId: functions.identity.principalId, principalType: 'ServicePrincipal', roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.keyVaultSecretsUser) }
+  properties: { principalId: functions.identity.principalId, principalType: 'ServicePrincipal', roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.keyVaultSecretsOfficer) }
 }
 
 resource hubRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {

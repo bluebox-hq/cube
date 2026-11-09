@@ -14,7 +14,7 @@ main/
   net/iothub.*     MQTT 3.1.1 over TLS: twin GET/PATCH, reported, D2C events, C2D replies
   hw/leds.*        3 × 8 WS2812B on GPIO16 (left → top → right; twin `front` lights the top), patterns from the twin, ≤ 30 % brightness
   hw/motion.*      QMI8658: lift, put_down, orientation
-  hw/sound.*       boot sound (ES8311 + speaker on SPK), synthesised, power-on only
+  hw/sound.*       boot sound (ES8311 + speaker on SPK), synthesised into PSRAM then streamed, power-on only
   ui/              theme, logo (triangle canvas), widgets, screens, navigation
   ui/rotate.*      turns the UI to match the enclosure (CONFIG_CUBE_DISPLAY_ROTATION, NVS `rot`); auto-rotation
                    follows gravity when the cube rests on a side (NVS `arot`, upright pose `rotref`)

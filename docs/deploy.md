@@ -22,6 +22,39 @@ CLOUD CODE: K7P
 
 Type that code on the cube when it asks (it asks after joining Wi-Fi, unless the firmware was built with `CUBE_CLOUD_URL`; the repository variable may hold the code too). Then set the GitHub App webhook URL to the printed `https://bbcube-<code>.azurewebsites.net/api/webhooks/github`. Older Functions apps in the resource group are listed, not deleted.
 
+**Re-deploying next to an older app.** A Flex Consumption plan holds exactly one site, so an older Functions app still on `bbcube-plan` (for example `bbcube-func-<suffix>` from an earlier naming scheme) would make the deployment of `bbcube-<code>` fail with "There is already a site linked to the specified Flex Consumption serverfarm". Before deploying, the script reads `GitHub__AppId` from that app into `~/bbcube.env`, then asks `Delete <app>? [y/N]` and deletes only the Function App on `y` (`az functionapp delete --keep-empty-plan`). On `n`, or without a terminal, it stops and prints the command to run by hand. Key Vault, IoT Hub, DPS and every secret stay as they are.
+
+### Install parameters
+
+The script asks once for everything the cloud needs, so pairing a cube later takes only the code on its screen. Press Enter to skip an optional value; later runs ask only for what is still missing.
+
+| Asked for | Where it goes | Notes |
+| --- | --- | --- |
+| GitHub App id | `~/bbcube.env`, app setting `GitHub__AppId` | section 3 |
+| GitHub App private key (`.pem` path) | Key Vault `github-app-private-key`; the local file is deleted | section 3 |
+| Your GitHub login | `~/bbcube.env`, `Owner__GitHubLogin` | "Assigned to me", merge comments; empty = the pairing page asks |
+| GitHub App installation id | `~/bbcube.env`, `Owner__GitHubInstallationId` | the number in `github.com/settings/installations/<id>`; empty = the pairing page asks |
+| Bluebox MCP URL | `~/bbcube.env`, `Sources__BlueboxMcpUrl` | default `https://app.bluebox.ai/v1/mcp` |
+| Bluebox workspace id / name | `~/bbcube.env`, `Owner__BlueboxWorkspaceId` / `Name` | optional; empty = the token's default workspace |
+| Bluebox access token | Key Vault `bluebox-token` | typed hidden; checked with an MCP `initialize` |
+| Dynatrace environment URL | Key Vault `dynatrace-url` | optional; `https://<id>.apps.dynatrace.com` (a `.live.` URL is mapped to `.apps.`) |
+| Dynatrace platform token | Key Vault `dynatrace-credential` | optional; typed hidden; checked with one Grail query |
+
+Tokens never appear on a command line, in `~/bbcube.env`, in Bicep parameters or in the deployment history: the script writes each through a private temp file that it shreds. Without a terminal (CI), it reads `BLUEBOX_TOKEN`, `DYNATRACE_URL` and `DYNATRACE_TOKEN` from the environment and skips what is missing.
+
+A token stored at pairing for one cube (section 8) wins over the install-level one. Without it, the cube uses the cloud's.
+
+The install-time defaults and the install-level secrets belong to the account that ran `deploy.sh` (its Entra ID object id goes to the app setting `Owner__ObjectId`). Only that account may pair a cube with just the code, and only its cubes read `bluebox-token`, `dynatrace-url` and `dynatrace-credential`. Anyone else in the tenant pairs as before, with their own installation id, login and Bluebox token, and never reaches the owner's data. To hand the cloud to another account, run `deploy.sh` as that account.
+
+**Dynatrace platform token** (optional tier, ADR 0005): create it under *Account Management → My platform tokens* (`https://myaccount.dynatrace.com/platformTokens`) for the environment, with the scopes `storage:buckets:read`, `storage:events:read`, `storage:metrics:read`, `storage:entities:read` and `storage:logs:read`. The token only reaches what its user may read. The cloud reads Davis problems, `dt.service.request.count`, services and hosts every minute. It reads logs (telemetry) at most every 15 minutes with `scanLimitGBytes: 1`, because log queries are billed by the data they scan.
+
+**Rotating a token:** run `bash scripts/deploy.sh` again and answer `n` to "Keep it?", or set it directly. The next poll, within a minute, uses the new value; nothing needs re-pairing.
+
+```sh
+# A subshell with a private temp file (0600, random name, removed on exit); the token never reaches a command line.
+(umask 077; f=$(mktemp) && trap 'shred -u "$f" 2>/dev/null || rm -f "$f"' EXIT && read -rsp 'token: ' t && printf '%s' "$t" > "$f" && unset t && az keyvault secret set --vault-name <kv-name> -n bluebox-token -f "$f" -o none)
+```
+
 The sections below are the same steps by hand.
 
 ## 1. Prerequisites and local tools
@@ -118,7 +151,7 @@ What is created (`infra/main.bicep`, `infra/README.md`) and roughly what it cost
 | Storage StorageV2 LRS, shared keys off | `<name><suffix>` | cents |
 | Key Vault standard, RBAC | `<name>-kv-<suffix>` | per 10k operations; one secret read per poll ≈ cents |
 | Functions Flex Consumption FC1, .NET 10 isolated, system identity | `<name>-plan`, `<name>-func-<suffix>` | a 1-minute timer stays inside the monthly free grant |
-| Role assignments for the Functions identity | Key Vault Secrets User, IoT Hub Data Contributor, Event Hubs Data Receiver (on the hub), Storage Blob Owner / Table / Queue Contributor, Monitoring Metrics Publisher | — |
+| Role assignments for the Functions identity | Key Vault Secrets Officer (reads, and writes the pending device keys and owner tokens), IoT Hub Data Contributor, Event Hubs Data Receiver (on the hub), Storage Blob Owner / Table / Queue Contributor, Monitoring Metrics Publisher | — |
 
 Now finish the app registration from step 2:
 
@@ -152,7 +185,9 @@ az keyvault secret set --vault-name <kv-name> -n github-app-private-key -f <path
 az keyvault secret set --vault-name <kv-name> -n github-webhook-secret --value "<webhook-secret>"
 ```
 
-Per device, written by `PairingClaim`, never by hand: `bluebox-token-<device-id>`, and optionally `dynatrace-url-<device-id>`, `dynatrace-credential-<device-id>`. Key Vault secret names allow only letters, digits and dashes, so choose a device id like `cube-01`.
+For the whole cloud, written by `scripts/deploy.sh` (section 0): `bluebox-token`, and optionally `dynatrace-url`, `dynatrace-credential`.
+
+Per device, written by `PairingClaim` only when the pairing overrides the cloud's values, never by hand: `bluebox-token-<device-id>`, `dynatrace-url-<device-id>`, `dynatrace-credential-<device-id>`. A per-device secret wins over the install-level one, and the install-level one is read only for cubes paired by the install owner (`SourceFactory`, `Owner__ObjectId`). Key Vault secret names allow only letters, digits and dashes, so choose a device id like `cube-01`.
 
 ## 6. Functions: settings, deployment, local run
 
@@ -163,14 +198,19 @@ Settings the code reads (`Infrastructure/Options.cs`, `Program.cs`, `Functions/D
 | `AzureWebJobsStorage__accountName` | yes | Bicep | identity-based host storage and the `cube` table |
 | `APPLICATIONINSIGHTS_CONNECTION_STRING` | yes | Bicep | telemetry |
 | `IotHub__HostName` | yes (`[Required]`) | Bicep | `RegistryManager` / `ServiceClient` over RBAC |
-| `IotHub__EventsName` | yes | Bicep | Event Hub-compatible name for `%IotHub__EventsName%` in the trigger |
-| `IotHub__Events` | yes | Bicep | Key Vault reference to `iothub-events-connection` (the built-in endpoint accepts only a shared access key, not Entra ID) for `Connection = "IotHub__Events"` |
+| `IotHubEventsName` | yes | Bicep | Event Hub-compatible name for `%IotHubEventsName%` in the trigger |
+| `IotHubEventsConnection` | yes | Bicep | Key Vault reference to `iothub-events-connection` (the built-in endpoint accepts only a shared access key, not Entra ID) for `Connection = "IotHubEventsConnection"` |
 | `KeyVault__Uri` | yes (`[Required]`) | Bicep | secrets |
 | `GitHub__AppId` | for GitHub | Bicep param | App JWT issuer |
 | `GitHub__BlueboxLogins__0` | no (default `bluebox[bot]`) | hand | logins counted as "by Bluebox" **(verify the real bot login)** |
 | `Pairing__TenantId` | recommended | Bicep | tenant check on the claim |
 | `Pairing__CodeLifetime` | no (default `00:10:00`) | hand | pairing code TTL |
 | `Sources__BlueboxMcpUrl`, `Sources__Timeout` | no (defaults) | Bicep / hand | MCP endpoint, 10 s timeout |
+| `Owner__GitHubLogin`, `Owner__GitHubInstallationId` | no | Bicep (`deploy.sh`) | defaults for pairing; `0` / empty = the pairing page asks |
+| `Owner__BlueboxWorkspaceId`, `Owner__BlueboxWorkspaceName` | no | Bicep (`deploy.sh`) | default Bluebox workspace |
+
+The two settings the trigger refers to have flat names on purpose.
+On Linux the host cannot resolve a binding setting whose name contains `__` (`'%IotHub__EventsName%' does not resolve to a value`) and does not start; settings read only by the code through options can keep the `Section__Key` form.
 
 `host.json`: Event Hubs `maxEventBatchSize: 32`, App Insights sampling without requests. Do not add `FUNCTIONS_WORKER_RUNTIME`; Flex Consumption takes the runtime from `functionAppConfig`.
 
@@ -188,11 +228,11 @@ az functionapp function keys list -g <rg> -n <functions-name> --function-name Pa
 
 Now activate the GitHub App webhook (App settings → Webhook → Active, URL `https://<functions-host>/api/webhooks/github`, the secret from step 3 → Save). GitHub sends a `ping`; the Function answers `{"ignored":"ping"}` with 200.
 
-Run locally against the real hub: copy `local.settings.json.example` to `local.settings.json`, fill it, `az login`, `func start`. Two corrections to the example file are needed: the trigger's connection setting is named `IotHub__Events` (not `IotHub__EventsConnection`), and `IotHub__EventsName` is missing.
+Run locally against the real hub: copy `local.settings.json.example` to `local.settings.json`, fill it, `az login`, `func start`.
 
 ```sh
-az iot hub connection-string show -n <hub-name> --default-eventhub -o tsv       # → IotHub__Events (local only)
-az iot hub show -n <hub-name> --query properties.eventHubEndpoints.events.path -o tsv  # → IotHub__EventsName
+az iot hub connection-string show -n <hub-name> --default-eventhub -o tsv       # → IotHubEventsConnection (local only)
+az iot hub show -n <hub-name> --query properties.eventHubEndpoints.events.path -o tsv  # → IotHubEventsName
 ```
 
 Your user needs Key Vault Secrets User, IoT Hub Data Contributor and (if you replace `UseDevelopmentStorage=true` with `AzureWebJobsStorage__accountName=<storage-name>`) Storage Blob Data Owner + Table Data Contributor; otherwise run Azurite. The local and cloud `DeviceEvents` both read the `$Default` consumer group — stop the cloud app (`az functionapp stop`) while debugging locally. `PairingClaim` has no Easy Auth locally; send `X-MS-CLIENT-PRINCIPAL: <base64 of {"claims":[{"typ":"oid","val":"<your-oid>"},{"typ":"tid","val":"<tenant-id>"}]}>`.
@@ -228,7 +268,7 @@ curl -sS -X POST "https://<functions-host>/api/pair/start/<device-id>?code=<pair
 
 The code lives 10 minutes (`PairingOptions.CodeLifetime`). `409 already paired` means the Table row is paired already; hold BOOT for 5 s to reset the cube.
 
-**The pairing page.** Scan the QR on the cube (or open `https://<functions-host>/api/pair?code=XXX-XXX`), sign in with an account from `<tenant-id>` (Easy Auth), fill in the Bluebox token, your GitHub login, the GitHub App installation id and optionally the workspace; the page posts `PairingFunctions.ClaimRequest` to `/api/pair/claim` from the same origin (`PairingPage.cs`). Dynatrace fields are not on the page (the tier is a stub, `SourceFactory.DynatraceAsync` returns null). Expect "Paired <device-id>": the Function verifies the installation has repositories, stores the token in Key Vault, clears `desired.pairing`, runs one refresh and writes `desired.cube`; the cube shows the greeting, then the live screens.
+**The pairing page.** Scan the QR on the cube (or open `https://<functions-host>/api/pair?code=XXX-XXX`), sign in with an account from `<tenant-id>` (Easy Auth). If `scripts/deploy.sh` stored the install parameters, the page says so (`GET /api/pair/defaults`) and asks only for the code. The Bluebox token, GitHub login, installation id and workspace move under "Override the cloud defaults". Without install parameters, fill them in. The page posts `PairingFunctions.ClaimRequest` to `/api/pair/claim` from the same origin (`PairingPage.cs`). Dynatrace comes from the install parameters; a per-cube Dynatrace override is possible only through the claim API (`dynatraceUrl`, `dynatraceCredential`). Expect "Paired <device-id>": the Function verifies the installation has repositories, stores a per-cube token in Key Vault if one was given, clears `desired.pairing`, runs one refresh and writes `desired.cube`; the cube shows the greeting, then the live screens.
 
 Without a phone, the same claim from a laptop: sign in at `https://<functions-host>/.auth/login/aad`, then on the `/.auth/me` tab run in the console:
 
@@ -236,6 +276,8 @@ Without a phone, the same claim from a laptop: sign in at `https://<functions-ho
 await (await fetch('/api/pair/claim', { method: 'POST', headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({ code: 'ABC-DEF', blueboxToken: '<bluebox-token>', gitHubInstallationId: <installation-id>, gitHubLogin: '<github-login>' }) })).json()
 ```
+
+With install parameters, `{ code: 'ABC-DEF' }` alone is enough.
 
 Where the inputs come from:
 
@@ -276,7 +318,7 @@ Do not run `az iot hub monitor-events` while verifying: it reads the same `$Defa
 | `/api/pair/claim` returns 401 with a valid session | `tid` claim ≠ `Pairing__TenantId`, or no `X-MS-CLIENT-PRINCIPAL` (called from a different origin) | sign in with an account from the configured tenant; call from the `/.auth/me` tab |
 | Easy Auth redirect loop / `AADSTS50011` | redirect URI not on the app registration, or ID tokens not enabled | step 4's `az ad app update`; check the exact host in the error |
 | Logs: `403` from Key Vault, hub or storage right after deployment | role assignments not propagated yet | wait 5–10 minutes, `az functionapp restart` |
-| `DeviceEvents` never fires | the Key Vault reference in `IotHub__Events` not resolving (Functions → Environment variables shows a red status), or another consumer on `$Default` | check settings and roles from step 4; stop `monitor-events` / local `func start` |
+| `DeviceEvents` never fires | the Key Vault reference in `IotHubEventsConnection` not resolving (Functions → Environment variables shows a red status), or another consumer on `$Default` | check settings and roles from step 4; stop `monitor-events` / local `func start` |
 | Webhook delivery red, 401 | secret in GitHub ≠ `github-webhook-secret` | set both to the same value (step 3 and 5) |
 | Webhook 200 `{"refreshed":0}` | installation id in the Table row ≠ the App installation that sent the event | re-pair with the correct id from step 3 |
 | `PairingClaim` 400 "no repositories on that installation" | App installed with no repos selected, or wrong id | GitHub → Settings → Applications → Configure → add repos |
