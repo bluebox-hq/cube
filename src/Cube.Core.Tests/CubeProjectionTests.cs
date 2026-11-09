@@ -55,6 +55,40 @@ public sealed class CubeProjectionTests
     }
 
     [Fact]
+    public void Critical_finding_with_no_investigation_running_turns_the_bluebox_lights_red()
+    {
+        var critical = Fixtures.Dynatrace() with
+        {
+            OpenProblems = [new DynatraceProblem("P-26096", "Browser monitor global outage", "DynaRide", "AVAILABILITY", BlueboxSeverity.Critical, Fixtures.Now.AddDays(-9), true)],
+        };
+        var reportReady = Fixtures.Bluebox(Fixtures.Investigation(status: BlueboxInvestigationStatus.Resolved));
+
+        var state = CubeProjection.Project(Fixtures.Inputs(bluebox: SourceResult.Ok(reportReady, Fixtures.Now), dynatrace: SourceResult.Ok(critical, Fixtures.Now)));
+
+        Assert.Equal(CubeMode.Normal, state.Mode);
+        Assert.Equal(new Led(LedColor.Red, LedPattern.Breathe), state.Leds.Front);
+        Assert.Equal(LedColor.Red, state.Leds.Left.Color);
+        Assert.Equal(LedColor.Red, state.Leds.Right.Color);
+        Assert.NotEqual(LedColor.Red, state.Leds.Back.Color);
+    }
+
+    [Fact]
+    public void Critical_finding_being_investigated_spins_white_and_a_high_one_stays_blue()
+    {
+        var critical = Fixtures.Dynatrace() with
+        {
+            OpenProblems = [new DynatraceProblem("P-2", "Outage", "svc", "AVAILABILITY", BlueboxSeverity.Critical, Fixtures.Now.AddHours(-1), true)],
+        };
+        var investigating = CubeProjection.Project(Fixtures.Inputs(dynatrace: SourceResult.Ok(critical, Fixtures.Now)));
+        var highOnly = CubeProjection.Project(Fixtures.Inputs(
+            bluebox: SourceResult.Ok(Fixtures.Bluebox(Fixtures.Investigation(status: BlueboxInvestigationStatus.Resolved)), Fixtures.Now),
+            dynatrace: SourceResult.Ok(Fixtures.Dynatrace(), Fixtures.Now)));
+
+        Assert.Equal(new Led(LedColor.White, LedPattern.Spin), investigating.Leds.Front);
+        Assert.Equal(LedColor.Blue, highOnly.Leds.Front.Color);
+    }
+
+    [Fact]
     public void Archived_and_cancelled_investigations_are_not_shown()
     {
         var inputs = Fixtures.Inputs(bluebox: SourceResult.Ok(Fixtures.Bluebox(
