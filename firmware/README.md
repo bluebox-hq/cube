@@ -12,6 +12,7 @@ main/
   net/sas.*        shared access signatures (HMAC-SHA256)
   net/dps.*        Device Provisioning Service, symmetric-key individual enrollment
   net/iothub.*     MQTT 3.1.1 over TLS: twin GET/PATCH, reported, D2C events, C2D replies
+  net/ota.*        firmware updates through the cloud, app-level rollback, panel routes (ADR 0006)
   hw/leds.*        3 × 8 WS2812B on GPIO16 (left → top → right; twin `front` lights the top), patterns from the twin, ≤ 30 % brightness
   hw/motion.*      QMI8658: lift, put_down, orientation
   hw/sound.*       boot sound (ES8311 + speaker on SPK), synthesised into PSRAM then streamed, power-on only
@@ -31,14 +32,24 @@ idf.py build flash monitor
 
 Without ESP-IDF: every release carries `bluebox-cube-vX.Y.Z.bin` (Releases page; cut one with Actions → Release → Run workflow); between releases, every CI run on `main` uploads a `firmware` artifact (Actions → run → Artifacts). Flash with esptool only.
 
-To update a cube that is already set up, flash just the app. Wi-Fi, the panel password and the pairing stay:
+## Updates
+
+A cube that is set up updates itself through its cloud (`net/ota.c`, ADR 0006, `contracts/firmware.md`); it never holds a GitHub token. In the web panel, **Settings → Firmware**: **Check for update** shows the newer release and its notes, **Install** downloads it (the cube shows "Updating..." with the progress), checks size and SHA-256, switches to it and restarts. **Automatic updates** (on by default) does the same once a night between 03:00 and 05:00 local time (`CONFIG_CUBE_UPDATE_*`), only when nobody touched or moved the cube for 10 minutes. **Channel**: pre-releases (default; every release so far is one) or stable releases only.
+
+A new version has to receive the twin and keep its screen running within 3 minutes of Wi-Fi coming up. If it does not, or it restarts more than twice before that, the cube switches back to the previous version and restarts; the panel shows the outcome under **Last update**. This is done by the app, not the bootloader: turning on the bootloader's rollback would need the merged image, which erases the settings. An image that crashes before `app_main` runs cannot roll itself back and needs a USB flash.
+
+Only releases made with ADR 0006 in place carry the app image the cloud serves, so the first update-capable firmware goes on by USB once. A CI build reports a `git describe` version the cloud does not know; with automatic updates on, it is replaced by the newest release at night. Turn automatic updates off while testing a CI build.
+
+### By USB
+
+**After the first update over the air the cube may run from `ota_1`**: then flashing `bluebox-cube.bin` at `0x20000` writes the slot the cube does not boot from, and nothing changes. Use the web panel, or flash the merged image (below; it erases the settings). While the cube still runs from `ota_0` (the panel shows the slot next to the version), flashing just the app keeps Wi-Fi, the panel password and the pairing:
 
 ```sh
 pip install esptool
 esptool.py --chip esp32s3 --port <COMx or /dev/ttyACM0> --baud 921600 write_flash 0x20000 bluebox-cube.bin
 ```
 
-The app file is in the `firmware` CI artifact. For a new board, or to start from scratch, flash the merged image. **This erases Wi-Fi, the panel password and the pairing**, so the cube has to be set up and paired again:
+The app file is in the `firmware` CI artifact. For a new board, to start from scratch, or for a cube that runs from `ota_1`, flash the merged image. **This erases Wi-Fi, the panel password and the pairing**, so the cube has to be set up and paired again:
 
 ```sh
 esptool.py --chip esp32s3 --port <COMx or /dev/ttyACM0> --baud 921600 write_flash 0x0 merged-binary.bin

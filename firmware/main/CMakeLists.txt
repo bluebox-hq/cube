@@ -12,6 +12,7 @@ idf_component_register(
         "net/dps.c"
         "net/cloud.c"
         "net/iothub.c"
+        "net/ota.c"
         "hw/leds.c"
         "hw/motion.c"
         "hw/sound.c"
@@ -41,4 +42,7 @@ idf_component_register(
         mbedtls
         json
         esp_timer
+        app_update
+        esp_app_format
+        esp_partition
         driver)

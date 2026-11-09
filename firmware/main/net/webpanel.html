@@ -138,6 +138,21 @@ dt{color:var(--muted)}dd{margin:0;min-width:0;overflow-wrap:anywhere;font-varian
         <button class="btn danger" id="restart" type="button">Restart now</button>
         <div class="msg" id="rsmsg"></div>
       </div>
+      <div class="card" id="fwcard" style="margin-top:14px">
+        <h2 style="margin-top:0">Firmware</h2>
+        <dl id="fwinfo"></dl>
+        <p id="fwnotes" hidden></p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn ghost" id="fwcheck" type="button">Check for update</button>
+          <button class="btn" id="fwinstall" type="button" hidden>Install</button>
+        </div>
+        <label for="fwauto">Automatic updates</label>
+        <select id="fwauto"><option value="1">On - at night, when nobody uses the cube</option><option value="0">Off</option></select>
+        <label for="fwchannel">Channel</label>
+        <select id="fwchannel"><option value="prerelease">Pre-releases (every release so far)</option><option value="stable">Stable releases only</option></select>
+        <p>Updates come from your cloud. If a new version does not connect within a few minutes, the cube goes back to the previous one.</p>
+        <div class="msg" id="fwmsg"></div>
+      </div>
     </div>
   </div>
 </section>
@@ -189,6 +204,7 @@ async function loadStatus() {
   row(c, 'IoT Hub', s.hub || 'not registered', !!s.iothub);
   row(c, 'Cloud', s.cloud);
   row(d, 'Firmware', s.firmware);
+  if (s.lastUpdate) row(d, 'Last update', lastUpdateText(s.lastUpdate));
   row(d, 'Device id', s.deviceId);
   row(d, 'Screen', s.screen + (s.demo ? ' (demo)' : ''));
   row(d, 'Orientation', s.orientation + (s.gravityQuarter >= 0 ? ', screen standing (gravity quarter ' + s.gravityQuarter + ')' : ', screen flat'));
@@ -234,7 +250,7 @@ function poll() {
   run().catch(() => {}).finally(() => { timer = setTimeout(poll, tab === 'logs' ? 2000 : 5000); });
 }
 
-function open(name) { tab = name; show(name); if (name === 'settings') loadStatus().catch(() => {}); poll(); }
+function open(name) { tab = name; show(name); if (name === 'settings') { loadStatus().catch(() => {}); loadFirmware().catch(() => {}); } poll(); }
 
 async function start() {
   clearTimeout(timer);
@@ -313,6 +329,68 @@ $('restart').addEventListener('click', async () => {
   try { await api('/api/restart', {}); say('rsmsg', 'Restarting. Reload this page in a minute.', true); }
   catch (e) { say('rsmsg', e.message); }
 });
+
+// ---- firmware updates (net/ota.c, ADR 0006)
+let fwTimer = null, fwState = '';
+const FW_BUSY = ['checking', 'downloading', 'restarting'];
+const FW_STATES = {checking: 'checking...', up_to_date: 'up to date', available: 'update available', restarting: 'restarting into the new version...', error: 'failed'};
+
+function lastUpdateText(u) {
+  return u.from + ' → ' + u.to + ': ' + u.result + (u.at ? ' (' + u.at.replace('T', ' ').replace('Z', ' UTC') + ')' : '');
+}
+
+function fwRender(f) {
+  const dl = $('fwinfo'), busy = FW_BUSY.includes(f.state); dl.textContent = '';
+  row(dl, 'Running', f.version + ' (' + f.partition + ')');
+  const st = f.state === 'downloading' ? 'downloading ' + f.progress + '%' : FW_STATES[f.state];
+  if (st) row(dl, 'Update', st);
+  if (f.available) row(dl, 'Available', f.available.version + ' (' + Math.round(f.available.size / 1024) + ' KB)');
+  if (f.pending) row(dl, 'New version', 'checking itself - a few minutes');
+  if (f.lastUpdate) row(dl, 'Last update', lastUpdateText(f.lastUpdate));
+  $('fwnotes').hidden = !(f.available && f.available.notes);
+  $('fwnotes').textContent = f.available ? f.available.notes : '';
+  $('fwinstall').hidden = !f.available;
+  $('fwinstall').textContent = f.available ? 'Install ' + f.available.version : 'Install';
+  $('fwinstall').disabled = $('fwcheck').disabled = busy || f.pending;
+  if (document.activeElement !== $('fwauto')) $('fwauto').value = f.autoUpdate ? '1' : '0';
+  if (document.activeElement !== $('fwchannel')) $('fwchannel').value = f.channel;
+  if (f.state === 'error' && f.error) say('fwmsg', f.error);
+  else if (f.state === 'up_to_date') say('fwmsg', 'This is the newest version on the channel.', true);
+  else if (!busy) $('fwmsg').textContent = '';
+  return busy;
+}
+
+async function loadFirmware() {
+  clearTimeout(fwTimer);
+  let f;
+  try { f = await api('/api/firmware'); }
+  catch (e) {
+    // Restarting into the new version: the cube is gone for a while.
+    if (fwState === 'downloading' || fwState === 'restarting') { say('fwmsg', 'The cube restarts with the new version. Reload this page in a minute.', true); return; }
+    throw e;
+  }
+  fwState = f.state;
+  if (fwRender(f) && tab === 'settings') fwTimer = setTimeout(() => loadFirmware().catch(() => {}), 1000);
+}
+
+$('fwcheck').addEventListener('click', async () => {
+  try { await api('/api/firmware/check', {}); $('fwmsg').textContent = ''; await loadFirmware(); }
+  catch (e) { say('fwmsg', e.message); }
+});
+
+$('fwinstall').addEventListener('click', async () => {
+  const v = $('fwinstall').textContent.replace('Install ', '');
+  if (!confirm('Install ' + v + '? The cube restarts when it is done.')) return;
+  try { await api('/api/firmware/install', {version: v}); await loadFirmware(); }
+  catch (e) { say('fwmsg', e.message); }
+});
+
+async function saveFirmwareSettings() {
+  try { await api('/api/firmware/settings', {autoUpdate: $('fwauto').value === '1', channel: $('fwchannel').value}); say('fwmsg', 'Saved.', true); await loadFirmware(); }
+  catch (e) { say('fwmsg', e.message); }
+}
+$('fwauto').addEventListener('change', saveFirmwareSettings);
+$('fwchannel').addEventListener('change', saveFirmwareSettings);
 
 start();
 </script>

@@ -571,6 +571,39 @@ static esp_err_t restart_post(httpd_req_t *req)
     return err;
 }
 
+static const httpd_uri_t *s_extra[WEBPANEL_EXTRA_ROUTES];
+static size_t s_extra_count;
+
+void webpanel_add_routes(const httpd_uri_t *uris, size_t count)
+{
+    for (size_t i = 0; i < count && s_extra_count < WEBPANEL_EXTRA_ROUTES; i++) {
+        s_extra[s_extra_count++] = &uris[i];
+        if (s_httpd) {
+            httpd_register_uri_handler(s_httpd, &uris[i]);
+        }
+    }
+}
+
+bool webpanel_guard(httpd_req_t *req)
+{
+    return guard(req, true);
+}
+
+esp_err_t webpanel_send_json(httpd_req_t *req, const char *status, cJSON *o)
+{
+    return send_json(req, status, o);
+}
+
+esp_err_t webpanel_send_error(httpd_req_t *req, const char *status, const char *message)
+{
+    return send_error(req, status, message);
+}
+
+cJSON *webpanel_read_json(httpd_req_t *req)
+{
+    return read_json(req);
+}
+
 esp_err_t webpanel_start(webpanel_status_fn status_fn)
 {
     s_status_fn = status_fn;
@@ -579,7 +612,7 @@ esp_err_t webpanel_start(webpanel_status_fn status_fn)
     }
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.stack_size = 8192; // PBKDF2 and cJSON
-    cfg.max_uri_handlers = 14;
+    cfg.max_uri_handlers = 14 + WEBPANEL_EXTRA_ROUTES;
     cfg.lru_purge_enable = true;
     esp_err_t err = httpd_start(&s_httpd, &cfg);
     if (err != ESP_OK) {
@@ -602,6 +635,9 @@ esp_err_t webpanel_start(webpanel_status_fn status_fn)
     };
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++) {
         httpd_register_uri_handler(s_httpd, &uris[i]);
+    }
+    for (size_t i = 0; i < s_extra_count; i++) {
+        httpd_register_uri_handler(s_httpd, s_extra[i]);
     }
     char ip[16];
     wifi_ip(ip, sizeof(ip));
