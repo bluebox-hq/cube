@@ -27,13 +27,7 @@ services.AddOptions<OwnerOptions>().BindConfiguration(OwnerOptions.Section);
 
 services.AddSingleton<TokenCredential>(new DefaultAzureCredential());
 services.AddSingleton(sp => new SecretClient(sp.GetRequiredService<IOptions<KeyVaultOptions>>().Value.Uri, sp.GetRequiredService<TokenCredential>()));
-services.AddSingleton(sp =>
-{
-    var account = builder.Configuration["AzureWebJobsStorage__accountName"];
-    return account is null
-        ? new TableServiceClient(builder.Configuration["AzureWebJobsStorage"])
-        : new TableServiceClient(new Uri($"https://{account}.table.core.windows.net"), sp.GetRequiredService<TokenCredential>());
-});
+services.AddSingleton(sp => StorageTables.Create(builder.Configuration, sp.GetRequiredService<TokenCredential>()));
 services.AddSingleton(sp => RegistryManager.Create(sp.GetRequiredService<IOptions<IotHubOptions>>().Value.HostName, sp.GetRequiredService<TokenCredential>()));
 services.AddSingleton(sp => ServiceClient.Create(sp.GetRequiredService<IOptions<IotHubOptions>>().Value.HostName, sp.GetRequiredService<TokenCredential>()));
 
