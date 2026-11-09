@@ -8,7 +8,8 @@
 
 // Panel brightness in percent (bsp_display_brightness_set).
 #define AWAKE_BRIGHTNESS 80
-#define SLEEP_BRIGHTNESS 10
+// 10 % made the sleep scene invisible on the real panel.
+#define SLEEP_BRIGHTNESS 25
 
 typedef enum {
     UI_PHASE_BOOT, // X0 logo animation
