@@ -226,7 +226,9 @@ resource auth 'Microsoft.Web/sites/config@2023-12-01' = {
 // ---- RBAC for the Functions identity ------------------------------------------------------------
 
 var roles = {
-  keyVaultSecretsUser: '4633458b-17de-408a-b874-0445c86b69e6'
+  // Officer, not User: the app writes secrets too (a cube's pending key in DeviceHello, the
+  // owner's tokens in PairingClaim) and deletes the pending key after approval.
+  keyVaultSecretsOfficer: 'b86a8fe4-44ce-4948-aee5-eccb2c155cd7'
   iotHubDataContributor: '4fc6c259-987e-4a07-842e-c321cc9d413f'
   azureEventHubsDataReceiver: 'a638d3c7-ab3a-418d-83e6-5f17a39d4fde'
   storageBlobDataOwner: 'b7e6dc6d-f1e8-4753-8033-0f276bb0955b'
@@ -236,9 +238,9 @@ var roles = {
 }
 
 resource vaultRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  name: guid(vault.id, functions.id, roles.keyVaultSecretsUser)
+  name: guid(vault.id, functions.id, roles.keyVaultSecretsOfficer)
   scope: vault
-  properties: { principalId: functions.identity.principalId, principalType: 'ServicePrincipal', roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.keyVaultSecretsUser) }
+  properties: { principalId: functions.identity.principalId, principalType: 'ServicePrincipal', roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.keyVaultSecretsOfficer) }
 }
 
 resource hubRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {

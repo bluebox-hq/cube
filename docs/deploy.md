@@ -151,7 +151,7 @@ What is created (`infra/main.bicep`, `infra/README.md`) and roughly what it cost
 | Storage StorageV2 LRS, shared keys off | `<name><suffix>` | cents |
 | Key Vault standard, RBAC | `<name>-kv-<suffix>` | per 10k operations; one secret read per poll ≈ cents |
 | Functions Flex Consumption FC1, .NET 10 isolated, system identity | `<name>-plan`, `<name>-func-<suffix>` | a 1-minute timer stays inside the monthly free grant |
-| Role assignments for the Functions identity | Key Vault Secrets User, IoT Hub Data Contributor, Event Hubs Data Receiver (on the hub), Storage Blob Owner / Table / Queue Contributor, Monitoring Metrics Publisher | — |
+| Role assignments for the Functions identity | Key Vault Secrets Officer (reads, and writes the pending device keys and owner tokens), IoT Hub Data Contributor, Event Hubs Data Receiver (on the hub), Storage Blob Owner / Table / Queue Contributor, Monitoring Metrics Publisher | — |
 
 Now finish the app registration from step 2:
 
