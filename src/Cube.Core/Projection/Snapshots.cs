@@ -14,7 +14,8 @@ public sealed record Inputs(
     SourceResult<BlueboxSnapshot> Bluebox,
     SourceResult<DynatraceSnapshot>? Dynatrace,
     SourceResult<GitHubSnapshot> GitHub,
-    DeviceReported Device);
+    DeviceReported Device,
+    AgentInputs? Agents = null);
 
 public sealed record BlueboxSnapshot(
     IReadOnlyList<BlueboxInvestigation> Investigations,

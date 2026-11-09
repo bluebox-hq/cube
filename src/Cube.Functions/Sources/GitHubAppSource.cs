@@ -120,6 +120,39 @@ public sealed class GitHubAppSource(GitHubClient client, string userLogin, IRead
         int Day(DateTimeOffset at) => Math.Clamp((int)(at.UtcDateTime.Date - since).TotalDays, 0, days - 1);
     }
 
+    public async Task<CopilotSnapshot> ListCopilotWorkAsync(IReadOnlySet<string> copilotLogins, DateTimeOffset since, CancellationToken cancellationToken)
+    {
+        var prs = new List<CopilotPullRequest>();
+        var issues = new List<CopilotIssue>();
+        foreach (var repo in await ReposAsync())
+        {
+            // One page of the most recently updated pull requests, open or closed, is enough for a 24 h window.
+            var recent = await client.PullRequest.GetAllForRepository(repo.Id, new PullRequestRequest { State = ItemStateFilter.All, SortProperty = PullRequestSort.Updated, SortDirection = SortDirection.Descending }, new ApiOptions { PageSize = 30, PageCount = 1 });
+            foreach (var pr in recent.Where(p => p.UpdatedAt >= since && copilotLogins.Contains(p.User.Login)))
+            {
+                var open = pr.State.Value == ItemState.Open;
+                var failed = false;
+                if (open)
+                {
+                    var checks = await client.Check.Run.GetAllForReference(repo.Id, pr.Head.Sha);
+                    failed = checks.CheckRuns.Any(c => c.Conclusion?.Value is CheckConclusion.Failure or CheckConclusion.TimedOut);
+                }
+
+                prs.Add(new CopilotPullRequest(
+                    repo.FullName, pr.Number, open, pr.Draft, pr.Merged || pr.MergedAt is not null,
+                    pr.RequestedReviewers.Any(r => string.Equals(r.Login, userLogin, StringComparison.OrdinalIgnoreCase)),
+                    failed, pr.CreatedAt, pr.UpdatedAt, pr.MergedAt ?? pr.ClosedAt));
+            }
+
+            var assigned = await client.Issue.GetAllForRepository(repo.Id, new RepositoryIssueRequest { State = ItemStateFilter.Open, Since = since, Filter = IssueFilter.All }, new ApiOptions { PageSize = 30, PageCount = 1 });
+            issues.AddRange(assigned
+                .Where(i => i.PullRequest is null && i.Assignees.Any(a => copilotLogins.Contains(a.Login)))
+                .Select(i => new CopilotIssue(repo.FullName, i.Number, i.CreatedAt, i.UpdatedAt ?? i.CreatedAt)));
+        }
+
+        return new CopilotSnapshot(prs, issues);
+    }
+
     private async Task<IReadOnlyList<Repository>> ReposAsync()
     {
         var response = await client.GitHubApps.Installation.GetAllRepositoriesForCurrent(new ApiOptions { PageSize = MaxRepos, PageCount = 1 });

@@ -34,6 +34,7 @@ services.AddSingleton(sp => ServiceClient.Create(sp.GetRequiredService<IOptions<
 services.AddHttpClient("mcp");
 services.AddHttpClient("dynatrace");
 services.AddSingleton<DeviceStore>();
+services.AddSingleton<AgentStore>();
 services.AddSingleton<TwinWriter>();
 services.AddSingleton<SourceFactory>();
 services.AddSingleton<Refresh>();

@@ -3,6 +3,7 @@ using Cube.Core.Sources;
 using Cube.Functions.Infrastructure;
 using Cube.Functions.Sources;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Cube.Functions.Functions;
 
@@ -11,13 +12,17 @@ namespace Cube.Functions.Functions;
 /// snapshot of every source is kept per device and pairing (<see cref="LastGoodCache"/>), in memory: a
 /// restarted host starts without it and shows the source as failed until it answers.
 /// </summary>
-public sealed class Refresh(SourceFactory sources, TwinWriter twin, ILogger<Refresh> log)
+public sealed class Refresh(SourceFactory sources, TwinWriter twin, AgentStore agents, IOptions<GitHubOptions> gitHub, ILogger<Refresh> log)
 {
+    private const string LastInputs = "inputs";
     private static readonly TimeSpan InvestigationsWindow = TimeSpan.FromDays(30);
 
     private readonly LastGoodCache lastGood = new();
 
-    public async Task RunAsync(DeviceRecord device, CancellationToken ct)
+    public Task RunAsync(DeviceRecord device, CancellationToken ct) => RunAsync(device, gitHubEvent: false, ct);
+
+    /// <param name="gitHubEvent">A GitHub webhook arrived: Copilot work is re-read now instead of on its interval.</param>
+    public async Task RunAsync(DeviceRecord device, bool gitHubEvent, CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
         var bluebox = await Poll(device, now, async () =>
@@ -52,8 +57,64 @@ public sealed class Refresh(SourceFactory sources, TwinWriter twin, ILogger<Refr
                 await dt.ListOpenProblemsAsync(ct), await dt.GetTrafficAsync(TimeSpan.FromHours(1), ct), await dt.GetTelemetryAsync(TimeSpan.FromHours(1), ct), await dt.GetEntitiesNeedingAttentionAsync(ct)), "dynatrace", ct);
         }
 
-        var state = CubeProjection.Project(new Inputs(now, device.AwaySince, device.BlueboxWorkspaceName, bluebox, dynatrace, github, new DeviceReported(device.AutoMergePaused)));
-        await twin.WriteStateAsync(device, state, ct);
+        var inputs = new Inputs(now, device.AwaySince, device.BlueboxWorkspaceName, bluebox, dynatrace, github, new DeviceReported(device.AutoMergePaused), await AgentsAsync(device, now, gitHubEvent, ct));
+        lastGood.Remember(device, LastInputs, inputs, now);
+        await twin.WriteStateAsync(device, CubeProjection.Project(inputs), ct);
+    }
+
+    /// <summary>
+    /// A coding agent started or stopped waiting for the owner (ADR 0007): project again with fresh agent data
+    /// and the sources as last read, so the cube hears about it within a second instead of at the next poll.
+    /// Without an earlier poll on this host, falls back to a full refresh.
+    /// </summary>
+    public async Task ReprojectAgentsAsync(DeviceRecord device, CancellationToken ct)
+    {
+        if (!lastGood.TryGet<Inputs>(device, LastInputs, out var previous, out _))
+        {
+            await RunAsync(device, ct);
+            return;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var inputs = previous with { Now = now, Agents = await AgentsAsync(device, now, gitHubEvent: false, ct) };
+        await twin.WriteStateAsync(device, CubeProjection.Project(inputs), ct);
+    }
+
+    private async Task<AgentInputs?> AgentsAsync(DeviceRecord device, DateTimeOffset now, bool gitHubEvent, CancellationToken ct)
+    {
+        if (device.OwnerId is not { } ownerId)
+        {
+            return null;
+        }
+
+        var claude = await Poll(device, now, async () =>
+        {
+            var tokens = await agents.ListTokensAsync(ownerId, ct);
+            var sessions = tokens.Count == 0 ? [] : await agents.ListSessionsAsync(ownerId, now, ct);
+            return new ClaudeCodeRead(tokens.Count > 0, tokens.Max(t => t.LastUsedAt), sessions);
+        }, "claude-code", ct);
+        var claudeRead = claude switch
+        {
+            SourceResult<ClaudeCodeRead>.Ok ok => ok.Value,
+            SourceResult<ClaudeCodeRead>.Failed failed => failed.LastValue,
+            _ => null,
+        } ?? new ClaudeCodeRead(false, null, []);
+
+        SourceResult<CopilotSnapshot>? copilot = null;
+        var options = gitHub.Value;
+        if (options.CopilotDetection && options.CopilotLogins.Length > 0)
+        {
+            // Copilot work costs two GitHub calls per repository; the timer reads it every few minutes, webhooks at once.
+            copilot = !gitHubEvent && lastGood.TryGet<CopilotSnapshot>(device, "copilot", out var cached, out var at) && now - at < options.CopilotPollInterval
+                ? SourceResult.Ok(cached, at)
+                : await Poll(device, now, async () =>
+                {
+                    var source = await sources.GitHubAsync(device, ct);
+                    return await source.ListCopilotWorkAsync(options.CopilotLogins.ToHashSet(StringComparer.OrdinalIgnoreCase), now - AgentsProjection.Window, ct);
+                }, "copilot", ct);
+        }
+
+        return new AgentInputs(claudeRead.Connected, claudeRead.LastEventAt, claudeRead.Sessions, copilot);
     }
 
     private async Task<SourceResult<T>> Poll<T>(DeviceRecord device, DateTimeOffset now, Func<Task<T>> read, string name, CancellationToken ct)
@@ -73,4 +134,6 @@ public sealed class Refresh(SourceFactory sources, TwinWriter twin, ILogger<Refr
             return kept ? SourceResult.Failed(at, previous) : SourceResult.Failed<T>();
         }
     }
+
+    private sealed record ClaudeCodeRead(bool Connected, DateTimeOffset? LastEventAt, IReadOnlyList<ClaudeCodeSession> Sessions);
 }

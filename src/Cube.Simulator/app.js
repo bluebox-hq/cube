@@ -2,16 +2,17 @@
 // firmware will, and emits the same device-to-cloud events. No framework, no build step.
 'use strict';
 
-const EXAMPLES = ['tier-mcp-only', 'tier-mcp-dynatrace', 'incident', 'paused', 'bluebox-error'];
+const EXAMPLES = ['tier-mcp-only', 'tier-mcp-dynatrace', 'incident', 'paused', 'bluebox-error', 'agents'];
 const EXAMPLES_PATH = '../../contracts/examples/';
 const HOLD_MS = 1500;
 
 const BLUEBOX = ['pickup', 'investigations', 'routines', 'findings', 'environment', 'history'];
 const GITHUB = ['prs', 'issues'];
+const AGENTS = ['agents']; // ADR 0007; only while the twin has sessions
 
 const state = {
   twin: null,
-  context: 'bluebox', // bluebox | github
+  context: 'bluebox', // bluebox | github | agents
   index: 0,
   detail: null, // { kind: 'report' | 'merge' | 'issue', ...}
   awake: false,
@@ -173,6 +174,26 @@ const screens = {
       + foot(t.autoMergePaused ? '<span style="color:var(--amber)">auto-merge paused · stand the cube up</span>' : 'green → hold to merge') + dots(GITHUB.length, 0);
   },
 
+  agents(t) {
+    // Coding agents (ADR 0007): dark orange context, nothing actionable from the cube.
+    const a = t.agents;
+    const label = { needs_approval: 'approve', needs_answer: 'answer', needs_review: 'review', working: 'working', done: 'done', failed: 'failed', idle: 'idle' };
+    const icon = (st) => st === 'needs_approval' ? WARN() : st === 'needs_answer' ? `<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="9" fill="none" stroke="var(--amber)" stroke-width="2.2"/><path d="M8.5 8.5a2.5 2.5 0 1 1 3.4 2.3c-.6.3-.9.8-.9 1.4v.6" fill="none" stroke="var(--amber)" stroke-width="2.2" stroke-linecap="round"/><circle cx="11" cy="16" r="1.3" fill="var(--amber)"/></svg>`
+      : st === 'needs_review' ? `<svg width="24" height="18" viewBox="0 0 24 18" aria-hidden="true"><path d="M2 9s4-7 10-7 10 7 10 7-4 7-10 7S2 9 2 9Z" fill="none" stroke="var(--amber)" stroke-width="2.2"/><circle cx="12" cy="9" r="3" fill="var(--amber)"/></svg>`
+      : st === 'working' ? SPIN : st === 'done' ? CHECK() : st === 'failed' ? CROSS : RING;
+    // Source mark: a generic letter badge, no third-party logos.
+    const mark = (src) => `<span style="display:inline-block;width:20px;height:20px;border-radius:5px;border:1.5px solid #C2B5AA;color:#C2B5AA;font-size:12px;font-weight:700;line-height:17px;text-align:center;margin-right:6px">${src === 'copilot' ? 'G' : 'C'}</span>`;
+    const hero = { need_you: [`${a.waiting} need you`, '#F5C451'], failed: [`${a.failed} failed`, 'var(--red)'], working: [`${a.working} working`, '#EEF0F5'], sessions: [`${a.total} sessions`, '#EEF0F5'] }[a.hero];
+    const line = (x) => [label[x.state], x.state === 'idle' ? null : age(x.since), x.detail].filter(Boolean).join(' · ');
+    const shown = a.sessions.slice(0, 2);
+    return `<svg class="ring" viewBox="0 0 466 466" aria-hidden="true"><circle cx="233" cy="233" r="230" fill="none" stroke="#E8692A" stroke-width="6" ${a.hero === 'need_you' ? 'style="animation:breathe 2.4s ease-in-out infinite"' : ''}/></svg>`
+      + `<div class="hdr" style="color:#E8692A">CODING AGENTS</div>`
+      + `<div style="position:absolute;top:84px;left:0;right:0;text-align:center;font-size:44px;font-weight:700;color:${hero[1]}${a.hero === 'need_you' ? ';animation:agentsBreathe 2.4s ease-in-out infinite' : ''}">${esc(hero[0])}</div>`
+      + `<div class="list" style="top:160px">${shown.map((x) => `<div class="row"><span class="ic">${icon(x.state)}</span><span class="ttl">${mark(x.source)}${esc(x.project)}<span class="sub" style="color:#C2B5AA">${esc(line(x))}</span></span></div>`).join('')}</div>`
+      + (a.total > shown.length ? `<div class="foot" style="bottom:96px;color:#C2B5AA">+${a.total - shown.length} more</div>` : '')
+      + foot('<span style="color:#C2B5AA">answer on your laptop</span>');
+  },
+
   issues(t) {
     const is = t.github.issues;
     return hdr('ASSIGNED TO ME', `<span class="cnt">${is.length}</span>`)
@@ -225,8 +246,13 @@ const ambientScreen = () => `<div class="center"><div style="font-size:64px;font
 
 // ---------- render ---------------------------------------------------------------------------
 
+const hasAgents = (t) => t.agents?.state === 'ok' && t.agents.total > 0;
+const contextScreens = (c) => c === 'github' ? GITHUB : c === 'agents' ? AGENTS : BLUEBOX;
+const nextContext = (t, c) => c === 'bluebox' ? 'github' : c === 'github' && hasAgents(t) ? 'agents' : 'bluebox';
+
 function currentList() {
   const t = state.twin;
+  if (state.context === 'agents') return [];
   if (state.context === 'github') return GITHUB[state.index] === 'prs' ? t.github.prs : t.github.issues;
   return BLUEBOX[state.index] === 'investigations' && t.investigations.state === 'ok' ? t.investigations.items : [];
 }
@@ -241,8 +267,11 @@ function render() {
   else if (t.mode === 'incident' && !state.detail) html = incidentScreen(t);
   else if (state.detail?.kind === 'merge') html = mergeScreen(state.detail.pr, state.detail.progress);
   else if (state.detail?.kind === 'report') html = reportScreen(state.detail.inv);
-  else html = screens[(state.context === 'github' ? GITHUB : BLUEBOX)[state.index]](t);
-  screen.innerHTML = `<div class="scr">${html}</div>`;
+  else {
+    if (state.context === 'agents' && !hasAgents(t)) { state.context = 'bluebox'; state.index = 0; }
+    html = screens[contextScreens(state.context)[state.index]](t);
+  }
+  screen.innerHTML = `<div class="scr${state.context === 'agents' && !state.detail ? ' agents' : ''}">${html}</div>`;
 
   for (const win of document.querySelectorAll('.win')) {
     const led = state.offline ? { color: 'off', pattern: 'solid' } : t.leds[win.dataset.face];
@@ -300,11 +329,11 @@ function holdEnd() {
 
 screen.addEventListener('keydown', (e) => {
   const keys = { ArrowRight: 1, ArrowLeft: -1 };
-  if (e.key in keys) { wake(); if (!state.detail) { const n = state.context === 'github' ? GITHUB.length : BLUEBOX.length; state.index = (state.index + keys[e.key] + n) % n; state.sel = 0; } render(); }
+  if (e.key in keys) { wake(); if (!state.detail) { const n = contextScreens(state.context).length; state.index = (state.index + keys[e.key] + n) % n; state.sel = 0; } render(); }
   else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     wake();
     if (state.detail) { const list = currentList(); state.sel = Math.max(0, Math.min(list.length - 1, state.sel + (e.key === 'ArrowDown' ? 1 : -1))); }
-    else { state.context = state.context === 'bluebox' ? 'github' : 'bluebox'; state.index = 0; state.sel = 0; }
+    else { state.context = nextContext(state.twin, state.context); state.index = 0; state.sel = 0; }
     render();
   }
   else if (e.key === 'Tab' && !e.shiftKey && currentList().length) { e.preventDefault(); state.sel = (state.sel + 1) % currentList().length; render(); }

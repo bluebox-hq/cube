@@ -1,0 +1,195 @@
+using System.Diagnostics;
+using System.Text.Json;
+using Cube.Core.Projection;
+using Cube.Core.State;
+using Cube.Functions.Functions;
+using Cube.Functions.Infrastructure;
+using Cube.Functions.Pairing;
+using Xunit;
+
+namespace Cube.Functions.Tests;
+
+public sealed class ClaudeCodeHookTests
+{
+    [Fact]
+    public void Parse_accepts_the_fields_the_hook_script_sends()
+    {
+        var (request, error) = ClaudeCodeHook.Parse("""{"event":"PermissionRequest","session":"s-1","project":"cube","tool":"Bash","notification":"permission_prompt","kind":"startup"}""");
+
+        Assert.Null(error);
+        Assert.Equal("s-1", request!.Session);
+        Assert.Equal("cube", request.Project);
+        Assert.Equal(new ClaudeCodeEvent("PermissionRequest", "Bash", "permission_prompt", "startup"), request.Event);
+    }
+
+    [Fact]
+    public void Parse_refuses_claude_codes_raw_payload_so_prompts_and_commands_are_never_stored()
+    {
+        const string raw = """{"session_id":"s-1","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"echo synthetic"},"prompt":"synthetic"}""";
+        const string mixed = """{"event":"PreToolUse","session":"s-1","tool_input":{"command":"echo synthetic"}}""";
+
+        Assert.Null(ClaudeCodeHook.Parse(raw).Request);
+        Assert.Null(ClaudeCodeHook.Parse(mixed).Request);
+        Assert.Contains("tool_input", ClaudeCodeHook.Parse(mixed).Error, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("""{"event":"FileChanged","session":"s"}""")]
+    [InlineData("""{"event":"Stop"}""")]
+    [InlineData("""{"event":"Stop","session":""}""")]
+    [InlineData("""{"event":"Stop","session":"s","tool":{"name":"Bash"}}""")]
+    [InlineData("""["Stop"]""")]
+    [InlineData("not json")]
+    public void Parse_rejects_anything_else(string body)
+    {
+        var (request, error) = ClaudeCodeHook.Parse(body);
+
+        Assert.Null(request);
+        Assert.NotNull(error);
+    }
+
+    [Fact]
+    public void Parse_cleans_the_project_name_and_defaults_it()
+    {
+        Assert.Equal("homeusecret", ClaudeCodeHook.Parse("""{"event":"Stop","session":"s","project":"/home/u/secret"}""").Request!.Project);
+        Assert.Equal("claude", ClaudeCodeHook.Parse("""{"event":"Stop","session":"s"}""").Request!.Project);
+    }
+
+    [Fact]
+    public void Only_changes_in_waiting_or_failed_write_the_twin_at_once()
+    {
+        Assert.Equal(ClaudeCodeHook.Urgent(AgentState.Working), ClaudeCodeHook.Urgent(AgentState.Done));
+        Assert.Equal(ClaudeCodeHook.Urgent(null), ClaudeCodeHook.Urgent(AgentState.Working));
+        Assert.NotEqual(ClaudeCodeHook.Urgent(AgentState.Working), ClaudeCodeHook.Urgent(AgentState.NeedsApproval));
+        Assert.Equal(ClaudeCodeHook.Urgent(AgentState.NeedsApproval), ClaudeCodeHook.Urgent(AgentState.NeedsReview));
+        Assert.NotEqual(ClaudeCodeHook.Urgent(AgentState.Working), ClaudeCodeHook.Urgent(AgentState.Failed));
+    }
+
+    [Fact]
+    public void Hook_tokens_are_random_prefixed_and_stored_as_a_hash()
+    {
+        var a = AgentStore.NewToken();
+        var b = AgentStore.NewToken();
+
+        Assert.NotEqual(a, b);
+        Assert.True(AgentStore.LooksLikeToken(a));
+        Assert.False(AgentStore.LooksLikeToken("cubecc_short"));
+        Assert.False(AgentStore.LooksLikeToken(a.Replace("cubecc_", "other__", StringComparison.Ordinal)));
+        Assert.Matches("^[0-9A-F]{64}$", AgentStore.Hash(a));
+        Assert.DoesNotContain(a, AgentStore.Hash(a), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Session_ids_are_hashed_per_owner()
+    {
+        var id = AgentStore.SessionId("owner-1", "session-1");
+
+        Assert.Matches("^[0-9a-f]{16}$", id);
+        Assert.Equal(id, AgentStore.SessionId("owner-1", "session-1"));
+        Assert.NotEqual(id, AgentStore.SessionId("owner-2", "session-1"));
+    }
+
+    [Fact]
+    public void Pairing_page_offers_connect_claude_code_with_the_csrf_header()
+    {
+        var page = PairingPage.Render(null);
+
+        Assert.Contains("Connect Claude Code", page, StringComparison.Ordinal);
+        Assert.Contains($"'{ClaudeCodeConnect.RequestHeader}':'1'", page, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Example_settings_subscribe_only_to_events_the_cloud_knows()
+    {
+        foreach (var name in new[] { "settings.example.json", "settings.windows.example.json" })
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "docs", "hooks", name)));
+            foreach (var hookEvent in doc.RootElement.GetProperty("hooks").EnumerateObject())
+            {
+                Assert.Contains(hookEvent.Name, ClaudeCodeEvents.Known);
+                foreach (var group in hookEvent.Value.EnumerateArray())
+                {
+                    foreach (var hook in group.GetProperty("hooks").EnumerateArray())
+                    {
+                        Assert.Contains("cube-hook", hook.GetProperty("command").GetString(), StringComparison.Ordinal);
+                    }
+                }
+            }
+        }
+    }
+
+    // The privacy promise of ADR 0007, end to end on the real script: a payload with a prompt and a command goes
+    // in, only allowed fields come out, and the token is not on curl's command line.
+    [Fact]
+    public async Task Hook_script_sends_only_allowed_fields_and_exits_zero()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux() || OperatingSystem.IsMacOS(), "POSIX shell only");
+        var ct = TestContext.Current.CancellationToken;
+        var dir = Directory.CreateTempSubdirectory("cube-hook-");
+        try
+        {
+            var bin = Directory.CreateDirectory(Path.Combine(dir.FullName, "bin"));
+            var log = Path.Combine(dir.FullName, "curl.log");
+            var fakeCurl = Path.Combine(bin.FullName, "curl");
+            await File.WriteAllTextAsync(fakeCurl, "#!/bin/sh\n{ printf 'ARGS:'; printf ' %s' \"$@\"; printf '\\nCONF:'; cat; } > \"$CURL_LOG\"\n", ct);
+            if (!OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(fakeCurl, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+
+            var start = new ProcessStartInfo("/bin/sh", [Path.Combine(RepoRoot(), "docs", "hooks", "cube-hook.sh")])
+            {
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            };
+            start.Environment["PATH"] = bin.FullName + ":" + System.Environment.GetEnvironmentVariable("PATH");
+            start.Environment["CURL_LOG"] = log;
+            start.Environment["HOME"] = dir.FullName;
+            start.Environment["CUBE_HOOK_URL"] = "https://example.invalid/api/agents/claude-code/events";
+            start.Environment["CUBE_HOOK_TOKEN"] = "synthetic-test-token";
+            start.Environment["CLAUDE_PROJECT_DIR"] = "/home/someone/work/demo-project";
+
+            using var process = Process.Start(start)!;
+            await process.StandardInput.WriteAsync("""{"session_id":"s-1","transcript_path":"/home/someone/.claude/t.jsonl","cwd":"/home/someone/work/demo-project/src","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"echo PRIVATE-COMMAND"},"prompt":"PRIVATE-PROMPT"}""");
+            process.StandardInput.Close();
+            await process.WaitForExitAsync(ct);
+            Assert.Equal(0, process.ExitCode);
+
+            for (var i = 0; i < 50 && !File.Exists(log); i++)
+            {
+                await Task.Delay(100, ct);
+            }
+
+            Assert.SkipUnless(File.Exists(log), "neither jq nor python3 on this machine; the script sends nothing then");
+            var sent = await File.ReadAllTextAsync(log, ct);
+            Assert.DoesNotContain("PRIVATE", sent, StringComparison.Ordinal);
+            Assert.DoesNotContain("transcript", sent, StringComparison.Ordinal);
+            Assert.DoesNotContain("/home/someone", sent, StringComparison.Ordinal);
+            var args = sent.Split("\nCONF:")[0];
+            Assert.DoesNotContain("synthetic-test-token", args, StringComparison.Ordinal);
+            Assert.Contains("synthetic-test-token", sent, StringComparison.Ordinal);
+
+            var json = args[(args.IndexOf('{', StringComparison.Ordinal))..].Trim();
+            var (request, error) = ClaudeCodeHook.Parse(json);
+            Assert.Null(error);
+            Assert.Equal(new ClaudeCodeEvent("PreToolUse", "Bash"), request!.Event);
+            Assert.Equal("demo-project", request.Project);
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
+
+    private static string RepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "BlueboxCube.sln")))
+        {
+            dir = dir.Parent;
+        }
+
+        return dir?.FullName ?? throw new InvalidOperationException("repository root not found");
+    }
+}

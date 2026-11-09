@@ -8,6 +8,12 @@ public interface IGitHubSource
     Task<IReadOnlyList<GitHubIssue>> ListIssuesForUserAsync(CancellationToken cancellationToken);
 
     Task<GitHubHistory> GetHistoryAsync(int days, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Copilot coding-agent work updated since <paramref name="since"/> (ADR 0007): pull requests opened by one of
+    /// <paramref name="copilotLogins"/> and open issues assigned to one of them.
+    /// </summary>
+    Task<CopilotSnapshot> ListCopilotWorkAsync(IReadOnlySet<string> copilotLogins, DateTimeOffset since, CancellationToken cancellationToken);
 }
 
 public enum GitHubPullRequestStatus

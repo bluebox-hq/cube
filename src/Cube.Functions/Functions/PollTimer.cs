@@ -4,13 +4,14 @@ using Microsoft.Extensions.Logging;
 
 namespace Cube.Functions.Functions;
 
-public sealed class PollTimer(DeviceStore store, Refresh refresh, ILogger<PollTimer> log)
+public sealed class PollTimer(DeviceStore store, AgentStore agents, Refresh refresh, ILogger<PollTimer> log)
 {
     /// <summary>Every minute: refresh every paired cube. Bluebox has no webhooks (L5), so this is the Bluebox clock.</summary>
     [Function(nameof(PollTimer))]
     public async Task Run([TimerTrigger("0 * * * * *")] TimerInfo timer, CancellationToken ct)
     {
         await store.EnsureCreatedAsync(ct);
+        await agents.EnsureCreatedAsync(ct);
         var devices = await store.ListPairedAsync(ct);
         log.LogInformation("Polling {Count} paired cube(s)", devices.Count);
         foreach (var device in devices)

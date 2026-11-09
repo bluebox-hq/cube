@@ -43,7 +43,7 @@ public sealed class GitHubWebhook(SecretClient secrets, DeviceStore store, Refre
         {
             try
             {
-                await refresh.RunAsync(device, ct);
+                await refresh.RunAsync(device, gitHubEvent: true, ct);
             }
             catch (Exception e) when (!(e is OperationCanceledException && ct.IsCancellationRequested))
             {

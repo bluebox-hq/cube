@@ -209,7 +209,8 @@ resource auth 'Microsoft.Web/sites/config@2023-12-01' = {
     globalValidation: {
       requireAuthentication: true
       unauthenticatedClientAction: 'RedirectToLoginPage'
-      excludedPaths: ['/api/webhooks/github', '/api/pair/start/*', '/api/devices/hello']
+      // /api/agents/claude-code/events authenticates with the owner's hook token (ADR 0007).
+      excludedPaths: ['/api/webhooks/github', '/api/pair/start/*', '/api/devices/hello', '/api/agents/claude-code/events']
     }
     identityProviders: {
       azureActiveDirectory: {

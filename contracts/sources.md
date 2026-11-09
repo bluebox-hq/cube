@@ -77,3 +77,51 @@ or
 ```
 
 `asOf` is the last successful read, when there was one. The device shows the reason in the screen's empty state; the simulator must render all three.
+
+## Coding agents (ADR 0007)
+
+The `agents` section of the twin. Two sources, both optional; the section is left out when neither is connected.
+
+### Claude Code
+
+| | |
+| --- | --- |
+| Transport | Claude Code [hooks](https://code.claude.com/docs/en/hooks) run `docs/hooks/cube-hook.sh` (or `.ps1`), which posts to `POST /api/agents/claude-code/events` |
+| Auth | `Authorization: Bearer <hook token>`; the token is created with "Connect Claude Code" on the pairing page, shown once, stored as SHA-256 in table `agents` (partition `hooktoken`), replaced or revoked there |
+| Body | `{"event","session","project","tool"?,"notification"?,"kind"?}`, strings only, at most 2 KB; any other field is refused with HTTP 400, so a hook that forwards Claude Code's whole payload stores nothing |
+| Stored | per owner and hashed session id: project folder name, state, tool name or error kind, `since`, `updatedAt` (table `agents`, partition `cc-<owner>`); rows older than 24 h are deleted when read; revoking the token deletes them all |
+| Twin | written at once when a session starts or stops waiting for the owner, or fails; every other change waits for the poll timer (60 s) |
+
+Event → state:
+
+| Hook event | State | Detail |
+| --- | --- | --- |
+| `SessionStart` (`startup`, `resume`, `clear`, `fork`) | `idle` | |
+| `SessionStart` (`compact`) | unchanged | |
+| `UserPromptSubmit` | `working` | |
+| `PreToolUse` | `working` (`needs_answer` for `AskUserQuestion`) | tool name |
+| `PermissionRequest`, `Notification` `permission_prompt` | `needs_approval` | tool name |
+| `PostToolUse`, `PostToolUseFailure`, `PermissionDenied` | `working` | tool name |
+| `Notification` `elicitation_dialog`, `elicitation_url_dialog`, `agent_needs_input`; `Elicitation` | `needs_answer` | |
+| `Notification` `elicitation_complete`, `elicitation_response` | `working` | |
+| `Notification` `idle_prompt` and the other types | unchanged | |
+| `SubagentStop` | unchanged (refreshes a working session) | |
+| `Stop` | `done` | |
+| `StopFailure` | `failed` | error kind (`rate_limit`, ...) |
+| `SessionEnd` | session removed | |
+
+### GitHub Copilot coding agent
+
+| | |
+| --- | --- |
+| Transport | the GitHub App above: the same webhooks trigger a refresh; the timer re-reads every 5 min (`GitHub__CopilotPollInterval`) |
+| Calls | per repository: `GET /repos/{o}/{r}/pulls?state=all&sort=updated` (one page of 30), `GET /repos/{o}/{r}/issues?state=open&since=<24 h>` (one page of 30), and for each open Copilot pull request `GET /repos/{o}/{r}/commits/{sha}/check-runs` |
+| Who is Copilot | pull request author or issue assignee in `GitHub__CopilotLogins` (default `Copilot`, `copilot-swe-agent[bot]`, `copilot-swe-agent`); `GitHub__CopilotDetection=false` switches it off |
+| Permissions | the existing `issues: read`, `pull_requests`, `checks: read`, `metadata: read`; no new event |
+| Failure | `sources.copilot = error`, last good work kept with its time (same cache as the other sources) |
+
+Work → state: open draft pull request → `working` (`PR #41`) · ready for review, or a review requested from the owner → `needs_review` · a failed or timed-out check run on its head → `failed` (`PR #41 checks`) · merged or closed → `done` · open issue assigned to Copilot with no Copilot pull request created since → `working` (`issue #12`).
+
+### Retention
+
+Applied by the projection on every write: a session without activity for 24 h is dropped; `done` and `failed` turn `idle` after 30 min; `working` turns `idle` after 15 min without an event. Sessions waiting for the owner stay until they change or reach 24 h.
