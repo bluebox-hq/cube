@@ -11,7 +11,7 @@ One resource group, one Bicep file, no secrets in parameters.
 | Functions (Flex Consumption, .NET 10 isolated) | Webhooks, timer polls, twin writer, direct methods, pairing |
 | Log Analytics + Application Insights | Logs and metrics, 1 GB/day cap |
 
-The Functions app has a system-assigned identity with Key Vault Secrets User, IoT Hub Data Contributor and Storage data roles. Nothing uses connection strings except the DPS ↔ hub link, which Azure requires.
+The Functions app has a system-assigned identity with Key Vault Secrets Officer (it stores each cube's pending key and the owner's tokens), IoT Hub Data Contributor and Storage data roles. Nothing uses connection strings except the DPS ↔ hub link, which Azure requires.
 
 ## Deploy
 
