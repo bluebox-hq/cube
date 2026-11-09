@@ -59,6 +59,21 @@ public sealed class ClaudeCodeHookTests
     }
 
     [Fact]
+    public void The_twin_patch_carries_the_state_itself()
+    {
+        var state = CubeProjection.Project(new Cube.Core.Projection.Inputs(
+            DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, null,
+            SourceResult.Failed<BlueboxSnapshot>(), null, SourceResult.Failed<GitHubSnapshot>(), new DeviceReported(), null));
+
+        var desired = TwinWriter.DesiredPatch(TwinWriter.PatchJson(state)).ToJson();
+
+        Assert.DoesNotContain("ValueKind", desired, StringComparison.Ordinal);
+        var cube = System.Text.Json.Nodes.JsonNode.Parse(desired)!["cube"]!;
+        Assert.Equal(1, cube["v"]!.GetValue<int>());
+        Assert.NotNull(cube["sources"]);
+    }
+
+    [Fact]
     public void A_vanished_agents_section_is_removed_from_the_twin()
     {
         var state = CubeProjection.Project(Inputs(null));

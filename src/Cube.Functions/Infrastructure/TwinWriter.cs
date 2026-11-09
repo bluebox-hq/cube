@@ -25,7 +25,7 @@ public sealed class TwinWriter(RegistryManager registry, ServiceClient service, 
 
         var twin = await registry.GetTwinAsync(device.DeviceId, ct);
         var patch = new Twin { ETag = twin.ETag };
-        patch.Properties.Desired["cube"] = JsonSerializer.Deserialize<JsonElement>(json);
+        patch.Properties.Desired = DesiredPatch(json);
         await registry.UpdateTwinAsync(device.DeviceId, patch, twin.ETag, ct);
 
         device.LastTwinHash = hash;
@@ -33,6 +33,14 @@ public sealed class TwinWriter(RegistryManager registry, ServiceClient service, 
         log.LogInformation("Twin updated for {DeviceId} ({Bytes} bytes)", device.DeviceId, json.Length);
         return true;
     }
+
+    /// <summary>
+    /// The desired properties carrying <paramref name="cubeJson"/> as <c>cube</c>. The IoT Hub SDK serialises
+    /// twins with Newtonsoft.Json, which writes a System.Text.Json <see cref="JsonElement"/> as
+    /// <c>{"ValueKind":1}</c> and loses the state; a <see cref="TwinCollection"/> built from the JSON text
+    /// keeps it intact.
+    /// </summary>
+    public static TwinCollection DesiredPatch(string cubeJson) => new($"{{\"cube\":{cubeJson}}}");
 
     /// <summary>
     /// The desired-properties patch for <paramref name="state"/>. A twin patch merges, so a section the
