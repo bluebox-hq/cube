@@ -706,9 +706,16 @@ static void carousel_stop(void)
 // The progress arc is full: the next screen, across contexts in order (Bluebox, then GitHub).
 static void carousel_next(lv_anim_t *a)
 {
-    (void)a;
-    s_progress = NULL; // deleted with its screen by the transition
+    // The full arc normally goes with its screen in the transition below. Where there is none (a
+    // single screen, or no carousel step) it is deleted here, so it neither stays under the next
+    // countdown nor piles up. Safe inside its own completed callback: LVGL has already removed the
+    // animation.
+    lv_obj_t *done = a ? (lv_obj_t *)a->var : NULL;
+    s_progress = NULL;
     if (!s_carousel || !on_rotation_screen()) {
+        if (done) {
+            lv_obj_delete(done);
+        }
         return;
     }
     scr_t list[CTX_MAX];
@@ -729,7 +736,10 @@ static void carousel_next(lv_anim_t *a)
         }
         slide = s_ctx != from ? SLIDE_UP : SLIDE_NEXT;
         if (s_ctx == from && n < 2) {
-            // A single screen in all: stay, start the next round.
+            // A single screen in all: stay, start the next round on a fresh arc.
+            if (done) {
+                lv_obj_delete(done);
+            }
             s_progress_at = lv_tick_get();
             progress_show();
             return;
