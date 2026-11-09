@@ -15,7 +15,15 @@ public sealed class PollTimer(DeviceStore store, Refresh refresh, ILogger<PollTi
         log.LogInformation("Polling {Count} paired cube(s)", devices.Count);
         foreach (var device in devices)
         {
-            await refresh.RunAsync(device, ct);
+            // One cube that cannot be refreshed (twin write, projection) must not stop the others.
+            try
+            {
+                await refresh.RunAsync(device, ct);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                log.LogError(e, "Refresh failed for {DeviceId}", device.DeviceId);
+            }
         }
     }
 }

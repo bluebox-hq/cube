@@ -14,6 +14,8 @@ public static class CubeProjection
     private const int SparklinePoints = 18;
     private static readonly TimeSpan RecentWindow = TimeSpan.FromDays(7);
 
+    private static readonly GitHubSnapshot NoGitHub = new([], [], new GitHubHistory(30, 0, 0, 0, 0, 0, 0, new int[30], new int[30]));
+
     public static CubeState Project(Inputs inputs)
     {
         ArgumentNullException.ThrowIfNull(inputs);
@@ -23,7 +25,10 @@ public static class CubeProjection
         var dynatrace = inputs.Dynatrace;
 
         var blueboxData = Current(bluebox);
-        var githubData = Current(github) ?? throw new InvalidOperationException("GitHub snapshot is required; the cube cannot be paired without it.");
+        // A GitHub failure with no earlier snapshot (first poll after a restart, rate limit, revoked
+        // installation) must not stop the whole state: GitHub shows empty with `sources.github = error`,
+        // and Bluebox keeps updating.
+        var githubData = Current(github) ?? NoGitHub;
         var dynatraceData = dynatrace is null ? null : Current(dynatrace);
 
         var investigations = ProjectInvestigations(bluebox, blueboxData, inputs.AwaySince);

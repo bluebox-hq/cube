@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Cube.Core.Projection;
 using Cube.Core.Sources;
 using Cube.Functions.Infrastructure;
@@ -6,10 +7,16 @@ using Microsoft.Extensions.Logging;
 
 namespace Cube.Functions.Functions;
 
-/// <summary>One poll cycle for one device: read sources, project, write the twin if it changed.</summary>
+/// <summary>
+/// One poll cycle for one device: read sources, project, write the twin if it changed. The last good
+/// snapshot of every source is kept per device (contracts/sources.md: "last good state kept with its
+/// timestamp"), in memory: a restarted host starts without it and shows the source as failed until it answers.
+/// </summary>
 public sealed class Refresh(SourceFactory sources, TwinWriter twin, ILogger<Refresh> log)
 {
     private static readonly TimeSpan InvestigationsWindow = TimeSpan.FromDays(30);
+
+    private readonly ConcurrentDictionary<(string DeviceId, string Source), (object Value, DateTimeOffset At)> lastGood = new();
 
     public async Task RunAsync(DeviceRecord device, CancellationToken ct)
     {
@@ -53,14 +60,18 @@ public sealed class Refresh(SourceFactory sources, TwinWriter twin, ILogger<Refr
     private async Task<SourceResult<T>> Poll<T>(DeviceRecord device, DateTimeOffset now, Func<Task<T>> read, string name, CancellationToken ct)
         where T : class
     {
+        var key = (device.DeviceId, name);
         try
         {
-            return SourceResult.Ok(await read(), now);
+            var value = await read();
+            lastGood[key] = (value, now);
+            return SourceResult.Ok(value, now);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            log.LogWarning(e, "{Source} poll failed for {DeviceId}", name, device.DeviceId);
-            return SourceResult.Failed<T>();
+            var last = lastGood.TryGetValue(key, out var entry) ? entry : default;
+            log.LogWarning(e, "{Source} poll failed for {DeviceId} ({Error}); last good read {LastOkAt}", name, device.DeviceId, e.GetType().Name, last.Value is null ? "none" : last.At.ToString("O"));
+            return last.Value is T previous ? SourceResult.Failed(last.At, previous) : SourceResult.Failed<T>();
         }
     }
 }

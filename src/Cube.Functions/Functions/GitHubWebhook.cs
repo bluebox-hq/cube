@@ -41,7 +41,14 @@ public sealed class GitHubWebhook(SecretClient secrets, DeviceStore store, Refre
         var devices = await store.ListByInstallationAsync(idElement.GetInt64(), ct);
         foreach (var device in devices)
         {
-            await refresh.RunAsync(device, ct);
+            try
+            {
+                await refresh.RunAsync(device, ct);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                log.LogError(e, "Refresh after {Event} failed for {DeviceId}", eventName, device.DeviceId);
+            }
         }
 
         log.LogInformation("{Event} → refreshed {Count} cube(s)", eventName, devices.Count);
