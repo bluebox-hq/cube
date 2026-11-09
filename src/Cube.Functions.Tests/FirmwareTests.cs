@@ -234,6 +234,14 @@ public sealed class FirmwareFunctionsTests
     }
 
     [Fact]
+    public async Task Check_accepts_a_current_version_without_the_v_prefix()
+    {
+        var result = await Functions(new FakeReleases(FakeReleases.Release("v0.11.0", prerelease: true))).Check(Request("?current=0.11.0&channel=prerelease"), DeviceId, TestContext.Current.CancellationToken);
+
+        Assert.IsType<NoContentResult>(result);
+    }
+
+    [Fact]
     public async Task Check_defaults_to_the_stable_channel()
     {
         var result = await Functions(new FakeReleases(FakeReleases.Release("v0.11.0", prerelease: true))).Check(Request("?current=v0.10.0"), DeviceId, TestContext.Current.CancellationToken);
@@ -364,6 +372,25 @@ public sealed class GitHubReleaseClientTests
         Assert.Equal("https://api.github.com/repos/pawel-siwek/bluebox-cube/releases?per_page=50", request.RequestUri!.ToString());
         Assert.Equal("Bearer", request.Headers.Authorization?.Scheme);
         Assert.Equal("installation-token", request.Headers.Authorization?.Parameter);
+    }
+
+    [Fact]
+    public async Task Tags_without_the_v_prefix_are_not_releases()
+    {
+        var handler = new Handler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("""
+                [
+                  {"tag_name":"0.12.0","draft":false,"prerelease":false,"body":null,"assets":[{"id":8,"name":"bluebox-cube-0.12.0-app.bin","size":1024,"digest":"sha256:ab"}]},
+                  {"tag_name":"V0.12.0","draft":false,"prerelease":false,"body":null,"assets":[{"id":9,"name":"bluebox-cube-V0.12.0-app.bin","size":1024,"digest":"sha256:ab"}]},
+                  {"tag_name":"v0.11.0","draft":false,"prerelease":false,"body":null,"assets":[{"id":7,"name":"bluebox-cube-v0.11.0-app.bin","size":1024,"digest":"sha256:ab"}]}
+                ]
+                """, Encoding.UTF8, "application/json"),
+        });
+
+        var releases = await Client(handler).ListAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal("v0.11.0", Assert.Single(releases).Tag);
     }
 
     [Fact]

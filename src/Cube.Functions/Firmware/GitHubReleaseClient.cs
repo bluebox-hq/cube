@@ -15,7 +15,7 @@ public sealed record FirmwareRelease(string Tag, FirmwareVersion Version, bool P
 /// <summary>Published releases of the firmware repository and their assets.</summary>
 public interface IFirmwareReleases
 {
-    /// <summary>Published (not draft) releases whose tag is a version; any order.</summary>
+    /// <summary>Published (not draft) releases whose tag is a <c>v</c>-prefixed version; any order.</summary>
     Task<IReadOnlyList<FirmwareRelease>> ListAsync(CancellationToken ct);
 
     /// <summary>Starts downloading an asset; the caller reads the body as a stream and disposes the response.</summary>
@@ -66,7 +66,8 @@ public sealed partial class GitHubReleaseClient(IHttpClientFactory httpFactory, 
         var result = new List<FirmwareRelease>();
         foreach (var r in releases)
         {
-            var version = FirmwareVersion.Parse(r.TagName);
+            // Release tags carry the "v" (contracts/firmware.md, the image route); prefix-free parsing is only for the cube's own version.
+            var version = r.TagName is not null && r.TagName.StartsWith('v') ? FirmwareVersion.Parse(r.TagName) : null;
             if (r.Draft || version is null || !version.IsRelease || r.TagName is null)
             {
                 continue;
