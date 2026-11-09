@@ -47,20 +47,20 @@ public sealed class TwinWriter(RegistryManager registry, ServiceClient service, 
     public static TwinCollection DesiredPatch(string cubeJson) => new($"{{\"cube\":{cubeJson}}}");
 
     /// <summary>
-    /// The desired-properties patch for <paramref name="state"/>. A twin patch merges, so a section the
-    /// state leaves out would stay on the device as it was: `agents` (ADR 0007) is sent as null then, which
-    /// removes it.
+    /// The desired-properties patch for <paramref name="state"/>. A twin patch merges, so anything the state
+    /// leaves out would stay on the device as it was: `agents` (ADR 0007) is sent as null when absent, which
+    /// removes it, and `ValueKind` is always sent as null, which removes the leftover of twins written before
+    /// the patch was fixed (<c>{"ValueKind":1}</c>) that the schema's additionalProperties: false rejects.
     /// </summary>
     public static string PatchJson(CubeState state)
     {
-        var json = CubeStateJson.Serialize(state);
-        if (state.Agents is not null)
+        var node = System.Text.Json.Nodes.JsonNode.Parse(CubeStateJson.Serialize(state))!.AsObject();
+        if (state.Agents is null)
         {
-            return json;
+            node["agents"] = null;
         }
 
-        var node = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
-        node["agents"] = null;
+        node["ValueKind"] = null;
         return node.ToJsonString();
     }
 
