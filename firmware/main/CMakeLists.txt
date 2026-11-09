@@ -18,6 +18,7 @@ idf_component_register(
         "hw/sound.c"
         "ui/theme.c"
         "ui/logo.c"
+        "ui/github_mark.c"
         "ui/widgets.c"
         "ui/screens.c"
         "ui/rotate.c"

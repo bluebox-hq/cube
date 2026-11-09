@@ -52,9 +52,10 @@ screen_t screen_offline(lv_obj_t *parent, time_t last_update, time_t now, const 
 // "All quiet": black, a cloud outline and rising z's. `scene` is the drawing that ui.c nudges
 // every minute against burn-in.
 screen_t screen_sleep(lv_obj_t *parent);
-// No screen has cloud data: a breathing cube sends out radar rings ("Waiting for signals") above a
-// row that says which source answers (BB, GH and, when connected, AI): its context colour when ok,
-// C_RED on an error, C_DIM when not connected.
+// No screen has cloud data: a breathing cube sends out radar rings ("Waiting for signals") above
+// one source at a time, morphing every 2.5 s through Bluebox, GitHub and, when the section exists,
+// Coding agents: its icon, name and status ("ok" in its context colour, "error" in C_RED,
+// "not connected" in C_DIM).
 screen_t screen_waiting(lv_obj_t *parent, const cube_state_t *s);
 
 // Whether a context screen has cloud data to show. Screens without data leave the rotation.
