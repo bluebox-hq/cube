@@ -159,19 +159,29 @@ public sealed partial class FirmwareCatalog(IFirmwareReleases releases, IOptions
             throw new FirmwareReleaseUnusableException($"{SumsAsset} is {asset.Size} bytes");
         }
 
-        using var response = await releases.OpenAssetAsync(asset.Id, null, ct);
-        if (!response.IsSuccessStatusCode)
-        {
-            throw new FirmwareSourceException($"GitHub answered {(int)response.StatusCode} for {SumsAsset}");
-        }
-
-        await using var body = await response.Content.ReadAsStreamAsync(ct);
+        // HttpClient.Timeout ends with the headers; this deadline covers the body too.
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(options.Value.GitHubTimeout);
         var buffer = new byte[MaxSumsBytes + 1];
         var read = 0;
-        int n;
-        while (read < buffer.Length && (n = await body.ReadAsync(buffer.AsMemory(read), ct)) > 0)
+        try
         {
-            read += n;
+            using var response = await releases.OpenAssetAsync(asset.Id, null, deadline.Token);
+            if (!response.IsSuccessStatusCode)
+            {
+                throw new FirmwareSourceException($"GitHub answered {(int)response.StatusCode} for {SumsAsset}");
+            }
+
+            await using var body = await response.Content.ReadAsStreamAsync(deadline.Token);
+            int n;
+            while (read < buffer.Length && (n = await body.ReadAsync(buffer.AsMemory(read), deadline.Token)) > 0)
+            {
+                read += n;
+            }
+        }
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested && !ct.IsCancellationRequested)
+        {
+            throw new FirmwareSourceException($"GitHub did not send {SumsAsset} within {options.Value.GitHubTimeout}");
         }
 
         if (read > MaxSumsBytes)

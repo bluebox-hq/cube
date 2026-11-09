@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Cube.Functions.Firmware;
 
@@ -16,7 +17,7 @@ namespace Cube.Functions.Firmware;
 /// its device key, as in <see cref="DeviceHello"/>; it never sees a GitHub token. The image is streamed from
 /// GitHub to the cube, never held in memory as a whole.
 /// </summary>
-public sealed class FirmwareFunctions(IDeviceRecords devices, FirmwareCatalog catalog, IFirmwareReleases releases, ILogger<FirmwareFunctions> log)
+public sealed class FirmwareFunctions(IDeviceRecords devices, FirmwareCatalog catalog, IFirmwareReleases releases, IOptions<FirmwareOptions> options, ILogger<FirmwareFunctions> log)
 {
     public const string KeyHeader = "X-Cube-Key";
 
@@ -74,49 +75,83 @@ public sealed class FirmwareFunctions(IDeviceRecords devices, FirmwareCatalog ca
                 return Error(HttpStatusCode.NotFound, "no such release");
             }
 
-            string? range = request.Headers.Range;
-            using var upstream = await releases.OpenAssetAsync(offer.AssetId, range, ct);
-            if (upstream.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable)
+            // HttpClient.Timeout ends with the headers; this deadline covers the whole transfer, body included.
+            using var transfer = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            transfer.CancelAfter(options.Value.ImageTimeout);
+            try
             {
-                return Error(HttpStatusCode.RequestedRangeNotSatisfiable, "range not satisfiable");
+                return await SendAsync(request, offer, deviceId, transfer.Token);
             }
-
-            if (upstream.StatusCode is not (HttpStatusCode.OK or HttpStatusCode.PartialContent))
+            catch (OperationCanceledException) when (transfer.IsCancellationRequested && !ct.IsCancellationRequested)
             {
-                throw new FirmwareSourceException($"GitHub answered {(int)upstream.StatusCode} for {FirmwareCatalog.AppAssetName(offer.Version)}");
+                throw new FirmwareSourceException($"{FirmwareCatalog.AppAssetName(offer.Version)} took longer than {options.Value.ImageTimeout}");
             }
-
-            var length = upstream.Content.Headers.ContentLength;
-            var partial = upstream.StatusCode == HttpStatusCode.PartialContent;
-            if (!partial && length is not null && length != offer.Size)
-            {
-                throw new FirmwareReleaseUnusableException($"GitHub sends {length} bytes for {offer.Version}, the release lists {offer.Size}");
-            }
-
-            var response = request.HttpContext.Response;
-            response.StatusCode = (int)upstream.StatusCode;
-            response.ContentType = "application/octet-stream";
-            response.ContentLength = length ?? (partial ? null : offer.Size);
-            response.Headers.CacheControl = "no-store";
-            if (partial && upstream.Content.Headers.ContentRange is { } contentRange)
-            {
-                response.Headers.ContentRange = contentRange.ToString();
-            }
-
-            await CopyAsync(upstream, response, offer, partial, deviceId, ct);
-            return new EmptyResult();
         }, ct);
     }
 
+    private async Task<IActionResult> SendAsync(HttpRequest request, FirmwareOffer offer, string deviceId, CancellationToken ct)
+    {
+        string? range = request.Headers.Range;
+        using var upstream = await releases.OpenAssetAsync(offer.AssetId, range, ct);
+        if (upstream.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable)
+        {
+            return Error(HttpStatusCode.RequestedRangeNotSatisfiable, "range not satisfiable");
+        }
+
+        if (upstream.StatusCode is not (HttpStatusCode.OK or HttpStatusCode.PartialContent))
+        {
+            throw new FirmwareSourceException($"GitHub answered {(int)upstream.StatusCode} for {FirmwareCatalog.AppAssetName(offer.Version)}");
+        }
+
+        var length = upstream.Content.Headers.ContentLength;
+        var partial = upstream.StatusCode == HttpStatusCode.PartialContent;
+        if (!partial && length is not null && length != offer.Size)
+        {
+            throw new FirmwareReleaseUnusableException($"GitHub sends {length} bytes for {offer.Version}, the release lists {offer.Size}");
+        }
+
+        var response = request.HttpContext.Response;
+        response.StatusCode = (int)upstream.StatusCode;
+        response.ContentType = "application/octet-stream";
+        response.ContentLength = length ?? (partial ? null : offer.Size);
+        response.Headers.CacheControl = "no-store";
+        if (partial && upstream.Content.Headers.ContentRange is { } contentRange)
+        {
+            response.Headers.ContentRange = contentRange.ToString();
+        }
+
+        await CopyAsync(upstream, response, offer, partial, deviceId, ct);
+        return new EmptyResult();
+    }
+
+    /// <summary>Copies the image to the cube; <paramref name="ct"/> carries the transfer deadline, each read from GitHub also has an idle deadline.</summary>
     private async Task CopyAsync(HttpResponseMessage upstream, HttpResponse response, FirmwareOffer offer, bool partial, string deviceId, CancellationToken ct)
     {
+        var idleTimeout = options.Value.ImageIdleTimeout;
+        using var idle = CancellationTokenSource.CreateLinkedTokenSource(ct);
         await using var source = await upstream.Content.ReadAsStreamAsync(ct);
         using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var buffer = new byte[16 * 1024];
         long total = 0;
-        int n;
-        while ((n = await source.ReadAsync(buffer, ct)) > 0)
+        while (true)
         {
+            int n;
+            idle.CancelAfter(idleTimeout);
+            try
+            {
+                n = await source.ReadAsync(buffer, idle.Token);
+            }
+            catch (OperationCanceledException) when (idle.IsCancellationRequested && !ct.IsCancellationRequested)
+            {
+                throw new FirmwareSourceException($"GitHub sent nothing of {FirmwareCatalog.AppAssetName(offer.Version)} for {idleTimeout} after {total} bytes");
+            }
+
+            idle.CancelAfter(Timeout.InfiniteTimeSpan);
+            if (n == 0)
+            {
+                break;
+            }
+
             total += n;
             if (total > offer.Size)
             {

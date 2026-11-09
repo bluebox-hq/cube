@@ -157,8 +157,19 @@ public sealed class FirmwareCatalogTests
         Assert.Equal(1, fake.SumsDownloads);
     }
 
-    internal static FirmwareCatalog Catalog(IFirmwareReleases releases, TimeProvider? time = null) =>
-        new(releases, Options.Create(new FirmwareOptions()), time ?? new ManualTime(), NullLogger<FirmwareCatalog>.Instance);
+    [Fact]
+    public async Task Sums_that_github_never_finishes_sending_time_out()
+    {
+        var fake = new FakeReleases(FakeReleases.Release("v0.10.0", prerelease: true)) { SumsBody = () => new BrokenStream(BrokenStream.Mode.Stall) };
+        using var catalog = Catalog(fake, options: new FirmwareOptions { GitHubTimeout = TimeSpan.FromMilliseconds(200) });
+
+        var check = catalog.LatestAsync(null, FirmwareChannel.Prerelease, TestContext.Current.CancellationToken);
+
+        await Assert.ThrowsAsync<FirmwareSourceException>(() => check.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+    }
+
+    internal static FirmwareCatalog Catalog(IFirmwareReleases releases, TimeProvider? time = null, FirmwareOptions? options = null) =>
+        new(releases, Options.Create(options ?? new FirmwareOptions()), time ?? new ManualTime(), NullLogger<FirmwareCatalog>.Instance);
 
     internal static string Sha(char c) => new(char.ToLowerInvariant(c), 64);
 }
@@ -277,7 +288,7 @@ public sealed class FirmwareFunctionsTests
     [Fact]
     public async Task Image_that_github_drops_before_the_first_byte_is_a_json_502()
     {
-        var fake = new FakeReleases(FakeReleases.Release("v0.11.0", prerelease: true)) { ImageBody = () => new BrokenStream(stall: false) };
+        var fake = new FakeReleases(FakeReleases.Release("v0.11.0", prerelease: true)) { ImageBody = () => new BrokenStream(BrokenStream.Mode.Drop) };
         var request = Request();
 
         var result = await Functions(fake).Image(request, DeviceId, "v0.11.0", TestContext.Current.CancellationToken);
@@ -288,6 +299,30 @@ public sealed class FirmwareFunctionsTests
         Assert.Null(response.ContentLength);
         Assert.False(response.Headers.ContainsKey("Cache-Control"));
         Assert.Equal(0, response.Body.Length);
+    }
+
+    [Fact]
+    public async Task Image_that_github_stops_sending_times_out()
+    {
+        var fake = new FakeReleases(FakeReleases.Release("v0.11.0", prerelease: true)) { ImageBody = () => new BrokenStream(BrokenStream.Mode.Stall) };
+        var request = Request();
+        var options = new FirmwareOptions { ImageIdleTimeout = TimeSpan.FromMilliseconds(200) };
+
+        var download = Functions(fake, options: options).Image(request, DeviceId, "v0.11.0", TestContext.Current.CancellationToken);
+
+        Assert.Equal(502, Status(await download.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken)));
+    }
+
+    [Fact]
+    public async Task Image_that_github_trickles_is_cut_at_the_transfer_deadline()
+    {
+        var fake = new FakeReleases(FakeReleases.Release("v0.11.0", prerelease: true)) { ImageBody = () => new BrokenStream(BrokenStream.Mode.Trickle) };
+        var request = Request();
+        var options = new FirmwareOptions { ImageIdleTimeout = TimeSpan.FromSeconds(5), ImageTimeout = TimeSpan.FromMilliseconds(300) };
+
+        var download = Functions(fake, options: options).Image(request, DeviceId, "v0.11.0", TestContext.Current.CancellationToken);
+
+        Assert.Equal(502, Status(await download.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken)));
     }
 
     [Fact]
@@ -327,10 +362,11 @@ public sealed class FirmwareFunctionsTests
         Assert.Equal(0, fake.ImageDownloads);
     }
 
-    private static FirmwareFunctions Functions(FakeReleases releases, DeviceRecord? device = null)
+    private static FirmwareFunctions Functions(FakeReleases releases, DeviceRecord? device = null, FirmwareOptions? options = null)
     {
         device ??= new DeviceRecord { RowKey = DeviceId, HubRegistered = true, KeyHash = DeviceHello.Hash(Key) };
-        return new FirmwareFunctions(new FakeDevices(device), FirmwareCatalogTests.Catalog(releases), releases, NullLogger<FirmwareFunctions>.Instance);
+        options ??= new FirmwareOptions();
+        return new FirmwareFunctions(new FakeDevices(device), FirmwareCatalogTests.Catalog(releases, options: options), releases, Options.Create(options), NullLogger<FirmwareFunctions>.Instance);
     }
 
     private static HttpRequest Request(string query = "?current=v0.10.0&channel=prerelease", string? key = "")
@@ -435,6 +471,17 @@ public sealed class GitHubReleaseClientTests
     }
 
     [Fact]
+    public async Task Release_list_that_github_never_finishes_sending_times_out()
+    {
+        var handler = new Handler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new BrokenStream(BrokenStream.Mode.Stall)) });
+        var client = new GitHubReleaseClient(new Factory(handler), Options.Create(new FirmwareOptions { GitHubTimeout = TimeSpan.FromMilliseconds(200) }), _ => Task.FromResult("t"));
+
+        var list = client.ListAsync(TestContext.Current.CancellationToken);
+
+        await Assert.ThrowsAsync<FirmwareSourceException>(() => list.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task Tags_without_the_v_prefix_are_not_releases()
     {
         var handler = new Handler(_ => new HttpResponseMessage(HttpStatusCode.OK)
@@ -532,6 +579,9 @@ internal sealed class FakeReleases(params FirmwareRelease[] releases) : IFirmwar
     /// <summary>Replaces the image body (full downloads only); its length is still announced as the image's.</summary>
     public Func<Stream>? ImageBody { get; init; }
 
+    /// <summary>Replaces the SHA256SUMS body.</summary>
+    public Func<Stream>? SumsBody { get; init; }
+
     public static byte[] Image(string tag) => Encoding.ASCII.GetBytes(string.Concat(Enumerable.Repeat($"image {tag};", 200)));
 
     public static FirmwareRelease Release(string tag, bool prerelease, bool app = true)
@@ -568,6 +618,11 @@ internal sealed class FakeReleases(params FirmwareRelease[] releases) : IFirmwar
             if (asset.Name == FirmwareCatalog.SumsAsset)
             {
                 SumsDownloads++;
+                if (SumsBody is not null)
+                {
+                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(SumsBody()) });
+                }
+
                 var text = $"{new string('0', 64)}  ./bluebox-cube-{release.Tag}.bin\n{Sha(release.Tag)}  ./{FirmwareCatalog.AppAssetName(release.Tag)}\n";
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(text) });
             }
@@ -599,9 +654,16 @@ internal sealed class FakeReleases(params FirmwareRelease[] releases) : IFirmwar
     private static string Hex(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
 }
 
-/// <summary>A body GitHub never delivers: the first read either fails as a dropped connection or stalls until cancelled.</summary>
-internal sealed class BrokenStream(bool stall) : Stream
+/// <summary>A body GitHub does not deliver: dropped on the first read, stalled until cancelled, or one byte every 20 ms.</summary>
+internal sealed class BrokenStream(BrokenStream.Mode mode) : Stream
 {
+    public enum Mode
+    {
+        Drop,
+        Stall,
+        Trickle,
+    }
+
     public override bool CanRead => true;
 
     public override bool CanSeek => false;
@@ -614,13 +676,18 @@ internal sealed class BrokenStream(bool stall) : Stream
 
     public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
     {
-        if (!stall)
+        switch (mode)
         {
-            throw new IOException("The response ended prematurely.");
+            case Mode.Drop:
+                throw new IOException("The response ended prematurely.");
+            case Mode.Trickle:
+                await Task.Delay(20, cancellationToken);
+                buffer.Span[0] = (byte)'i';
+                return 1;
+            default:
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+                return 0;
         }
-
-        await Task.Delay(Timeout.Infinite, cancellationToken);
-        return 0;
     }
 
     public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>

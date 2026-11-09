@@ -55,17 +55,28 @@ public sealed partial class GitHubReleaseClient(IHttpClientFactory httpFactory, 
     /// </summary>
     public async Task<IReadOnlyList<FirmwareRelease>> ListAsync(CancellationToken ct)
     {
+        // HttpClient.Timeout ends with the headers; the catalog reads this list under a lock, so the whole
+        // list, bodies included, has one deadline.
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(options.Value.GitHubTimeout);
         var result = new List<FirmwareRelease>();
         Uri? next = new(GitHubApi, $"repos/{Repository()}/releases?per_page=100");
-        for (var page = 0; next is not null; page++)
+        try
         {
-            if (page == MaxPages)
+            for (var page = 0; next is not null; page++)
             {
-                log?.LogWarning("{Repository} has more than {Pages} pages of releases; only the newest {Pages} are offered", Repository(), MaxPages, MaxPages);
-                break;
-            }
+                if (page == MaxPages)
+                {
+                    log?.LogWarning("{Repository} has more than {Pages} pages of releases; only the newest {Pages} are offered", Repository(), MaxPages, MaxPages);
+                    break;
+                }
 
-            next = await PageAsync(next, result, ct);
+                next = await PageAsync(next, result, deadline.Token);
+            }
+        }
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested && !ct.IsCancellationRequested)
+        {
+            throw new FirmwareSourceException($"GitHub did not send the release list of {Repository()} within {options.Value.GitHubTimeout}");
         }
 
         return result;

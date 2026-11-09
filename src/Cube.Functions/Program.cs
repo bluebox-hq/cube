@@ -42,6 +42,8 @@ services.AddSingleton<SourceFactory>();
 services.AddSingleton<Refresh>();
 
 // Firmware updates through the cloud (ADR 0006): the cube never sees the GitHub token.
+// Every call reads with ResponseHeadersRead, so this timeout ends with the headers; the bodies have their own
+// deadlines (FirmwareOptions.GitHubTimeout, ImageIdleTimeout, ImageTimeout).
 services.AddHttpClient(GitHubReleaseClient.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(30));
 services.AddSingleton(TimeProvider.System);
 services.AddSingleton<IDeviceRecords>(sp => sp.GetRequiredService<DeviceStore>());

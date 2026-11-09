@@ -82,6 +82,21 @@ public sealed class FirmwareOptions
     public long InstallationId { get; set; }
 
     public TimeSpan CacheFor { get; set; } = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// Deadline for reading the whole release list (every page) and a SHA256SUMS, body included:
+    /// <c>HttpClient.Timeout</c> stops at the headers, and the release list is read under a lock.
+    /// </summary>
+    public TimeSpan GitHubTimeout { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>Longest wait for the next bytes of an image from GitHub.</summary>
+    public TimeSpan ImageIdleTimeout { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// Deadline for one image download, GitHub to cube. 10 minutes for at most 6 MB is 10 KB/s on average,
+    /// well under what a cube on Wi-Fi writes to flash; a cube that is cut off resumes with <c>Range</c>.
+    /// </summary>
+    public TimeSpan ImageTimeout { get; set; } = TimeSpan.FromMinutes(10);
 }
 
 public sealed class PairingOptions
