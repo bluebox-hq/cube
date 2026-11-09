@@ -395,7 +395,7 @@ const SCREEN_NAME = {empty: 'waiting', prs: 'pull requests', setup_wifi: 'Wi-Fi 
 const SRC_TEXT = {ok: 'ok', error: 'error', not_connected: 'not connected'};
 
 function renderHero(s) {
-  const id = s.screen || '', ctx = CTX[id] || 'bb', scr = $('miniscreen');
+  const id = s.screen || '', ctx = CTX[id] || s.context || 'bb', scr = $('miniscreen');
   scr.className = 'screen' + (ctx === 'bb' ? '' : ' ' + ctx) + (RADAR.includes(id) ? ' radar' : '');
   $('minictx').textContent = s.demo ? 'Demo' : CTX_NAME[ctx];
   const label = SCREEN_NAME[id] || id.replace(/_/g, ' ') || '-';

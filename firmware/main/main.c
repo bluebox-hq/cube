@@ -601,6 +601,7 @@ static void panel_status(cJSON *o)
     cJSON_AddBoolToObject(o, "wifi", s_wifi_up);
     cJSON_AddBoolToObject(o, "iothub", s_hub_up);
     cJSON_AddStringToObject(o, "screen", ui_screen_id());
+    cJSON_AddStringToObject(o, "context", ui_context_id());
     cJSON_AddBoolToObject(o, "demo", s_demo);
     cJSON_AddStringToObject(o, "orientation", motion_orientation_name(motion_orientation()));
     cJSON_AddNumberToObject(o, "gravityQuarter", motion_gravity_quarter());
