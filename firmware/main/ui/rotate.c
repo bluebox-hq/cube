@@ -59,8 +59,8 @@ void ui_rotate_display(lv_display_t *disp, int quarter_turns)
     s_buf_size = disp->buf_1->data_size;
     s_buf = heap_caps_malloc(s_buf_size, MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA | MALLOC_CAP_8BIT);
     if (s_buf) {
-        ESP_LOGI(TAG, "flush buffer: %u bytes of DMA memory, largest block left %u", (unsigned)s_buf_size,
-                 (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_DMA));
+        size_t left = heap_caps_get_largest_free_block(MALLOC_CAP_DMA);
+        ESP_LOGI(TAG, "flush buffer: %u DMA bytes, largest free %u", (unsigned)s_buf_size, (unsigned)left);
     } else {
         ESP_LOGW(TAG, "no DMA memory for the flush buffer; using PSRAM, frames may be lost");
         s_buf = heap_caps_aligned_alloc(64, s_buf_size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
