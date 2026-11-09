@@ -6,9 +6,30 @@
 #define LIST_W 340
 #define ROW_H 52
 
+static int list_height(int y)
+{
+    return SCREEN_H - y - 60;
+}
+
+int widget_list_rows(int y)
+{
+    int rows = list_height(y) / ROW_H;
+    return rows > 0 ? rows : 0;
+}
+
+// A label that stays on one line and ends in "..." when the text is wider. LVGL only
+// truncates a label with a fixed height; with the default content height it wraps.
+static lv_obj_t *one_line(lv_obj_t *parent, const char *text, const lv_font_t *font, uint32_t color, int w)
+{
+    lv_obj_t *l = theme_label(parent, text, font, color);
+    lv_obj_set_size(l, w, lv_font_get_line_height(font));
+    lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_DOTS);
+    return l;
+}
+
 lv_obj_t *widget_list(lv_obj_t *parent, int y)
 {
-    lv_obj_t *list = theme_box(parent, LIST_X, y, LIST_W, SCREEN_H - y - 60);
+    lv_obj_t *list = theme_box(parent, LIST_X, y, LIST_W, list_height(y));
     lv_obj_set_flex_flow(list, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(list, 0, 0);
     return list;
@@ -55,14 +76,10 @@ lv_obj_t *widget_row(lv_obj_t *list, const widget_row_t *r, lv_event_cb_t on_cli
     }
     int text_w = LIST_W - x - right_w;
     bool two = r->sub && r->sub[0];
-    lv_obj_t *title = theme_label(row, r->title, two ? F_16 : F_18, C_TEXT);
-    lv_obj_set_width(title, text_w);
-    lv_label_set_long_mode(title, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_t *title = one_line(row, r->title, two ? F_16 : F_18, C_TEXT, text_w);
     lv_obj_set_pos(title, x, two ? 7 : (ROW_H - 18) / 2);
     if (two) {
-        lv_obj_t *sub = theme_label(row, r->sub, F_12, C_MUTED);
-        lv_obj_set_width(sub, text_w);
-        lv_label_set_long_mode(sub, LV_LABEL_LONG_MODE_DOTS);
+        lv_obj_t *sub = one_line(row, r->sub, F_12, C_MUTED, text_w);
         lv_obj_set_pos(sub, x, 29);
     }
     return row;

@@ -339,9 +339,14 @@ bool cube_state_parse_obj(const cJSON *root, cube_state_t *out)
         if (st == CS_SECTION_OK) {
             counter(att, "services", &out->environment.attention_services.n,
                 &out->environment.attention_services.of);
-            counter(att, "entities", &out->environment.attention_entities.n,
-                &out->environment.attention_entities.of);
-            out->environment.kubernetes = num(att, "kubernetes", 0);
+            // The Bluebox-only tier (basis `bluebox_services`) has services but no entities.
+            if (cJSON_IsObject(cJSON_GetObjectItemCaseSensitive(att, "entities"))) {
+                counter(att, "entities", &out->environment.attention_entities.n,
+                    &out->environment.attention_entities.of);
+            } else {
+                out->environment.attention_entities.state = CS_SECTION_MISSING;
+            }
+            out->environment.kubernetes = num(att, "kubernetes", -1);
         }
         const cJSON *tr = cJSON_GetObjectItemCaseSensitive(env, "traffic");
         out->environment.traffic.state = section(tr, &r);

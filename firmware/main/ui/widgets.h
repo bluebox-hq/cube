@@ -17,6 +17,8 @@ typedef struct {
 
 // List column of the design: x 63, width 340, rows 52 px with hairlines.
 lv_obj_t *widget_list(lv_obj_t *parent, int y);
+// Rows that fit in a list starting at `y` without running into the footer or off the round edge.
+int widget_list_rows(int y);
 lv_obj_t *widget_row(lv_obj_t *list, const widget_row_t *r, lv_event_cb_t on_click, void *user_data);
 
 // Rounded surface card.

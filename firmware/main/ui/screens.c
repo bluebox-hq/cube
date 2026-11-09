@@ -408,7 +408,8 @@ screen_t screen_investigations(lv_obj_t *parent, const cube_state_t *s, time_t n
         theme_center(sc.root, "Quiet day - nothing under investigation", F_16, C_MUTED, 220);
     } else {
         lv_obj_t *list = widget_list(sc.root, 104);
-        for (int i = 0; i < inv->count; i++) {
+        int rows = widget_list_rows(104);
+        for (int i = 0; i < inv->count && i < rows; i++) {
             const cs_investigation_t *it = &inv->items[i];
             char sub[96], ag[16];
             age(it->updated_at, now, ag, sizeof(ag));
@@ -489,6 +490,8 @@ screen_t screen_findings(lv_obj_t *parent, const cube_state_t *s, time_t now)
             lv_obj_align(a, LV_ALIGN_BOTTOM_RIGHT, -14, -12);
         }
         y = 246;
+    } else if (f->count == 0) {
+        theme_center(sc.root, "No open findings", F_16, C_MUTED, 220);
     }
     lv_obj_t *list = widget_list(sc.root, y);
     int rows = f->has_featured ? 2 : 4;
@@ -577,13 +580,17 @@ screen_t screen_environment(lv_obj_t *parent, const cube_state_t *s, time_t now)
     }
 
     if (att_ok) {
-        snprintf(
-            buf, sizeof(buf), "%d of %d need attention", e->attention_entities.n, e->attention_entities.of);
-        kv(sc.root, 150, "Entities", buf, e->attention_entities.n ? C_AMBER : C_TEXT);
+        if (e->attention_entities.state == CS_SECTION_OK) {
+            snprintf(buf, sizeof(buf), "%d of %d need attention", e->attention_entities.n,
+                e->attention_entities.of);
+            kv(sc.root, 150, "Entities", buf, e->attention_entities.n ? C_AMBER : C_TEXT);
+        }
         snprintf(buf, sizeof(buf), "%d of %d", e->attention_services.n, e->attention_services.of);
         kv(sc.root, 176, "Services", buf, e->attention_services.n ? C_AMBER : C_TEXT);
-        snprintf(buf, sizeof(buf), "%d", e->kubernetes);
-        kv(sc.root, 202, "Kubernetes", buf, C_TEXT);
+        if (e->kubernetes >= 0) {
+            snprintf(buf, sizeof(buf), "%d", e->kubernetes);
+            kv(sc.root, 202, "Kubernetes", buf, C_TEXT);
+        }
     } else {
         kv(sc.root, 176, "Entities", "needs Dynatrace", C_DIM);
     }
@@ -660,8 +667,9 @@ screen_t screen_prs(lv_obj_t *parent, const cube_state_t *s, lv_event_cb_t on_ro
         theme_center(sc.root, "No open pull requests", F_16, C_MUTED, 220);
     } else {
         lv_obj_t *list = widget_list(sc.root, 96);
+        int rows = widget_list_rows(96);
         bool any_ready = false;
-        for (int i = 0; i < s->github.pr_count; i++) {
+        for (int i = 0; i < s->github.pr_count && i < rows; i++) {
             const cs_pr_t *pr = &s->github.prs[i];
             char repo[CS_SHORT], sub[128];
             short_repo(pr->repo, repo, sizeof(repo));
@@ -763,7 +771,8 @@ screen_t screen_issues(lv_obj_t *parent, const cube_state_t *s, time_t now)
         theme_center(sc.root, "Nothing assigned to you", F_16, C_MUTED, 220);
     } else {
         lv_obj_t *list = widget_list(sc.root, 96);
-        for (int i = 0; i < s->github.issue_count; i++) {
+        int rows = widget_list_rows(96);
+        for (int i = 0; i < s->github.issue_count && i < rows; i++) {
             const cs_issue_t *it = &s->github.issues[i];
             char repo[CS_SHORT], sub[128], ag[16];
             short_repo(it->repo, repo, sizeof(repo));

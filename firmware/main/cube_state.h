@@ -138,7 +138,7 @@ typedef struct {
 
     struct {
         cs_counter_t attention_services, attention_entities;
-        int kubernetes;
+        int kubernetes; // -1 when the twin does not carry it (Bluebox-only tier)
         struct {
             cs_section_state_t state;
             int requests_per_min;
