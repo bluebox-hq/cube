@@ -208,16 +208,36 @@ static void x_exec(void *var, int32_t v)
     lv_obj_set_x(var, v);
 }
 
+// The screen on its way out. It is deleted when its slide completes, or at once by the next
+// slide or by widget_slide_settle(), so it is never left behind: lv_anim_start() removes an
+// earlier animation with the same var and exec_cb (lv_anim.c, remove_concurrent_anims), which
+// used to drop the completed callback that deleted it.
+static lv_obj_t *s_leaving;
+
 static void delete_old(lv_anim_t *a)
 {
     lv_obj_t *old = lv_anim_get_user_data(a);
-    if (old) {
+    if (old && old == s_leaving) {
+        s_leaving = NULL;
         lv_obj_delete(old);
+    }
+}
+
+void widget_slide_settle(void)
+{
+    lv_obj_t *old = s_leaving;
+    s_leaving = NULL;
+    if (old) {
+        lv_obj_delete(old); // also removes its slide animation
     }
 }
 
 void widget_slide_in(lv_obj_t *fresh, lv_obj_t *old, int direction)
 {
+    if (s_leaving == old || s_leaving == fresh) {
+        s_leaving = NULL; // cannot happen; never delete what we are about to animate
+    }
+    widget_slide_settle();
     int from = direction >= 0 ? SCREEN_W : -SCREEN_W;
     lv_obj_set_x(fresh, from);
     lv_anim_t a;
@@ -231,11 +251,12 @@ void widget_slide_in(lv_obj_t *fresh, lv_obj_t *old, int direction)
     lv_anim_set_completed_cb(&a, delete_old);
     lv_anim_start(&a);
     if (old) {
+        s_leaving = old;
         lv_anim_t b;
         lv_anim_init(&b);
         lv_anim_set_var(&b, old);
-        lv_anim_set_exec_cb(&b, x_exec);
-        lv_anim_set_values(&b, 0, -from);
+        lv_anim_set_exec_cb(&b, x_exec); // replaces a slide-in still running on `old`
+        lv_anim_set_values(&b, lv_obj_get_x(old), -from);
         lv_anim_set_duration(&b, 260);
         lv_anim_set_path_cb(&b, lv_anim_path_ease_out);
         lv_anim_start(&b);

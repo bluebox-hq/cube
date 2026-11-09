@@ -20,6 +20,7 @@ idf_component_register(
         "ui/widgets.c"
         "ui/screens.c"
         "ui/rotate.c"
+        "ui/liveness.c"
         "ui/ui.c"
     INCLUDE_DIRS "."
     EMBED_TXTFILES
