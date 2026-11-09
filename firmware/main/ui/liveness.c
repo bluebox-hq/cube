@@ -37,6 +37,11 @@ typedef struct {
 } freeze_record_t;
 
 static RTC_NOINIT_ATTR freeze_record_t s_record;
+// The checker is allocated statically: a watchdog that could fail to start for lack of heap
+// would be missing exactly when memory is short.
+#define CHECKER_STACK 5120
+static StaticTask_t s_checker_tcb;
+static StackType_t s_checker_stack[CHECKER_STACK];
 static char s_last[256];
 
 static lv_display_t *s_disp;
@@ -68,12 +73,14 @@ static const char *task_state_name(int32_t state)
     }
 }
 
+// Short keys on purpose: the log ring keeps 255 bytes per line, prefix included, and the worst
+// case here (an uptime of years, every counter at its maximum, a 23-character screen id) is
+// about 235; a typical line is about 180.
 static void describe(const freeze_record_t *r, char *out, size_t cap)
 {
     snprintf(out, cap,
-        "UI froze after %lu s on screen \"%s\": rotation %ld (requested %ld), LVGL task %s, "
-        "flush in progress %ld, refresh in progress %ld, pulses %lu, flushes %lu, heap %lu "
-        "(largest DMA block %lu), psram %lu, LVGL stack free %lu",
+        "UI froze up=%lus scr=%s rot=%ld/%ld lvgl=%s flush=%ld refr=%ld pulses=%lu flushes=%lu "
+        "heap=%lu dma=%lu psram=%lu stack=%lu",
         (unsigned long)r->uptime_s, r->screen, (long)r->rotation, (long)r->requested,
         task_state_name(r->lvgl_state), (long)r->flushing, (long)r->rendering, (unsigned long)r->pulses,
         (unsigned long)r->flushes, (unsigned long)r->heap_free, (unsigned long)r->heap_largest_dma,
@@ -137,13 +144,18 @@ void ui_liveness_start(lv_display_t *disp)
         ESP_LOGE(TAG, "previous run: %s", s_last);
     }
     memset(&s_record, 0, sizeof(s_record));
+    // The checker starts first, so a UI that is already stuck in the display lock (and would block
+    // the timer registration below) is still caught: no pulses for the timeout means a restart.
+    // Above the LVGL task (priority 6 in the adapter), so it runs even while that task spins.
+    if (!xTaskCreateStatic(checker, "ui_live", CHECKER_STACK, NULL, 7, s_checker_stack, &s_checker_tcb)) {
+        ESP_LOGE(TAG, "the UI watchdog did not start; a frozen screen will not restart the cube");
+        return;
+    }
     ESP_LOGI(TAG, "reset reason %d; restarting if the UI stops for %d s", (int)esp_reset_reason(),
         UI_LIVENESS_TIMEOUT_S);
     bsp_display_lock((uint32_t)-1);
     lv_timer_create(pulse, PULSE_MS, NULL);
     bsp_display_unlock();
-    // Above the LVGL task (priority 6 in the adapter), so it runs even while that task spins.
-    xTaskCreate(checker, "ui_live", 5120, NULL, 7, NULL);
 }
 
 const char *ui_liveness_last_freeze(void)
