@@ -26,6 +26,19 @@ public sealed class GitHubOptions
 
     /// <summary>Logins whose issues and PRs count as "by Bluebox" (the Bluebox GitHub App bot, typically `bluebox[bot]`).</summary>
     public string[] BlueboxLogins { get; set; } = ["bluebox[bot]"];
+
+    /// <summary>Show the Copilot coding agent's work in the coding agents context (ADR 0007). Off: `copilot = not_connected`.</summary>
+    public bool CopilotDetection { get; set; } = true;
+
+    /// <summary>
+    /// Logins of the Copilot coding agent as author of its pull requests and as issue assignee. GitHub documents
+    /// `copilot-swe-agent[bot]` for assigning issues through REST; `Copilot` is how the agent is shown on github.com.
+    /// Configurable because GitHub does not document the author login of its pull requests.
+    /// </summary>
+    public string[] CopilotLogins { get; set; } = ["Copilot", "copilot-swe-agent[bot]", "copilot-swe-agent"];
+
+    /// <summary>How often the timer re-reads Copilot work; webhooks refresh it at once.</summary>
+    public TimeSpan CopilotPollInterval { get; set; } = TimeSpan.FromMinutes(5);
 }
 
 public sealed class SourcesOptions

@@ -1,0 +1,204 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "& \"$HOME\\.claude\\hooks\\cube-hook.ps1\"",
+            "timeout": 5,
+            "shell": "powershell"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "& \"$HOME\\.claude\\hooks\\cube-hook.ps1\"",
+            "timeout": 5,
+            "shell": "powershell"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "& \"$HOME\\.claude\\hooks\\cube-hook.ps1\"",
+            "timeout": 5,
+            "shell": "powershell"
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "& \"$HOME\\.claude\\hooks\\cube-hook.ps1\"",
+            "timeout": 5,
+            "shell": "powershell"
+          }
+        ]
+      }
+    ],
+    "PermissionDenied": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "& \"$HOME\\.claude\\hooks\\cube-hook.ps1\"",
+            "timeout": 5,
+            "shell": "powershell"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "& \"$HOME\\.claude\\hooks\\cube-hook.ps1\"",
+            "timeout": 5,
+            "shell": "powershell"
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "& \"$HOME\\.claude\\hooks\\cube-hook.ps1\"",
+            "timeout": 5,
+            "shell": "powershell"
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "matcher": "permission_prompt",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "& \"$HOME\\.claude\\hooks\\cube-hook.ps1\" permission_prompt",
+            "timeout": 5,
+            "shell": "powershell"
+          }
+        ]
+      },
+      {
+        "matcher": "elicitation_dialog",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "& \"$HOME\\.claude\\hooks\\cube-hook.ps1\" elicitation_dialog",
+            "timeout": 5,
+            "shell": "powershell"
+          }
+        ]
+      },
+      {
+        "matcher": "elicitation_url_dialog",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "& \"$HOME\\.claude\\hooks\\cube-hook.ps1\" elicitation_url_dialog",
+            "timeout": 5,
+            "shell": "powershell"
+          }
+        ]
+      },
+      {
+        "matcher": "agent_needs_input",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "& \"$HOME\\.claude\\hooks\\cube-hook.ps1\" agent_needs_input",
+            "timeout": 5,
+            "shell": "powershell"
+          }
+        ]
+      },
+      {
+        "matcher": "elicitation_complete",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "& \"$HOME\\.claude\\hooks\\cube-hook.ps1\" elicitation_complete",
+            "timeout": 5,
+            "shell": "powershell"
+          }
+        ]
+      },
+      {
+        "matcher": "elicitation_response",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "& \"$HOME\\.claude\\hooks\\cube-hook.ps1\" elicitation_response",
+            "timeout": 5,
+            "shell": "powershell"
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "& \"$HOME\\.claude\\hooks\\cube-hook.ps1\"",
+            "timeout": 5,
+            "shell": "powershell"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "& \"$HOME\\.claude\\hooks\\cube-hook.ps1\"",
+            "timeout": 5,
+            "shell": "powershell"
+          }
+        ]
+      }
+    ],
+    "StopFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "& \"$HOME\\.claude\\hooks\\cube-hook.ps1\"",
+            "timeout": 5,
+            "shell": "powershell"
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "& \"$HOME\\.claude\\hooks\\cube-hook.ps1\"",
+            "timeout": 5,
+            "shell": "powershell"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -36,6 +36,9 @@ public sealed record CubeState
     public required GitHub GitHub { get; init; }
 
     public Incident? Incident { get; init; }
+
+    /// <summary>Coding agents (ADR 0007); null (omitted) when no agent source is connected.</summary>
+    public Section<Agents>? Agents { get; init; }
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<CubeMode>))]

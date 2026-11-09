@@ -73,6 +73,19 @@ public sealed partial class PairingPage
           <button id="go">Pair</button>
           <p id="out"></p>
         </form>
+        <section id="cc">
+          <h1 style="margin-top:32px">Connect Claude Code</h1>
+          <p>Your Claude Code sessions on the cube: working, waiting for you, done. The hook sends the state, the project folder name and tool names only; never prompts, commands or code.</p>
+          <p id="ccstate"></p>
+          <button id="ccgo" type="button">Connect Claude Code</button>
+          <div id="ccshow" hidden>
+            <label for="cctoken">Hook token (shown once)</label><input id="cctoken" readonly>
+            <label for="ccurl">Events URL</label><input id="ccurl" readonly>
+            <p>Put both in <code>~/.config/bluebox-cube/hook.env</code> as <code>CUBE_HOOK_TOKEN=…</code> and <code>CUBE_HOOK_URL=…</code>, then install the hook from <code>docs/hooks</code>.</p>
+          </div>
+          <button id="ccoff" type="button" hidden style="background:#7F1D1D">Revoke</button>
+          <p id="ccout"></p>
+        </section>
         <script>
         const f=document.getElementById('f'),out=document.getElementById('out'),go=document.getElementById('go');
         const el=id=>document.getElementById(id);
@@ -104,6 +117,18 @@ public sealed partial class PairingPage
             else{out.className='err';out.textContent=j.error||plain(r.ok?500:r.status);go.disabled=false;}
           }catch(err){out.className='err';out.textContent='Could not reach the cloud. Check your connection and try again.';go.disabled=false;}
         });
+        // Connect Claude Code (ADR 0007). The token is shown once and never stored in the page.
+        const cc='/api/agents/claude-code/token',ccout=el('ccout');
+        const ccView=d=>{el('ccstate').textContent=d&&d.connected?'Connected'+(d.lastEventAt?', last event '+new Date(d.lastEventAt).toLocaleString():', no event yet')+'.':'Not connected.';
+          el('ccgo').textContent=d&&d.connected?'Replace the token':'Connect Claude Code';el('ccoff').hidden=!(d&&d.connected);};
+        fetch(cc).then(r=>r.ok?r.json():null).then(ccView).catch(()=>{});
+        const ccSend=async m=>{ccout.className='';ccout.textContent='…';
+          try{const r=await fetch(cc,{method:m,headers:{'X-Cube-Request':'1'},redirect:'manual'});const j=await r.json().catch(()=>({}));
+            if(!r.ok){ccout.className='err';ccout.textContent=j.error||'The cloud refused (HTTP '+r.status+'). Reload and sign in again.';return;}
+            ccout.textContent='';ccView(j);el('ccshow').hidden=!j.token;if(j.token){el('cctoken').value=j.token;el('ccurl').value=j.url;}
+          }catch(err){ccout.className='err';ccout.textContent='Could not reach the cloud.';}};
+        el('ccgo').addEventListener('click',()=>ccSend('POST'));
+        el('ccoff').addEventListener('click',()=>{if(confirm('Revoke the hook token? Claude Code sessions disappear from the cube.'))ccSend('DELETE');});
         </script>
         </body>
         </html>

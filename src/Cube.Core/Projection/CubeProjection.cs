@@ -54,6 +54,7 @@ public static class CubeProjection
             History = ProjectHistory(githubData.History),
             GitHub = gitHub,
             Incident = incident,
+            Agents = AgentsProjection.Project(inputs.Agents, inputs.Now),
         };
     }
 

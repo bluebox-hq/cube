@@ -205,8 +205,8 @@ resource functions 'Microsoft.Web/sites@2023-12-01' = {
   }
 }
 
-// Pairing endpoints sit behind App Service authentication (Entra ID); the device and webhook routes are excluded.
-// Every /api/devices/* route authenticates the cube by its device key in code (devices/hello, firmware, ADR 0006).
+// Pairing endpoints sit behind App Service authentication (Entra ID); the device, webhook and agent-hook routes are excluded.
+// Device routes authenticate the cube by its device key in code; the agent hook uses the owner's token (ADR 0007).
 resource auth 'Microsoft.Web/sites/config@2023-12-01' = {
   parent: functions
   name: 'authsettingsV2'
@@ -214,7 +214,7 @@ resource auth 'Microsoft.Web/sites/config@2023-12-01' = {
     globalValidation: {
       requireAuthentication: true
       unauthenticatedClientAction: 'RedirectToLoginPage'
-      excludedPaths: ['/api/webhooks/github', '/api/pair/start/*', '/api/devices/*']
+      excludedPaths: ['/api/webhooks/github', '/api/pair/start/*', '/api/devices/*', '/api/agents/claude-code/events']
     }
     identityProviders: {
       azureActiveDirectory: {

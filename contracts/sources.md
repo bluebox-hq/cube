@@ -77,3 +77,51 @@ or
 ```
 
 `asOf` is the last successful read, when there was one. The device shows the reason in the screen's empty state; the simulator must render all three.
+
+## Coding agents (ADR 0007)
+
+The `agents` section of the twin. Two sources, both optional; the section is left out when neither is connected.
+
+### Claude Code
+
+| | |
+| --- | --- |
+| Transport | Claude Code [hooks](https://code.claude.com/docs/en/hooks) run `docs/hooks/cube-hook.sh` (or `.ps1`), which posts to `POST /api/agents/claude-code/events` |
+| Auth | `Authorization: Bearer <hook token>`; the token is created with "Connect Claude Code" on the pairing page, shown once, stored as SHA-256 in table `agents` (one row per owner in partition `hookowner` names the only valid token; `hooktoken` indexes hash → owner), replaced or revoked there |
+| Body | `{"event","session","project","tool"?,"notification"?,"kind"?,"at"?}`, strings only, at most 2 KB (`at` = laptop time in ms when the hook fired; the script sends requests in the background, so an event older than the last applied one of its session is dropped); any other field is refused with HTTP 400, so a hook that forwards Claude Code's whole payload stores nothing |
+| Stored | per owner and hashed session id: project folder name, state, tool name or error kind, `since`, `updatedAt` and the last applied `at` (table `agents`, partition `cc-<owner>`, written with optimistic concurrency); rows older than 24 h are deleted when read (with their ETag, so a session refreshed meanwhile stays); revoking the token deletes them all |
+| Twin | written at once when a session starts or stops waiting for the owner, or fails; every other change waits for the poll timer (60 s). The immediate write reuses the last source reads (Copilot included) and never polls. When the section disappears it is sent as `null`, because a twin patch merges |
+
+Event → state:
+
+| Hook event | State | Detail |
+| --- | --- | --- |
+| `SessionStart` (`startup`, `resume`, `clear`, `fork`) | `idle` | |
+| `SessionStart` (`compact`) | unchanged | |
+| `UserPromptSubmit` | `working` | |
+| `PreToolUse` | `working` (`needs_answer` for `AskUserQuestion`) | tool name |
+| `PermissionRequest`, `Notification` `permission_prompt` | `needs_approval` | tool name |
+| `PostToolUse`, `PostToolUseFailure`, `PermissionDenied` | `working` | tool name |
+| `Notification` `elicitation_dialog`, `elicitation_url_dialog`, `agent_needs_input`; `Elicitation` | `needs_answer` | |
+| `Notification` `elicitation_complete`, `elicitation_response` | `working` | |
+| `Notification` `idle_prompt` and the other types | unchanged | |
+| `SubagentStop` | unchanged (refreshes a working session) | |
+| `Stop` | `done` | |
+| `StopFailure` | `failed` | error kind (`rate_limit`, ...) |
+| `SessionEnd` | session removed | |
+
+### GitHub Copilot coding agent
+
+| | |
+| --- | --- |
+| Transport | the GitHub App above: the same webhooks trigger a refresh; the timer re-reads every 5 min (`GitHub__CopilotPollInterval`) |
+| Calls | per repository: `GET /repos/{o}/{r}/pulls?state=all&sort=updated` (one page of 30), `GET /repos/{o}/{r}/issues?state=open&since=<24 h>` (one page of 30), for each open Copilot pull request `GET /repos/{o}/{r}/commits/{sha}/check-runs`, and for each open issue assigned to Copilot `GET /repos/{o}/{r}/issues/{n}/timeline` (its `cross-referenced` pull requests link the issue to Copilot's PR) |
+| Who is Copilot | pull request author or issue assignee in `GitHub__CopilotLogins` (default `Copilot`, `copilot-swe-agent[bot]`, `copilot-swe-agent`); `GitHub__CopilotDetection=false` switches it off |
+| Permissions | the existing `issues: read`, `pull_requests`, `checks: read`, `metadata: read`; no new event |
+| Failure | `sources.copilot = error`, last good work kept with its time (same cache as the other sources) |
+
+Work → state: open draft pull request → `working` (`PR #41`) · ready for review, or a review requested from the owner → `needs_review` · a failed or timed-out check run on its head → `failed` (`PR #41 checks`) · merged or closed → `done` (counted from the check's completion) · open issue assigned to Copilot whose timeline links no Copilot pull request → `working` (`issue #12`). A timer refresh within the interval reuses the last result with its status; a failed read stays `error` until a read succeeds.
+
+### Retention
+
+Applied by the projection on every write: a session without activity for 24 h is dropped; `done` and `failed` turn `idle` after 30 min; `working` turns `idle` after 15 min without an event. Sessions waiting for the owner stay until they change or reach 24 h.

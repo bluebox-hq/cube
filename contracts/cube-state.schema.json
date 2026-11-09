@@ -660,6 +660,17 @@
           "$ref": "#/$defs/timestamp"
         }
       }
+    },
+    "agents": {
+      "description": "Coding agents context (ADR 0007): the owner's Claude Code sessions and GitHub Copilot coding-agent work. Absent when no agent source is connected; the cube hides the context then, and also when `total` is 0. Carries state names, project or repository names, tool names and times only; never prompts, commands, file contents or diffs.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/unavailable"
+        },
+        {
+          "$ref": "#/$defs/agents"
+        }
+      ]
     }
   },
   "$defs": {
@@ -1140,6 +1151,135 @@
           }
         }
       ]
+    },
+    "agents": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state",
+        "hero",
+        "waiting",
+        "failed",
+        "working",
+        "total",
+        "sources",
+        "sessions"
+      ],
+      "properties": {
+        "state": {
+          "const": "ok"
+        },
+        "hero": {
+          "type": "string",
+          "enum": [
+            "need_you",
+            "failed",
+            "working",
+            "sessions"
+          ],
+          "description": "Which count the hero line shows, decided by the cloud: `need_you` when `waiting` > 0, else `failed` when `failed` > 0, else `working` when `working` > 0, else `sessions` (`total`)."
+        },
+        "waiting": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Sessions in `needs_approval`, `needs_answer` or `needs_review`."
+        },
+        "failed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "working": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Sessions with activity in the last 24 h, including the ones not listed in `sessions`."
+        },
+        "sources": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "claudeCode",
+            "copilot"
+          ],
+          "properties": {
+            "claudeCode": {
+              "$ref": "#/$defs/sourceStatus",
+              "description": "`ok` once a hook token exists; `lastOkAt` is the last hook event received. `not_connected` without a token."
+            },
+            "copilot": {
+              "$ref": "#/$defs/sourceStatus",
+              "description": "Derived from the GitHub App; `not_connected` when Copilot detection is switched off."
+            }
+          }
+        },
+        "sessions": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "$ref": "#/$defs/agentSession"
+          },
+          "description": "Most urgent first, sorted by the cloud: waiting for the owner, failed, working, done, idle; most recent first within each."
+        }
+      }
+    },
+    "agentSession": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "source",
+        "project",
+        "state",
+        "since",
+        "updatedAt"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Opaque and stable per session: a hash for Claude Code, `<repo>#<number>` for Copilot."
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "claude_code",
+            "copilot"
+          ]
+        },
+        "project": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Folder name of the Claude Code project, or the repository name (without owner) for Copilot."
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "working",
+            "needs_approval",
+            "needs_answer",
+            "needs_review",
+            "done",
+            "failed",
+            "idle"
+          ]
+        },
+        "detail": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "A tool name (`Bash`), `PR #41`, `issue #12` or an error kind (`rate_limit`). Never command text or a prompt."
+        },
+        "since": {
+          "$ref": "#/$defs/timestamp",
+          "description": "When the session entered `state`; the cube shows its age (\"approve · 2 min\")."
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/timestamp",
+          "description": "Last event of the session."
+        }
+      }
     }
   }
 }

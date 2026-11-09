@@ -1,0 +1,348 @@
+{
+  "v": 1,
+  "updatedAt": "2026-11-05T14:00:00Z",
+  "mode": "normal",
+  "autoMergePaused": false,
+  "leds": {
+    "front": {
+      "color": "white",
+      "pattern": "spin"
+    },
+    "back": {
+      "color": "green",
+      "pattern": "breathe"
+    },
+    "left": {
+      "color": "blue",
+      "pattern": "breathe"
+    },
+    "right": {
+      "color": "blue",
+      "pattern": "breathe"
+    }
+  },
+  "sources": {
+    "bluebox": {
+      "status": "ok",
+      "lastOkAt": "2026-11-05T14:00:00Z"
+    },
+    "github": {
+      "status": "ok",
+      "lastOkAt": "2026-11-05T14:00:00Z"
+    },
+    "dynatrace": {
+      "status": "not_connected"
+    },
+    "workspace": "fabulous-app"
+  },
+  "pickup": {
+    "autonomy": 0.76,
+    "merged": 29,
+    "total": 38,
+    "reverted": 1,
+    "away": {
+      "since": "2026-11-05T12:00:00Z",
+      "findings": 2,
+      "reports": 3,
+      "prs": 1
+    }
+  },
+  "investigations": {
+    "state": "ok",
+    "total": 4,
+    "new": 4,
+    "items": [
+      {
+        "id": "inv-0001",
+        "title": "Error rate increase",
+        "entity": "checkout-service",
+        "status": "investigating",
+        "severity": "high",
+        "updatedAt": "2026-11-05T06:00:00Z",
+        "isNew": true
+      },
+      {
+        "id": "inv-0002",
+        "title": "Failure rate increase",
+        "entity": "cart-service",
+        "status": "resolved",
+        "severity": "high",
+        "updatedAt": "2026-11-05T07:00:00Z",
+        "isNew": true
+      },
+      {
+        "id": "inv-0003",
+        "title": "Latency spike",
+        "entity": "payments-api",
+        "status": "resolved",
+        "severity": "medium",
+        "updatedAt": "2026-11-05T04:00:00Z",
+        "isNew": true
+      },
+      {
+        "id": "inv-0004",
+        "title": "Slow dependency call",
+        "entity": "inventory-service",
+        "status": "resolved",
+        "severity": "low",
+        "updatedAt": "2026-11-04T14:00:00Z",
+        "isNew": true
+      }
+    ]
+  },
+  "findings": {
+    "state": "ok",
+    "basis": "investigations_by_severity",
+    "total": 1,
+    "new": 1,
+    "autoInvestigations": true,
+    "featured": {
+      "id": "inv-0001",
+      "title": "checkout-service: Error rate increase",
+      "entity": "checkout-service",
+      "severity": "high",
+      "status": "investigating",
+      "startedAt": "2026-11-03T14:00:00Z",
+      "investigationId": "inv-0001"
+    },
+    "items": []
+  },
+  "routines": {
+    "state": "unavailable",
+    "reason": "not_supported_by_source"
+  },
+  "environment": {
+    "attention": {
+      "state": "ok",
+      "basis": "bluebox_services",
+      "services": {
+        "n": 3,
+        "of": 17
+      }
+    },
+    "traffic": {
+      "state": "unavailable",
+      "reason": "dynatrace_not_connected"
+    },
+    "telemetry": {
+      "state": "unavailable",
+      "reason": "dynatrace_not_connected"
+    }
+  },
+  "history": {
+    "days": 30,
+    "issuesOpened": 956,
+    "issuesClosed": 462,
+    "prsMerged": 24,
+    "prsOpen": 1,
+    "issuesPerDay": [
+      7,
+      8,
+      5,
+      6,
+      5,
+      7,
+      6,
+      5,
+      8,
+      6,
+      7,
+      5,
+      6,
+      9,
+      7,
+      6,
+      5,
+      8,
+      6,
+      7,
+      5,
+      6,
+      8,
+      7,
+      6,
+      5,
+      7,
+      9,
+      6,
+      8
+    ],
+    "prsPerDay": [
+      1,
+      0,
+      2,
+      0,
+      1,
+      3,
+      0,
+      1,
+      0,
+      2,
+      1,
+      0,
+      0,
+      1,
+      2,
+      0,
+      1,
+      1,
+      0,
+      2,
+      1,
+      0,
+      1,
+      2,
+      0,
+      1,
+      0,
+      1,
+      1,
+      1
+    ]
+  },
+  "github": {
+    "prs": [
+      {
+        "repo": "example/fabulous-app",
+        "number": 4,
+        "title": "Guard missing discountCode",
+        "status": "ready",
+        "sha": "a1f9c3e",
+        "approvals": {
+          "n": 2,
+          "of": 2
+        },
+        "checks": {
+          "n": 14,
+          "of": 14
+        },
+        "additions": 12,
+        "deletions": 2,
+        "files": 1,
+        "risk": "low",
+        "byBluebox": true,
+        "updatedAt": "2026-11-05T13:40:00Z",
+        "isNew": true
+      },
+      {
+        "repo": "example/fabulous-app",
+        "number": 5,
+        "title": "Bump express 4.21",
+        "status": "running",
+        "sha": "b2c4d6e",
+        "checks": {
+          "n": 9,
+          "of": 14
+        },
+        "updatedAt": "2026-11-05T13:50:00Z"
+      },
+      {
+        "repo": "example/fabulous-app",
+        "number": 2,
+        "title": "Cache discount rules",
+        "status": "changes_requested",
+        "sha": "c3d5e7f",
+        "updatedAt": "2026-11-04T09:00:00Z"
+      },
+      {
+        "repo": "example/fabulous-app",
+        "number": 6,
+        "title": "Retry on 429 in cart",
+        "status": "draft",
+        "sha": "d4e6f80",
+        "updatedAt": "2026-11-04T18:00:00Z"
+      },
+      {
+        "repo": "example/fabulous-app",
+        "number": 1,
+        "title": "Renovate: lodash 4.17.21",
+        "status": "review",
+        "sha": "e5f7091",
+        "updatedAt": "2026-11-03T08:00:00Z"
+      }
+    ],
+    "issues": [
+      {
+        "repo": "example/fabulous-app",
+        "number": 3,
+        "title": "applyDiscount() TypeError",
+        "severity": "high",
+        "kind": "assigned",
+        "byBluebox": true,
+        "updatedAt": "2026-11-03T14:00:00Z",
+        "isNew": true
+      },
+      {
+        "repo": "example/fabulous-app",
+        "number": 7,
+        "title": "ADR: discount rules ownership",
+        "kind": "review_requested",
+        "updatedAt": "2026-11-04T14:00:00Z"
+      },
+      {
+        "repo": "example/fabulous-app",
+        "number": 8,
+        "title": "Logs missing on 3 services",
+        "kind": "assigned",
+        "byBluebox": true,
+        "updatedAt": "2026-11-02T14:00:00Z"
+      }
+    ]
+  },
+  "agents": {
+    "state": "ok",
+    "hero": "need_you",
+    "waiting": 2,
+    "failed": 0,
+    "working": 2,
+    "total": 5,
+    "sources": {
+      "claudeCode": {
+        "status": "ok",
+        "lastOkAt": "2026-11-05T13:59:00Z"
+      },
+      "copilot": {
+        "status": "ok",
+        "lastOkAt": "2026-11-05T14:00:00Z"
+      }
+    },
+    "sessions": [
+      {
+        "id": "5f1c2a9e0b7d4e13",
+        "source": "claude_code",
+        "project": "bluebox-cube",
+        "state": "needs_approval",
+        "since": "2026-11-05T13:58:00Z",
+        "updatedAt": "2026-11-05T13:58:00Z",
+        "detail": "Bash"
+      },
+      {
+        "id": "example-app#41",
+        "source": "copilot",
+        "project": "example-app",
+        "state": "needs_review",
+        "since": "2026-11-05T13:20:00Z",
+        "updatedAt": "2026-11-05T13:20:00Z",
+        "detail": "PR #41"
+      },
+      {
+        "id": "9a04be3c7f2d6e81",
+        "source": "claude_code",
+        "project": "cube-firmware",
+        "state": "working",
+        "since": "2026-11-05T13:48:00Z",
+        "updatedAt": "2026-11-05T13:59:00Z",
+        "detail": "Edit"
+      },
+      {
+        "id": "example-api#12",
+        "source": "copilot",
+        "project": "example-api",
+        "state": "working",
+        "since": "2026-11-05T13:40:00Z",
+        "updatedAt": "2026-11-05T13:40:00Z",
+        "detail": "issue #12"
+      }
+    ]
+  }
+}

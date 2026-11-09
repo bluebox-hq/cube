@@ -120,6 +120,51 @@ public sealed class GitHubAppSource(GitHubClient client, string userLogin, IRead
         int Day(DateTimeOffset at) => Math.Clamp((int)(at.UtcDateTime.Date - since).TotalDays, 0, days - 1);
     }
 
+    public async Task<CopilotSnapshot> ListCopilotWorkAsync(IReadOnlySet<string> copilotLogins, DateTimeOffset since, CancellationToken cancellationToken)
+    {
+        var prs = new List<CopilotPullRequest>();
+        var issues = new List<CopilotIssue>();
+        foreach (var repo in await ReposAsync())
+        {
+            // One page of the most recently updated pull requests, open or closed, is enough for a 24 h window.
+            var recent = await client.PullRequest.GetAllForRepository(repo.Id, new PullRequestRequest { State = ItemStateFilter.All, SortProperty = PullRequestSort.Updated, SortDirection = SortDirection.Descending }, new ApiOptions { PageSize = 30, PageCount = 1 });
+            foreach (var pr in recent.Where(p => p.UpdatedAt >= since && copilotLogins.Contains(p.User.Login)))
+            {
+                var open = pr.State.Value == ItemState.Open;
+                DateTimeOffset? failedAt = null;
+                var failed = false;
+                if (open)
+                {
+                    var checks = await client.Check.Run.GetAllForReference(repo.Id, pr.Head.Sha);
+                    var failing = checks.CheckRuns.Where(c => c.Conclusion?.Value is CheckConclusion.Failure or CheckConclusion.TimedOut).ToList();
+                    failed = failing.Count > 0;
+                    failedAt = failing.Max(c => c.CompletedAt);
+                }
+
+                prs.Add(new CopilotPullRequest(
+                    repo.FullName, pr.Number, open, pr.Draft, pr.Merged || pr.MergedAt is not null,
+                    pr.RequestedReviewers.Any(r => string.Equals(r.Login, userLogin, StringComparison.OrdinalIgnoreCase)),
+                    failed, pr.CreatedAt, pr.UpdatedAt, pr.MergedAt ?? pr.ClosedAt, failedAt));
+            }
+
+            var assigned = await client.Issue.GetAllForRepository(repo.Id, new RepositoryIssueRequest { State = ItemStateFilter.Open, Since = since, Filter = IssueFilter.All }, new ApiOptions { PageSize = 30, PageCount = 1 });
+            foreach (var issue in assigned.Where(i => i.PullRequest is null && i.Assignees.Any(a => copilotLogins.Contains(a.Login))))
+            {
+                // Copilot's draft pull request is linked to the issue and "shown in the issue timeline" (GitHub docs):
+                // a cross-referenced event whose source is a pull request.
+                var timeline = await client.Issue.Timeline.GetAllForIssue(repo.Id, issue.Number, new ApiOptions { PageSize = 100, PageCount = 1 });
+                var linked = timeline
+                    .Where(e => e.Event.Value == EventInfoState.Crossreferenced && e.Source?.Issue?.PullRequest is not null)
+                    .Select(e => e.Source.Issue.Number)
+                    .Distinct()
+                    .ToList();
+                issues.Add(new CopilotIssue(repo.FullName, issue.Number, issue.CreatedAt, issue.UpdatedAt ?? issue.CreatedAt, linked));
+            }
+        }
+
+        return new CopilotSnapshot(prs, issues);
+    }
+
     private async Task<IReadOnlyList<Repository>> ReposAsync()
     {
         var response = await client.GitHubApps.Installation.GetAllRepositoriesForCurrent(new ApiOptions { PageSize = MaxRepos, PageCount = 1 });
