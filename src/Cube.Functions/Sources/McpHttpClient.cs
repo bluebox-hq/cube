@@ -57,15 +57,26 @@ public sealed class McpHttpClient(HttpClient http)
     {
         var id = Interlocked.Increment(ref nextId);
         using var request = NewRequest(new { jsonrpc = "2.0", id, method, @params });
-        using var response = await http.SendAsync(request, ct);
+        // Headers only: an event stream may stay open after the response, so the body is read as it arrives.
+        using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
         if (response.Headers.TryGetValues("Mcp-Session-Id", out var ids))
         {
             sessionId = ids.FirstOrDefault();
         }
 
         response.EnsureSuccessStatusCode();
-        var body = await response.Content.ReadAsStringAsync(ct);
-        var envelope = (response.Content.Headers.ContentType?.MediaType == "text/event-stream" ? FromEventStream(body, id) : JsonNode.Parse(body))
+
+        // HttpClient.Timeout stops at the headers when the body is streamed; keep the same bound on the body.
+        using var read = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        if (http.Timeout != Timeout.InfiniteTimeSpan)
+        {
+            read.CancelAfter(http.Timeout);
+        }
+
+        var stream = string.Equals(response.Content.Headers.ContentType?.MediaType, "text/event-stream", StringComparison.OrdinalIgnoreCase);
+        var envelope = (stream
+            ? await FromEventStreamAsync(await response.Content.ReadAsStreamAsync(read.Token), id, read.Token)
+            : JsonNode.Parse(await response.Content.ReadAsStringAsync(read.Token)))
             ?? throw new McpException($"{method}: empty JSON-RPC response");
         if (envelope["error"] is { } error)
         {
@@ -75,29 +86,41 @@ public sealed class McpHttpClient(HttpClient http)
         return envelope["result"] ?? throw new McpException($"{method}: no result");
     }
 
-    /// <summary>The event carrying the response to request <paramref name="id"/>; a server may send notifications before it.</summary>
-    private static JsonNode? FromEventStream(string body, int id)
+    /// <summary>
+    /// Reads events until the one carrying the response to request <paramref name="id"/> and returns it
+    /// without waiting for the stream to end; a server may send notifications before it. Lines end at
+    /// CR, LF or CRLF only (as SSE defines), so U+2028 and friends inside JSON strings stay intact.
+    /// </summary>
+    private static async Task<JsonNode?> FromEventStreamAsync(Stream body, int id, CancellationToken ct)
     {
+        using var reader = new StreamReader(body);
         var data = new List<string>();
-        foreach (var line in body.ReplaceLineEndings("\n").Split('\n').Append(string.Empty))
+        var expected = id.ToString(CultureInfo.InvariantCulture);
+        while (true)
         {
-            if (line.StartsWith("data:", StringComparison.Ordinal))
+            var line = await reader.ReadLineAsync(ct);
+            if (line is not null && line.StartsWith("data:", StringComparison.Ordinal))
             {
                 data.Add(line[5..].TrimStart(' '));
+                continue;
             }
-            else if (line.Length == 0 && data.Count > 0)
+
+            if ((line is null || line.Length == 0) && data.Count > 0)
             {
                 var message = JsonNode.Parse(string.Join('\n', data));
-                if (message?["id"]?.ToJsonString() == id.ToString(CultureInfo.InvariantCulture))
+                if (message?["id"]?.ToJsonString() == expected)
                 {
                     return message;
                 }
 
                 data.Clear();
             }
-        }
 
-        return null;
+            if (line is null)
+            {
+                return null;
+            }
+        }
     }
 
     private async Task NotifyAsync(string method, CancellationToken ct)

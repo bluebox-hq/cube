@@ -71,6 +71,42 @@ public sealed class McpHttpClientTests
         await Assert.ThrowsAsync<McpException>(() => mcp.CallToolAsync("list_services", new { }, CancellationToken.None));
     }
 
+    [Fact]
+    public async Task Returns_as_soon_as_the_response_arrives_on_a_stream_left_open()
+    {
+        var mcp = new McpHttpClient(new HttpClient(new OpenStreamServer()) { BaseAddress = new Uri("https://mcp.invalid/v1/mcp") });
+
+        var call = mcp.CallToolAsync("list_services", new { }, CancellationToken.None);
+        var finished = await Task.WhenAny(call, Task.Delay(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+
+        Assert.Same(call, finished);
+        Assert.Equal(3, (await call)["count"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task The_media_type_is_compared_without_case()
+    {
+        var mcp = Client(id => ($"event: message\ndata: {Response(id, Result)}\n\n", "Text/Event-Stream"));
+
+        var result = await mcp.CallToolAsync("list_services", new { }, CancellationToken.None);
+
+        Assert.Equal(3, result["count"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task Unicode_line_separators_inside_json_strings_are_kept()
+    {
+        const string Text = "a\u2028b\u2029c\u0085d";
+        // Raw characters, not \u escapes: that is what a server may send inside a JSON string.
+        var payload = "{\"structuredContent\":{\"title\":\"" + Text + "\"}}";
+        Assert.Contains('\u2028', payload);
+        var mcp = Client(id => ($"data: {Response(id, payload)}\n\n", "text/event-stream"));
+
+        var result = await mcp.CallToolAsync("list_services", new { }, CancellationToken.None);
+
+        Assert.Equal(Text, result["title"]!.GetValue<string>());
+    }
+
     private static string Response(int id, string result) => $$"""{"jsonrpc":"2.0","id":{{id}},"result":{{result}}}""";
 
     private static McpHttpClient Client(Func<int, (string Body, string MediaType)> respond) =>
@@ -91,5 +127,68 @@ public sealed class McpHttpClientTests
             response.Headers.Add("Mcp-Session-Id", "session-1");
             return response;
         }
+    }
+
+    /// <summary>Sends each response as an event, then keeps the stream open until the client goes away.</summary>
+    private sealed class OpenStreamServer : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var sent = JsonNode.Parse(await request.Content!.ReadAsStringAsync(cancellationToken))!;
+            if (sent["id"] is null)
+            {
+                return new HttpResponseMessage(HttpStatusCode.Accepted);
+            }
+
+            var first = Encoding.UTF8.GetBytes($"event: message\ndata: {Response(sent["id"]!.GetValue<int>(), Result)}\n\n");
+            var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new NeverEndingStream(first)) };
+            response.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("text/event-stream");
+            response.Headers.Add("Mcp-Session-Id", "session-1");
+            return response;
+        }
+    }
+
+    private sealed class NeverEndingStream(byte[] first) : Stream
+    {
+        private int position;
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (position < first.Length)
+            {
+                var n = Math.Min(buffer.Length, first.Length - position);
+                first.AsMemory(position, n).CopyTo(buffer);
+                position += n;
+                return n;
+            }
+
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return 0;
+        }
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+            ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+        public override int Read(byte[] buffer, int offset, int count) => ReadAsync(buffer, offset, count).GetAwaiter().GetResult();
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }
