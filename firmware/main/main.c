@@ -31,6 +31,7 @@
 #include "net/portal.h"
 #include "net/webpanel.h"
 #include "net/wifi.h"
+#include "ui/liveness.h"
 #include "ui/rotate.h"
 #include "ui/ui.h"
 
@@ -561,7 +562,11 @@ static void apply_auto_rotation(int quarter)
     }
     int sign = cfg->auto_rotate == 2 ? -1 : 1;
     int r = ((cfg->display_rotation - sign * (quarter - cfg->rotation_ref)) % 4 + 4) % 4;
-    ui_set_rotation(r);
+    if (r != ui_rotation_requested()) {
+        ESP_LOGI(TAG, "auto-rotation: gravity quarter %d, upright %d, mode %d -> rotation %d", quarter,
+            cfg->rotation_ref, cfg->auto_rotate, r);
+    }
+    ui_set_rotation(r); // a request only; the LVGL task turns the UI between two frames
 }
 
 // Runs in the web server's task; reads plain flags only.
@@ -584,7 +589,9 @@ static void set_phase(ui_phase_t phase)
 {
     s_phase = phase;
     ui_set_phase(phase);
+    cJSON_AddNumberToObject(o, "requestedRotation", ui_rotation_requested());
 }
+    cJSON_AddStringToObject(o, "lastFreeze", ui_liveness_last_freeze()); // "" unless the UI froze last time
 
 static void apply_state(void)
 {
@@ -918,6 +925,7 @@ void app_main(void)
     vTaskDelay(pdMS_TO_TICKS(2400)); // let the boot animation finish
 
     if (!app_config_has_wifi()) {
+    ui_liveness_start(disp); // restarts the cube if the UI ever stops; logs the previous freeze
         ap_name(s_ap_ssid, sizeof(s_ap_ssid));
         wifi_start_ap(s_ap_ssid);
         portal_start();
