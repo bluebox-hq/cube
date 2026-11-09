@@ -413,6 +413,8 @@ function renderHero(s) {
   });
 }
 
+async function loadHero() { renderHero(await api('/api/status')); }
+
 async function loadStatus() {
   const s = await api('/api/status');
   renderHero(s);
@@ -469,7 +471,8 @@ async function loadLogs() {
 
 function poll() {
   clearTimeout(timer);
-  const run = tab === 'logs' ? loadLogs : tab === 'status' ? loadStatus : null;
+  const run = tab === 'logs' ? () => Promise.all([loadLogs(), loadHero()]) :
+    tab === 'status' ? loadStatus : tab === 'settings' ? loadHero : null;
   if (!run) return;
   run().catch(() => {}).finally(() => { timer = setTimeout(poll, tab === 'logs' ? 2000 : 5000); });
 }
