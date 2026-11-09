@@ -80,11 +80,13 @@ extern const theme_ctx_t THEME_CTX_AGENT;
 
 // ---- sleep scene ----------------------------------------------------------------------------
 #define C_SLEEP_BG 0x000000
-#define C_SLEEP_CLOUD 0x3A4466
-#define C_SLEEP_Z1 0x4A5578
-#define C_SLEEP_Z2 0x3A4466
-#define C_SLEEP_Z3 0x2A3350
-#define C_SLEEP_TEXT 0x4A5578
+// Brighter than the first version (#3A4466 at 10 % brightness disappeared on the panel); the
+// scene stays mostly black, so the panel still draws little power while asleep.
+#define C_SLEEP_CLOUD 0x7A88C2
+#define C_SLEEP_Z1 0x8D9AD0
+#define C_SLEEP_Z2 0x6B78AE
+#define C_SLEEP_Z3 0x4E5A8C
+#define C_SLEEP_TEXT 0x8D9AD0
 
 // ---- fonts (Montserrat, built into LVGL; enabled in sdkconfig.defaults) ----------------
 #define F_24 (&lv_font_montserrat_24)
