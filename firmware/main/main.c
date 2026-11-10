@@ -643,6 +643,26 @@ static const char *panel_source_name(cs_source_status_t st)
     return st == CS_SOURCE_OK ? "ok" : st == CS_SOURCE_NOT_CONNECTED ? "not_connected" : "error";
 }
 
+// The top fields (ADR 0010): what the twin says, red in an incident, the neutral glow when the cloud
+// writes no fields, and REPO held amber while the cube lies on its side (auto-merge paused).
+static void apply_fields(void)
+{
+    if (s_state.incident_mode) {
+        leds_fields_all(CS_LED_RED, CS_PAT_BREATHE);
+        return;
+    }
+    if (!s_state.fields_present) {
+        leds_fields_neutral();
+        return;
+    }
+    cs_led_t fields[CS_FIELD_COUNT];
+    memcpy(fields, s_state.fields, sizeof(fields));
+    if (motion_orientation() == MOTION_SIDE) {
+        fields[CS_FIELD_REPO] = (cs_led_t){CS_LED_AMBER, CS_PAT_SOLID, CS_LED_OFF};
+    }
+    leds_apply_fields(fields);
+}
+
 static void apply_state(void)
 {
     s_panel_src[0] = panel_source_name(s_state.sources.bluebox.status);
@@ -656,6 +676,7 @@ static void apply_state(void)
         } else {
             leds_apply(s_state.leds);
         }
+        apply_fields();
     }
     ui_set_paused(motion_orientation() == MOTION_SIDE, ready_pr_count());
 }
@@ -844,6 +865,9 @@ static void handle(const ev_t *ev)
             ui_set_paused(ev->motion.orientation == MOTION_SIDE, ready_pr_count());
             if (ev->motion.orientation == MOTION_SIDE) {
                 leds_all(CS_LED_AMBER, CS_PAT_BREATHE);
+                if (s_have_state) {
+                    apply_fields();
+                }
             } else if (s_have_state) {
                 apply_state();
             }
@@ -933,6 +957,7 @@ static void handle(const ev_t *ev)
                 if (++s_offline_s == OFFLINE_GRACE_S) {
                     ui_set_offline(true);
                     leds_all(CS_LED_OFF, CS_PAT_SOLID);
+                    leds_fields_neutral();
                 }
             } else if (s_offline_s) {
                 s_offline_s = 0;

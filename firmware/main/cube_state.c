@@ -133,6 +133,9 @@ static cs_led_color_t led_color(const char *s)
     if (!strcmp(s, "red")) {
         return CS_LED_RED;
     }
+    if (!strcmp(s, "grey")) {
+        return CS_LED_GREY;
+    }
     return CS_LED_OFF;
 }
 
@@ -281,6 +284,23 @@ bool cube_state_parse_obj(const cJSON *root, cube_state_t *out)
         }
         out->leds[i].color = led_color(c);
         out->leds[i].pattern = led_pattern(p);
+    }
+    // Optional (ADR 0010): absent in twins from a cloud that predates the top fields.
+    const cJSON *fields = cJSON_IsObject(leds) ? cJSON_GetObjectItemCaseSensitive(leds, "fields") : NULL;
+    out->fields_present = cJSON_IsObject(fields);
+    static const char *field_names[CS_FIELD_COUNT] = {"observe", "repo", "coding"};
+    for (int i = 0; i < CS_FIELD_COUNT; i++) {
+        const cJSON *l =
+            out->fields_present ? cJSON_GetObjectItemCaseSensitive(fields, field_names[i]) : NULL;
+        char c[CS_SHORT] = "", p[CS_SHORT] = "", a[CS_SHORT] = "";
+        if (cJSON_IsObject(l)) {
+            str(l, "color", c, sizeof(c));
+            str(l, "pattern", p, sizeof(p));
+            str(l, "alt", a, sizeof(a));
+        }
+        out->fields[i].color = led_color(c);
+        out->fields[i].pattern = led_pattern(p);
+        out->fields[i].alt = led_color(a);
     }
 
     const cJSON *src = cJSON_GetObjectItemCaseSensitive(root, "sources");

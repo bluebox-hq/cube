@@ -37,4 +37,39 @@ menu "Bluebox Cube"
             The cube checks for an update once a night between the first hour and this one, only
             when auto-update is on in the web panel and nobody touched or moved it for 10 minutes.
 
+    menu "LEDs"
+
+        config CUBE_LED_TOP_RING
+            bool "Top LED ring (enclosures before v4.2)"
+            default n
+            help
+                The WS2812B chain on IO16. Enclosure v4.2 has no top ring: the chain is
+                left ring (0-7) -> right ring (8-15) -> top field strip (16-24). Say y for an
+                older cube that still has the top ring between them: left (0-7) -> top (8-15)
+                -> right (16-23), with the twin's `front` colour on the top ring.
+
+        config CUBE_LED_FIELDS
+            bool "Top annunciator fields (9-LED strip, enclosure v4.2)"
+            default y
+            help
+                One uncut WS2812B 144/m strip of 9 LEDs under the OBSERVE, REPO and CODING
+                windows, 3 LEDs per field, last in the chain (ADR 0010).
+
+        config CUBE_LED_FIELDS_OFFSET
+            int "Chain index of the strip's first LED (its DIN end)"
+            depends on CUBE_LED_FIELDS
+            range 0 64
+            default 24 if CUBE_LED_TOP_RING
+            default 16
+
+        config CUBE_LED_FIELDS_DIN_AT_CODING
+            bool "The strip's DIN end is under CODING (the right field)"
+            depends on CUBE_LED_FIELDS
+            default y
+            help
+                y (enclosure v4.2): CODING = first 3 LEDs, REPO = next 3, OBSERVE = last 3.
+                n: the strip is turned round and OBSERVE comes first.
+
+    endmenu
+
 endmenu
