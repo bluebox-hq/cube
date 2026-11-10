@@ -85,6 +85,9 @@ static lv_obj_t *s_overlay; // offline / paused overlay above the content
 static char s_screen_id[24] = "boot";
 static lv_timer_t *s_timer;
 static bool s_holding;
+// The hold completed and the merge went to the cloud; the merge detail waits for ui_hold_result. Only
+// meaningful while s_detail is DETAIL_MERGE.
+static bool s_merging;
 
 // Voice (docs/adr/0008). The voice task posts into the atomics; voice_tick applies them in the LVGL task.
 #define VOICE_TICK_MS 40
@@ -316,6 +319,7 @@ static void hold_done(lv_anim_t *a)
         if (s_scr.footer) {
             lv_label_set_text(s_scr.footer, "merging...");
         }
+        s_merging = true;
         s_h.on_hold_complete(pr);
     }
 }
@@ -324,7 +328,8 @@ static void on_merge_press(lv_event_t *e)
 {
     lv_event_code_t code = lv_event_get_code(e);
     const cs_pr_t *pr = pr_at(s_detail_index);
-    if (!pr || strcmp(pr->status, "ready") != 0 || s_paused || !s_scr.ring) {
+    // While a merge is in flight the list may already have moved on: s_detail_index can name another PR.
+    if (!pr || strcmp(pr->status, "ready") != 0 || s_paused || !s_scr.ring || s_merging) {
         return;
     }
     if (code == LV_EVENT_PRESSED) {
@@ -381,6 +386,7 @@ static void on_pr_row(lv_event_t *e)
     }
     s_detail = DETAIL_MERGE;
     s_detail_index = i;
+    s_merging = false;
     render(1);
 }
 
@@ -1328,7 +1334,10 @@ void ui_set_state(const cube_state_t *state)
         return;
     }
     if (s_phase == UI_PHASE_LIVE) {
-        if (s_detail == DETAIL_MERGE && !pr_at(s_detail_index)) {
+        // A merged PR leaves the twin, often before merge_result arrives (the GitHub webhook refreshes
+        // the twin while the merge function is still commenting on the PR). Closing the detail then
+        // dropped the result, and with no PR or issue left the cube fell back to the Bluebox context.
+        if (s_detail == DETAIL_MERGE && !s_merging && !pr_at(s_detail_index)) {
             s_detail = DETAIL_NONE;
         }
         if (s_detail == DETAIL_NONE || first || (state->incident_mode && !was_incident)) {
@@ -1357,6 +1366,7 @@ void ui_show_report(const cube_report_t *report)
 void ui_hold_result(bool merged, const char *message)
 {
     lock();
+    s_merging = false;
     if (s_phase == UI_PHASE_LIVE && s_detail == DETAIL_MERGE) {
         if (merged) {
             show_message(
@@ -1401,7 +1411,8 @@ void ui_set_paused(bool paused, int prs_waiting)
             banner = theme_chip(lv_layer_top(), LV_SYMBOL_PAUSE " paused", C_AMBER, C_AMBER_FILL);
             lv_obj_align(banner, LV_ALIGN_TOP_MID, 0, 12);
         }
-        if (s_phase == UI_PHASE_LIVE && s_detail == DETAIL_MERGE && !s_holding) {
+        // Not while merging: the PR may be gone from the twin, and the result is on its way.
+        if (s_phase == UI_PHASE_LIVE && s_detail == DETAIL_MERGE && !s_holding && !s_merging) {
             render(0);
         }
     }
