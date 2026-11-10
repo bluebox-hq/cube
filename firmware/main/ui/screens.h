@@ -15,7 +15,6 @@ typedef struct {
     lv_obj_t *code; // pairing code label
     lv_obj_t *footer;
     lv_obj_t *slots[3]; // cloud code characters
-    lv_obj_t *scene; // sleep drawing, moved a little every minute
 } screen_t;
 
 screen_t screen_boot(lv_obj_t *parent);
@@ -49,9 +48,13 @@ screen_t screen_message(
 screen_t screen_incident(lv_obj_t *parent, const cube_state_t *s, lv_event_cb_t on_button);
 screen_t screen_paused(lv_obj_t *parent, int prs_waiting);
 screen_t screen_offline(lv_obj_t *parent, time_t last_update, time_t now, const char *ssid);
-// "All quiet": black, a cloud outline and rising z's. `scene` is the drawing that ui.c nudges
-// every minute against burn-in.
-screen_t screen_sleep(lv_obj_t *parent);
+// Sleep clock (docs/design SleepClockA): weekday, HH:MM, date and the counters of active investigations,
+// open PRs and coding-agent sessions waiting for the owner, on black. It runs itself: one LVGL timer
+// every 2.5 s drifts the colours and opacities, keeps the clock current and shifts the layout a few px
+// once a minute against burn-in.
+screen_t screen_sleep(lv_obj_t *parent, const cube_state_t *s);
+// A new twin while asleep: the counters follow it (no rebuild of the screen).
+void screen_sleep_set_state(const cube_state_t *s);
 // No screen has cloud data: a breathing cube sends out radar rings ("Waiting for signals") above
 // one source at a time, morphing every 2.5 s through Bluebox, GitHub and, when the section exists,
 // Coding agents: its icon, name and status ("ok" in its context colour, "error" in C_RED,

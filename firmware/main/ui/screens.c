@@ -2,6 +2,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 #include "ui/github_mark.h"
 #include "ui/logo.h"
@@ -999,97 +1000,6 @@ screen_t screen_offline(lv_obj_t *parent, time_t last_update, time_t now, const 
     return sc;
 }
 
-// ---------------------------------------------------------------- sleep
-
-// Cloud outline in a 204 x 126 box (union of three circles on a flat base).
-static const lv_point_precise_t CLOUD[] = {{184, 82}, {182, 90}, {178, 98}, {173, 104}, {165, 109},
-    {156, 112}, {45, 111}, {36, 109}, {29, 103}, {24, 97}, {21, 90}, {20, 82}, {21, 74}, {24, 67}, {29, 61},
-    {36, 55}, {45, 53}, {56, 53}, {57, 47}, {59, 41}, {62, 36}, {66, 31}, {70, 26}, {75, 22}, {81, 19},
-    {87, 16}, {93, 15}, {100, 14}, {107, 15}, {113, 16}, {119, 19}, {125, 22}, {130, 26}, {134, 31},
-    {138, 36}, {141, 41}, {143, 47}, {151, 48}, {161, 49}, {169, 53}, {176, 59}, {181, 66}, {183, 74},
-    {184, 82}};
-
-#define SLEEP_BOB_PX 6
-#define SLEEP_BOB_MS 3000 // each way: 6 s per bob
-#define SLEEP_Z_MS 4500
-#define SLEEP_Z_GAP_MS 1500
-#define SLEEP_Z_RISE_X 26
-#define SLEEP_Z_RISE_Y 44
-#define SLEEP_BREATHE_MS 4000
-#define SLEEP_PAD_TOP (SLEEP_Z_RISE_Y + 8) // room above the drawing for the highest z at the top of its rise
-#define SLEEP_PAD_RIGHT SLEEP_Z_RISE_X // and to the right, where the last z drifts past the drawing
-
-static void translate_y_exec(void *var, int32_t v)
-{
-    lv_obj_set_style_translate_y(var, v, 0);
-}
-
-// v 0..1000: up and to the right, fading in quickly and out slowly.
-static void z_exec(void *var, int32_t v)
-{
-    lv_obj_set_style_translate_x(var, v * SLEEP_Z_RISE_X / 1000, 0);
-    lv_obj_set_style_translate_y(var, -v * SLEEP_Z_RISE_Y / 1000, 0);
-    int32_t opa = v < 200 ? v * 255 / 200 : (1000 - v) * 255 / 800;
-    lv_obj_set_style_opa(var, (lv_opa_t)opa, 0);
-}
-
-screen_t screen_sleep(lv_obj_t *parent)
-{
-    screen_t sc = base(parent);
-    lv_obj_set_style_bg_color(sc.root, C(C_SLEEP_BG), 0);
-    // Everything sits in one box so ui.c can nudge the whole drawing against burn-in.
-    // The box clips its children, so it reaches SLEEP_PAD_TOP above the drawing and SLEEP_PAD_RIGHT past
-    // it: the rising z's stay inside for their whole path. Positions below are in drawing coordinates
-    // (0, 0 = top left of the 300 x 290 drawing), placed at (0, SLEEP_PAD_TOP) in the box.
-    sc.scene = theme_box(
-        sc.root, (SCREEN_W - 300) / 2, 90 - SLEEP_PAD_TOP, 300 + SLEEP_PAD_RIGHT, 290 + SLEEP_PAD_TOP);
-
-    lv_obj_t *cloud = lv_line_create(sc.scene);
-    lv_line_set_points(cloud, CLOUD, sizeof(CLOUD) / sizeof(CLOUD[0]));
-    lv_obj_set_style_line_width(cloud, 4, 0);
-    lv_obj_set_style_line_color(cloud, C(C_SLEEP_CLOUD), 0);
-    lv_obj_set_style_line_rounded(cloud, true, 0);
-    lv_obj_set_pos(cloud, 20, SLEEP_PAD_TOP + 80);
-    lv_anim_t a;
-    lv_anim_init(&a);
-    lv_anim_set_var(&a, cloud);
-    lv_anim_set_exec_cb(&a, translate_y_exec);
-    lv_anim_set_values(&a, -SLEEP_BOB_PX, SLEEP_BOB_PX);
-    lv_anim_set_duration(&a, SLEEP_BOB_MS);
-    lv_anim_set_reverse_duration(&a, SLEEP_BOB_MS);
-    lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
-    lv_anim_set_path_cb(&a, lv_anim_path_ease_in_out);
-    lv_anim_start(&a);
-
-    static const struct {
-        const char *text;
-        const lv_font_t *font;
-        uint32_t color;
-        int x, y;
-    } Z[] = {
-        {"Z", F_48, C_SLEEP_Z1, 196, 44}, {"z", F_32, C_SLEEP_Z2, 236, 14}, {"z", F_24, C_SLEEP_Z3, 264, 0}};
-    for (int i = 0; i < 3; i++) {
-        lv_obj_t *z = theme_label(sc.scene, Z[i].text, Z[i].font, Z[i].color);
-        lv_obj_set_pos(z, Z[i].x, SLEEP_PAD_TOP + Z[i].y);
-        lv_obj_set_style_opa(z, LV_OPA_TRANSP, 0);
-        lv_anim_init(&a);
-        lv_anim_set_var(&a, z);
-        lv_anim_set_exec_cb(&a, z_exec);
-        lv_anim_set_values(&a, 0, 1000);
-        lv_anim_set_duration(&a, SLEEP_Z_MS);
-        lv_anim_set_delay(&a, (uint32_t)i * SLEEP_Z_GAP_MS);
-        lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
-        lv_anim_start(&a);
-    }
-
-    lv_obj_t *quiet = theme_label(sc.scene, "all quiet", T_BODY, C_SLEEP_TEXT);
-    lv_obj_set_width(quiet, 300);
-    lv_obj_set_style_text_align(quiet, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_pos(quiet, 0, SLEEP_PAD_TOP + 236);
-    widget_pulse(quiet, SLEEP_BREATHE_MS);
-    return sc;
-}
-
 // ---------------------------------------------------------------- waiting (no screen has data)
 
 #define WAIT_CX (SCREEN_W / 2)
@@ -1229,8 +1139,9 @@ static void icon_free_buf(lv_event_t *e)
 }
 
 // A generic robot head (no product's mascot): an antenna with a ball, small ears, a rounded head
-// with two round eyes and a mouth cut out in the background colour. Laid out on a 64 px grid.
-static lv_obj_t *icon_robot(lv_obj_t *parent, int size, uint32_t color)
+// with two round eyes and a mouth cut out in `cutout`, the colour of the background it sits on. Laid out
+// on a 64 px grid.
+static lv_obj_t *icon_robot(lv_obj_t *parent, int size, uint32_t color, uint32_t cutout)
 {
     lv_draw_buf_t *buf = lv_draw_buf_create(size, size, LV_COLOR_FORMAT_ARGB8888, 0);
     if (!buf) {
@@ -1249,9 +1160,9 @@ static lv_obj_t *icon_robot(lv_obj_t *parent, int size, uint32_t color)
     icon_rect(&layer, U(1), U(32), U(8), U(48), U(3), color); // ears
     icon_rect(&layer, U(55), U(32), U(62), U(48), U(3), color);
     icon_rect(&layer, U(6), U(18), U(57), U(62), U(12), color); // head
-    icon_rect(&layer, U(15), U(30), U(27), U(42), LV_RADIUS_CIRCLE, C_BG); // eyes
-    icon_rect(&layer, U(36), U(30), U(48), U(42), LV_RADIUS_CIRCLE, C_BG);
-    icon_rect(&layer, U(22), U(50), U(41), U(54), U(2), C_BG); // mouth
+    icon_rect(&layer, U(15), U(30), U(27), U(42), LV_RADIUS_CIRCLE, cutout); // eyes
+    icon_rect(&layer, U(36), U(30), U(48), U(42), LV_RADIUS_CIRCLE, cutout);
+    icon_rect(&layer, U(22), U(50), U(41), U(54), U(2), cutout); // mouth
     lv_canvas_finish_layer(canvas, &layer);
 #undef U
     return canvas;
@@ -1267,7 +1178,7 @@ static lv_obj_t *wait_icon(lv_obj_t *parent, wait_icon_t icon, bool ok, uint32_t
     case WAIT_ICON_GITHUB:
         return icon_github(parent, WAIT_ICON, color);
     case WAIT_ICON_ROBOT:
-        return icon_robot(parent, WAIT_ICON, color);
+        return icon_robot(parent, WAIT_ICON, color, C_BG);
     }
     return NULL;
 }
@@ -1419,6 +1330,245 @@ screen_t screen_waiting(lv_obj_t *parent, const cube_state_t *s)
         lv_anim_start(&a);
     }
     return sc;
+}
+
+// ---------------------------------------------------------------- sleep clock
+
+// docs/design SleepClockA: day, HH:MM, date and three counters on black. One LVGL timer every
+// SLEEP_STEP_MS moves everything a little: the digits through the colour wheel, day and date in
+// lightness, the icons in opacity; once a minute the whole layout shifts a few px against burn-in.
+// Every step recolours or fades a few small objects; nothing animates at frame rate.
+#define SLEEP_STEP_MS 2500
+#define SLEEP_SHIFT_STEPS (60000 / SLEEP_STEP_MS) // one layout shift a minute
+#define SLEEP_BOX_Y 104 // the box that shifts: SAFE_W wide, from above the day to below the counters
+#define SLEEP_BOX_H 272
+// Baselines on the screen, as in the design (day 32 px at y 114, time 96 px at 150, date 28 px at 260,
+// counters 32 px at 328, each in its CSS line box).
+#define SLEEP_DAY_BASE 146
+#define SLEEP_TIME_BASE 236
+#define SLEEP_DATE_BASE 288
+#define SLEEP_ROW_Y 328
+#define SLEEP_ROW_H 40
+#define SLEEP_ICON 32
+#define SLEEP_ICON_GAP 10 // icon to number
+#define SLEEP_CELL_GAP 36 // between the counters
+#define SLEEP_SHIMMER_STEPS 20 // day and date: 50 s from dark to light and back
+#define SLEEP_BREATH_STEPS 12 // icons: 30 s from 50 % to 100 % and back
+#define SLEEP_BREATH_STAGGER 4 // steps between the icons
+#define SLEEP_MIN_YEAR 2024 // earlier: SNTP has not set the clock yet
+
+// OKLCH L 0.80 C 0.10, every 10 degrees: one step of the hue per SLEEP_STEP_MS, 90 s around the wheel.
+// Constant lightness, so no colour is dimmer than another at the sleep brightness.
+static const uint32_t SLEEP_HUE[] = {0xF3A3BB, 0xF6A3AF, 0xF8A4A3, 0xF7A597, 0xF6A88D, 0xF2AB83, 0xEEAE7B,
+    0xE7B375, 0xE0B771, 0xD7BB70, 0xCDC072, 0xC1C476, 0xB5C87D, 0xA8CB86, 0x9BCE90, 0x8ED09C, 0x82D2A8,
+    0x76D3B4, 0x6DD3C0, 0x67D2CC, 0x64D1D7, 0x66CFE1, 0x6CCDEA, 0x75CAF2, 0x80C7F8, 0x8CC3FC, 0x98BFFE,
+    0xA4BBFF, 0xB1B7FD, 0xBCB3FA, 0xC7AFF5, 0xD2ACEE, 0xDBA9E6, 0xE3A6DD, 0xEAA4D2, 0xEFA3C7};
+#define SLEEP_HUES ((int)(sizeof(SLEEP_HUE) / sizeof(SLEEP_HUE[0])))
+
+// (1 - cos) / 2 over one period: share of C_SLEEP_SHIMMER_HI, and the icon opacity (128..255).
+static const uint8_t SLEEP_SHIMMER[SLEEP_SHIMMER_STEPS] = {
+    0, 6, 24, 53, 88, 127, 167, 202, 231, 249, 255, 249, 231, 202, 167, 128, 88, 53, 24, 6};
+static const uint8_t SLEEP_BREATH[SLEEP_BREATH_STEPS] = {
+    128, 137, 160, 192, 223, 246, 255, 246, 223, 192, 160, 137};
+
+// Eight positions within +-6 px, one a minute: the loop takes 8 minutes.
+static const int8_t SLEEP_SHIFT[][2] = {{0, 0}, {4, -3}, {6, 2}, {2, 5}, {-3, 4}, {-6, 0}, {-4, -4}, {1, -6}};
+#define SLEEP_SHIFTS ((int)(sizeof(SLEEP_SHIFT) / sizeof(SLEEP_SHIFT[0])))
+
+static const char *const SLEEP_WEEKDAY[] = {
+    "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
+static const char *const SLEEP_MONTH[] = {"January", "February", "March", "April", "May", "June", "July",
+    "August", "September", "October", "November", "December"};
+
+typedef enum { SLEEP_BLUEBOX, SLEEP_GITHUB, SLEEP_AGENTS, SLEEP_CELLS } sleep_cell_t;
+
+#define SLEEP_SHOWN_NONE -2 // nothing on the clock yet
+#define SLEEP_SHOWN_UNKNOWN -1 // "--:--"
+
+// The one sleep screen; ui.c builds it once per sleep and it lives until the cube wakes.
+static struct {
+    lv_obj_t *root, *box, *day, *time, *date, *row;
+    lv_obj_t *icon[SLEEP_CELLS]; // icon holders (breathing); NULL when the cell is hidden
+    lv_timer_t *timer;
+    uint32_t step;
+    int shown; // minute shown (day of year * 1440 + minute of day), or SLEEP_SHOWN_*
+} s_sleep;
+
+// A label placed so that its baseline sits at `base` (screen y), centred in the box.
+static lv_obj_t *sleep_label(const lv_font_t *font, int base, uint32_t color)
+{
+    lv_obj_t *l = theme_label(s_sleep.box, "", font, color);
+    lv_obj_set_width(l, SAFE_W);
+    lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_pos(l, 0, base - (lv_font_get_line_height(font) - font->base_line) - SLEEP_BOX_Y);
+    return l;
+}
+
+// Updates the clock texts when the minute (or whether the time is known) changed.
+static void sleep_clock(void)
+{
+    time_t now = time(NULL);
+    struct tm tm;
+    // Local time in the cube's zone: ota_start sets TZ from CONFIG_CUBE_UPDATE_TZ for the whole app.
+    bool known = localtime_r(&now, &tm) && tm.tm_year + 1900 >= SLEEP_MIN_YEAR;
+    int shown = known ? tm.tm_yday * 1440 + tm.tm_hour * 60 + tm.tm_min : SLEEP_SHOWN_UNKNOWN;
+    if (shown == s_sleep.shown) {
+        return;
+    }
+    s_sleep.shown = shown;
+    if (!known) {
+        lv_label_set_text(s_sleep.time, "--:--");
+        lv_obj_set_style_text_color(s_sleep.time, C(C_SLEEP_OFF), 0);
+        lv_obj_add_flag(s_sleep.day, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(s_sleep.date, LV_OBJ_FLAG_HIDDEN);
+        return;
+    }
+    char buf[24];
+    snprintf(buf, sizeof(buf), "%02d:%02d", tm.tm_hour, tm.tm_min);
+    lv_label_set_text(s_sleep.time, buf);
+    lv_obj_set_style_text_color(s_sleep.time, C(SLEEP_HUE[s_sleep.step % SLEEP_HUES]), 0);
+    lv_label_set_text(s_sleep.day, SLEEP_WEEKDAY[tm.tm_wday % 7]);
+    snprintf(buf, sizeof(buf), "%d %s", tm.tm_mday, SLEEP_MONTH[tm.tm_mon % 12]);
+    lv_label_set_text(s_sleep.date, buf);
+    lv_obj_remove_flag(s_sleep.day, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_remove_flag(s_sleep.date, LV_OBJ_FLAG_HIDDEN);
+}
+
+// The slow colour and opacity drift for the current step. Each call restyles three labels and up to
+// three icons; LVGL redraws only their areas.
+static void sleep_animate(void)
+{
+    uint32_t k = s_sleep.step;
+    if (s_sleep.shown != SLEEP_SHOWN_UNKNOWN) {
+        lv_obj_set_style_text_color(s_sleep.time, C(SLEEP_HUE[k % SLEEP_HUES]), 0);
+    }
+    // Day and date in opposite phase, so one brightens while the other dims.
+    lv_color_t lo = C(C_SLEEP_SHIMMER_LO), hi = C(C_SLEEP_SHIMMER_HI);
+    lv_obj_set_style_text_color(s_sleep.day, lv_color_mix(hi, lo, SLEEP_SHIMMER[k % SLEEP_SHIMMER_STEPS]), 0);
+    lv_obj_set_style_text_color(s_sleep.date,
+        lv_color_mix(hi, lo, SLEEP_SHIMMER[(k + SLEEP_SHIMMER_STEPS / 2) % SLEEP_SHIMMER_STEPS]), 0);
+    for (int i = 0; i < SLEEP_CELLS; i++) {
+        if (s_sleep.icon[i]) {
+            uint32_t b = (k + (uint32_t)i * SLEEP_BREATH_STAGGER) % SLEEP_BREATH_STEPS;
+            lv_obj_set_style_opa(s_sleep.icon[i], SLEEP_BREATH[b], 0);
+        }
+    }
+}
+
+static void sleep_tick(lv_timer_t *t)
+{
+    (void)t;
+    s_sleep.step++;
+    sleep_clock();
+    if (s_sleep.step % SLEEP_SHIFT_STEPS == 0) {
+        const int8_t *o = SLEEP_SHIFT[(s_sleep.step / SLEEP_SHIFT_STEPS) % SLEEP_SHIFTS];
+        lv_obj_set_style_translate_x(s_sleep.box, o[0], 0);
+        lv_obj_set_style_translate_y(s_sleep.box, o[1], 0);
+    }
+    sleep_animate();
+}
+
+// One counter: icon and number. `known` false: the source or section is not ok, icon and "-" grey.
+static void sleep_cell(sleep_cell_t kind, bool known, int n, uint32_t on_color)
+{
+    lv_obj_t *cell = theme_box(s_sleep.row, 0, 0, LV_SIZE_CONTENT, SLEEP_ROW_H);
+    lv_obj_set_flex_flow(cell, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(cell, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(cell, SLEEP_ICON_GAP, 0);
+
+    int w = kind == SLEEP_BLUEBOX ? logo_width_for(SLEEP_ICON) : SLEEP_ICON;
+    lv_obj_t *holder = theme_box(cell, 0, 0, w, SLEEP_ICON);
+    lv_obj_t *icon = NULL;
+    switch (kind) {
+    case SLEEP_BLUEBOX: {
+        const uint32_t off[4] = {C_SLEEP_OFF, C_SLEEP_OFF, C_SLEEP_OFF, C_SLEEP_OFF};
+        icon = logo_create(holder, SLEEP_ICON, known ? LOGO_SLEEP : off);
+        break;
+    }
+    case SLEEP_GITHUB:
+        icon = icon_github(holder, SLEEP_ICON, known ? C_SLEEP_GITHUB : C_SLEEP_OFF);
+        break;
+    default:
+        icon = icon_robot(holder, SLEEP_ICON, known ? C_SLEEP_ROBOT : C_SLEEP_OFF, C_SLEEP_BG);
+        break;
+    }
+    if (icon) {
+        lv_obj_center(icon);
+    }
+    s_sleep.icon[kind] = holder;
+
+    char buf[12] = "-";
+    if (known) {
+        snprintf(buf, sizeof(buf), "%d", n);
+    }
+    uint32_t color = !known ? C_SLEEP_OFF : n > 0 ? on_color : C_SLEEP_ZERO;
+    theme_label(cell, buf, F_32, color);
+}
+
+// Rebuilds the counter row from the twin. A row of flex cells, so a hidden cell recentres the others.
+static void sleep_counters(const cube_state_t *s)
+{
+    lv_obj_clean(s_sleep.row);
+    for (int i = 0; i < SLEEP_CELLS; i++) {
+        s_sleep.icon[i] = NULL;
+    }
+    sleep_cell(SLEEP_BLUEBOX,
+        s->investigations.state == CS_SECTION_OK && s->sources.bluebox.status == CS_SOURCE_OK,
+        s->investigations.total, C_SLEEP_VALUE);
+    // Open PRs from the history block; the PR list when the twin has no history.
+    sleep_cell(SLEEP_GITHUB, s->sources.github.status == CS_SOURCE_OK,
+        s->history.count > 0 ? s->history.prs_open : s->github.pr_count, C_SLEEP_VALUE);
+    // No agent source at all: no cell. Sessions waiting for the owner show in amber.
+    if (s->agents.state != CS_SECTION_MISSING) {
+        sleep_cell(SLEEP_AGENTS, s->agents.state == CS_SECTION_OK, s->agents.waiting, C_SLEEP_WAITING);
+    }
+    sleep_animate(); // the new icons take the current breathing step at once
+}
+
+static void sleep_deleted(lv_event_t *e)
+{
+    if (lv_event_get_target(e) != s_sleep.root) {
+        return; // an older sleep screen leaving after a new one was built
+    }
+    if (s_sleep.timer) {
+        lv_timer_delete(s_sleep.timer);
+    }
+    memset(&s_sleep, 0, sizeof(s_sleep));
+}
+
+screen_t screen_sleep(lv_obj_t *parent, const cube_state_t *s)
+{
+    screen_t sc = base(parent);
+    lv_obj_set_style_bg_color(sc.root, C(C_SLEEP_BG), 0);
+    if (s_sleep.timer) {
+        lv_timer_delete(s_sleep.timer); // an earlier sleep screen still on its way out
+    }
+    memset(&s_sleep, 0, sizeof(s_sleep));
+    s_sleep.root = sc.root;
+    lv_obj_add_event_cb(sc.root, sleep_deleted, LV_EVENT_DELETE, NULL);
+    s_sleep.shown = SLEEP_SHOWN_NONE;
+    // Everything sits in one box that the minute shift moves; the box is just big enough, so a shift
+    // redraws the content, not the whole screen.
+    s_sleep.box = theme_box(sc.root, SAFE_X, SLEEP_BOX_Y, SAFE_W, SLEEP_BOX_H);
+    s_sleep.day = sleep_label(F_32, SLEEP_DAY_BASE, C_SLEEP_SHIMMER_HI);
+    s_sleep.time = sleep_label(F_CLOCK, SLEEP_TIME_BASE, SLEEP_HUE[0]);
+    lv_obj_set_style_text_letter_space(s_sleep.time, 1, 0);
+    s_sleep.date = sleep_label(F_28, SLEEP_DATE_BASE, C_SLEEP_SHIMMER_LO);
+    s_sleep.row = theme_box(s_sleep.box, 0, SLEEP_ROW_Y - SLEEP_BOX_Y, SAFE_W, SLEEP_ROW_H);
+    lv_obj_set_flex_flow(s_sleep.row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(s_sleep.row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(s_sleep.row, SLEEP_CELL_GAP, 0);
+    sleep_clock();
+    sleep_counters(s); // also applies the first animation step
+    s_sleep.timer = lv_timer_create(sleep_tick, SLEEP_STEP_MS, NULL);
+    return sc;
+}
+
+void screen_sleep_set_state(const cube_state_t *s)
+{
+    if (s_sleep.row) {
+        sleep_counters(s);
+    }
 }
 
 // ---------------------------------------------------------------- rotation

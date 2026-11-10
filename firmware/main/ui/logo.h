@@ -10,3 +10,4 @@ int logo_width_for(int height);
 
 extern const uint32_t LOGO_BRAND[4];
 extern const uint32_t LOGO_AMBER[4];
+extern const uint32_t LOGO_SLEEP[4];
