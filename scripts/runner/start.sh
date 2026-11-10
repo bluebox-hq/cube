@@ -14,7 +14,7 @@ unset GITHUB_PAT
 
 cd /actions-runner
 setpriv --reuid=runner --regid=runner --init-groups env HOME=/home/runner USER=runner \
-    ./config.sh --unattended --ephemeral --disableupdate --replace \
+    ./config.sh --unattended --ephemeral --replace \
     --url "https://github.com/${REPO}" --token "$token" \
     --labels "$LABELS" --name "aca-$(hostname)" --work /home/runner/_work
 exec setpriv --reuid=runner --regid=runner --init-groups env HOME=/home/runner USER=runner ./run.sh

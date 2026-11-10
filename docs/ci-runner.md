@@ -85,6 +85,7 @@ Running it again rebuilds the image under a new tag and points the job at it.
   - `CI_RUNS_ON` must be set;
   - the token must not have expired. Run `az containerapp job show -g rg-bbcube-runner -n bbcube-runner --query properties.configuration.eventTriggerConfig`.
 - **A container fails at start:** see the execution's log stream in the portal (Container Apps job → Execution history → Logs), or add Log Analytics to the environment.
+- **Executions finish in a minute as *Succeeded* but the jobs stay queued:** the runner in the image is too old, and GitHub no longer sends jobs to it. Run the setup script again to rebuild the image with the latest runner. Containers also self-update when needed, at the cost of a slower start.
 - **Slow first start:** the image is several GB (ESP-IDF). Each execution pulls it, which takes about a minute, and the job time comes on top.
 
 ## Remove

@@ -3,7 +3,9 @@
 # the rest is what the jobs expect from ubuntu-latest. Each container runs one job (--ephemeral).
 FROM espressif/idf:v5.5
 
-ARG RUNNER_VERSION=2.329.0
+# Empty = the latest release at build time. GitHub stops sending jobs to runners that fall too far
+# behind, so rebuild the image now and then (setup-runner.sh again); start.sh also lets it self-update.
+ARG RUNNER_VERSION=
 ARG GITLEAKS_VERSION=8.24.3
 ARG PLAYWRIGHT_VERSION=1.65.0
 ENV DEBIAN_FRONTEND=noninteractive
@@ -29,7 +31,9 @@ RUN curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEA
 RUN useradd -m -s /bin/bash runner \
     && printf '#!/bin/sh\nexec "$@"\n' > /usr/local/bin/sudo && chmod 755 /usr/local/bin/sudo \
     && mkdir /actions-runner \
-    && curl -fsSL "https://github.com/actions/runner/releases/download/v${RUNNER_VERSION}/actions-runner-linux-x64-${RUNNER_VERSION}.tar.gz" \
+    && v="${RUNNER_VERSION:-$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/actions/runner/releases/latest | sed 's|.*/tag/v||')}" \
+    && echo "Actions runner $v" \
+    && curl -fsSL "https://github.com/actions/runner/releases/download/v${v}/actions-runner-linux-x64-${v}.tar.gz" \
         | tar xz -C /actions-runner \
     && /actions-runner/bin/installdependencies.sh \
     && chown -R runner:runner /actions-runner \
