@@ -57,7 +57,7 @@ az group create -n "$RG" -l "$LOC" --tags project=bluebox-cube role=ci-runner -o
 # Registry: Basic, no admin user; the job pulls with its managed identity.
 ACR="$(az acr list -g "$RG" --query '[0].name' -o tsv)"
 if [ -z "$ACR" ]; then
-    ACR="bbcuberunner$(LC_ALL=C tr -dc 'a-z0-9' </dev/urandom | head -c 6)"
+    ACR="bbcuberunner$(printf '%04x%04x' "$RANDOM" "$RANDOM")" # registry names are global
     az acr create -g "$RG" -n "$ACR" --sku Basic --admin-enabled false -o none
 fi
 SERVER="$(az acr show -n "$ACR" --query loginServer -o tsv)"
