@@ -21,6 +21,20 @@ main { display: grid; grid-template-columns: 1fr 420px; gap: 32px; min-height: 1
 .win[data-pattern="spin"] { animation: breathe .8s linear infinite; }
 @keyframes breathe { 50% { filter: brightness(.55); } }
 .hint { color: var(--muted); font-size: 13px; margin: 0; }
+/* Top fields (ADR 0010): OBSERVE | REPO | CODING; `alt` alternates two colours, 1.2 s each, fading through dim. */
+.fields { display: flex; gap: 6px; padding: 8px 10px; border-radius: 10px; background: #000020; border: 1px solid var(--line); }
+.field { display: flex; flex-direction: column; align-items: center; gap: 5px; font-size: 10px; letter-spacing: .08em; font-weight: 600; color: #C9CEDC; width: 76px; }
+.field i { display: block; width: 72px; height: 40px; border-radius: 3px; background: var(--c1, #0b0d1f); box-shadow: 0 0 18px var(--c1, transparent); transition: background .4s; }
+.field[data-color="off"] i { box-shadow: none; }
+.field[data-color="grey"] i { box-shadow: none; }
+.field[data-pattern="breathe"] i { animation: breathe 2.4s ease-in-out infinite; }
+.field[data-pattern="pulse"] i { animation: breathe 1s ease-in-out infinite; }
+.field[data-pattern="spin"] i { animation: breathe .8s linear infinite; }
+.field[data-alt] i { animation: alternate 2.4s linear infinite; }
+@keyframes alternate {
+  0% { background: var(--c1); filter: brightness(.2); } 25% { background: var(--c1); filter: brightness(1); } 49.9% { background: var(--c1); filter: brightness(.2); }
+  50% { background: var(--c2); filter: brightness(.2); } 75% { background: var(--c2); filter: brightness(1); } 100% { background: var(--c2); filter: brightness(.2); }
+}
 
 .screen { width: 466px; height: 466px; border-radius: 50%; background: var(--bg); position: relative; overflow: hidden; outline: none; box-shadow: 0 0 0 10px #0b0d1f, 0 0 0 11px #1a1e33; user-select: none; }
 .screen:focus-visible { box-shadow: 0 0 0 10px #0b0d1f, 0 0 0 12px var(--blue); }
