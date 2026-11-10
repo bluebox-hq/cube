@@ -527,6 +527,7 @@ static esp_err_t settings_post(httpd_req_t *req)
         saved = app_config_set_sound_level(snd->valueint);
         sound_changed = saved == ESP_OK;
     }
+    bool pickup_changed = false;
     bool screen_changed = false;
     if (saved == ESP_OK && car && cJSON_IsTrue(car) != (cfg->carousel != 0)) {
         saved = app_config_set_carousel(cJSON_IsTrue(car) ? 1 : 0);
@@ -546,6 +547,7 @@ static esp_err_t settings_post(httpd_req_t *req)
     }
     if (saved == ESP_OK && talk && cJSON_IsTrue(talk) != (cfg->talk_on_pickup != 0)) {
         saved = app_config_set_talk_on_pickup(cJSON_IsTrue(talk) ? 1 : 0); // read at the next pick-up
+        pickup_changed = saved == ESP_OK;
     }
     const char *cloud = str(in, "cloud");
     if (saved == ESP_OK && cloud && cloud[0]) {
@@ -574,7 +576,8 @@ static esp_err_t settings_post(httpd_req_t *req)
     cJSON_Delete(in);
     cJSON *o = cJSON_CreateObject();
     cJSON_AddBoolToObject(o, "restart", changed);
-    cJSON_AddBoolToObject(o, "saved", changed || sound_changed || rotation_changed || screen_changed);
+    cJSON_AddBoolToObject(
+        o, "saved", changed || sound_changed || rotation_changed || screen_changed || pickup_changed);
     esp_err_t err = send_json(req, "200 OK", o);
     if (changed) {
         ESP_LOGI(TAG, "settings saved");

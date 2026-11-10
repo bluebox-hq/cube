@@ -1,4 +1,5 @@
 #include "net/voice.h"
+#include "net/voice_vad.h"
 
 #include <math.h>
 #include <stdbool.h>
@@ -24,13 +25,13 @@
 
 static const char *TAG = "voice";
 
-#define RATE 16000
+#define RATE VAD_SAMPLE_RATE
 #define BYTES_PER_S (RATE * 2)
 #define WAV_HEADER 44
 #define MAX_RECORD_S 15
 #define MAX_SAMPLES (MAX_RECORD_S * RATE)
 #define MIN_RECORD_MS 400 // shorter is a slip of the finger, not a question
-#define MIC_FRAMES 320 // 20 ms per read
+#define MIC_FRAMES VAD_FRAME_SAMPLES // 20 ms per read
 #define MIC_GAIN_DB 30.0f
 #define DC_POLE 0.995f // high-pass well under speech, removes the ADC offset
 #define MAX_ANSWER_BYTES (30 * BYTES_PER_S) // the cloud sends at most 30 s
@@ -46,13 +47,6 @@ static const char *TAG = "voice";
 #define TASK_CORE 1 // away from Wi-Fi, like the boot sound
 
 // Conversation after a pick-up (docs/adr/0009): voice activity detection on the cube, energy only.
-#define VAD_SKIP_MS 200 // the chime, or the tail of the answer, may still ring in the microphones
-#define VAD_ABOVE_DB 10.0 // speech: this far above the noise floor ...
-#define VAD_MIN_DB (-52.0) // ... and at least this loud
-#define VAD_START_FRAMES 5 // net speech frames (20 ms) before the owner counts as talking
-#define VAD_END_MS 700 // this much quiet after speech ends the question
-#define VAD_NO_SPEECH_MS 6000 // nothing said for this long: the conversation ends
-#define VAD_KEEP_MS 300 // silence kept before and after the speech
 #define CHIME_VOLUME 60
 typedef struct {
     ui_voice_event_t event;
@@ -151,49 +145,6 @@ static void wav_header(uint8_t *h, uint32_t data_bytes)
     h[35] = 0;
     memcpy(h + 36, "data", 4);
     put_le32(h + 40, data_bytes);
-}
-
-// Speech detection for one question of a conversation, fed 20 ms frames.
-typedef struct {
-    double noise_db; // running noise floor
-    int frames; // frames seen
-    int voiced; // net speech frames, 0..2 * VAD_START_FRAMES
-    bool talking; // the owner started speaking
-    int start; // first sample of the speech
-    int last_speech; // sample after the last speech frame
-    int quiet_ms; // quiet since the last speech frame
-} vad_t;
-
-// One frame of `frames` samples ending at sample `end`, with energy `sum_squares`. True when the question
-// is over: speech, then VAD_END_MS of quiet.
-static bool vad_step(vad_t *v, double sum_squares, int frames, int end)
-{
-    v->frames++;
-    if (v->frames * MIC_FRAMES * 1000 / RATE < VAD_SKIP_MS) {
-        return false;
-    }
-    double db =
-        sum_squares > 0 && frames > 0 ? 10.0 * log10(sum_squares / frames / (32768.0 * 32768.0)) : -96.0;
-    bool speech = db > v->noise_db + VAD_ABOVE_DB && db > VAD_MIN_DB;
-    if (!speech) {
-        // Follows the room slowly; a door or a fan raises it over a second or two.
-        v->noise_db += 0.05 * (db - v->noise_db);
-        v->noise_db = v->noise_db < -80.0 ? -80.0 : v->noise_db > -35.0 ? -35.0 : v->noise_db;
-    }
-    v->voiced += speech ? 1 : -1;
-    v->voiced = v->voiced < 0 ? 0 : v->voiced > 2 * VAD_START_FRAMES ? 2 * VAD_START_FRAMES : v->voiced;
-    if (!v->talking && v->voiced >= VAD_START_FRAMES) {
-        v->talking = true;
-        int back = (VAD_START_FRAMES + 2) * MIC_FRAMES; // the frames that started it
-        v->start = end - back > 0 ? end - back : 0;
-    }
-    if (speech) {
-        v->last_speech = end;
-        v->quiet_ms = 0;
-    } else if (v->talking) {
-        v->quiet_ms += frames * 1000 / RATE;
-    }
-    return v->talking && v->quiet_ms >= VAD_END_MS;
 }
 
 // Records one question. Push to talk (`conversation` false): until the finger lifts, 15 s pass, or the UI
@@ -591,7 +542,9 @@ static void conversation_run(uint32_t session)
         }
         ui_voice_post(session, UI_VOICE_THINKING, UI_VOICE_ERR_NONE);
         answer_t answer = ask(session, base, samples, id);
-        interrupted(session, NULL); // a put-down while the answer played
+        if (interrupted(session, NULL)) {
+            return; // the session was cancelled or replaced while the answer played
+        }
         if (answer != ANSWER_DONE) {
             return; // stopped (the UI moved on) or failed (the error is shown)
         }

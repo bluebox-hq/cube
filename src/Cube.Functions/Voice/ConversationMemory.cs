@@ -9,7 +9,7 @@ namespace Cube.Functions.Voice;
 /// gone <see cref="IdleTimeout"/> after the last turn, when the instance stops, or when another instance takes
 /// the next question (that question is then answered on its own).
 /// </summary>
-public sealed partial class ConversationMemory(TimeProvider time)
+public sealed partial class ConversationMemory : IDisposable
 {
     /// <summary>Turns kept per conversation; older ones are dropped first.</summary>
     public const int MaxTurns = 6;
@@ -20,7 +20,29 @@ public sealed partial class ConversationMemory(TimeProvider time)
     /// <summary>A conversation nobody added to for this long is forgotten.</summary>
     public static readonly TimeSpan IdleTimeout = TimeSpan.FromMinutes(3);
 
+    private readonly TimeProvider time;
+
     private readonly Dictionary<(string Device, string Conversation), Entry> entries = [];
+
+    private readonly ITimer expirationTimer;
+
+    private bool disposed;
+
+    public ConversationMemory(TimeProvider time)
+    {
+        this.time = time;
+        expirationTimer = time.CreateTimer(
+            _ => ExpireScheduled(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+    }
+
+    public void Dispose()
+    {
+        lock (entries)
+        {
+            disposed = true;
+            expirationTimer.Dispose();
+        }
+    }
 
     /// <summary>The <c>X-Cube-Conversation</c> header: 8 to 64 letters, digits or dashes; anything else is ignored.</summary>
     public static bool IsValidId(string? id) => id is not null && ConversationId().IsMatch(id);
@@ -31,6 +53,7 @@ public sealed partial class ConversationMemory(TimeProvider time)
         lock (entries)
         {
             Expire();
+            ScheduleExpiration();
             return entries.TryGetValue((deviceId, conversationId), out var entry) ? [.. entry.Turns] : [];
         }
     }
@@ -59,6 +82,21 @@ public sealed partial class ConversationMemory(TimeProvider time)
             }
 
             entry.At = time.GetUtcNow();
+            ScheduleExpiration();
+        }
+    }
+
+    private void ExpireScheduled()
+    {
+        lock (entries)
+        {
+            if (disposed)
+            {
+                return;
+            }
+
+            Expire();
+            ScheduleExpiration();
         }
     }
 
@@ -69,6 +107,23 @@ public sealed partial class ConversationMemory(TimeProvider time)
         {
             entries.Remove(key);
         }
+    }
+
+    private void ScheduleExpiration()
+    {
+        if (disposed)
+        {
+            return;
+        }
+
+        if (entries.Count == 0)
+        {
+            expirationTimer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+            return;
+        }
+
+        var due = entries.Min(e => e.Value.At + IdleTimeout) - time.GetUtcNow();
+        expirationTimer.Change(due > TimeSpan.Zero ? due : TimeSpan.Zero, Timeout.InfiniteTimeSpan);
     }
 
     [GeneratedRegex("^[A-Za-z0-9-]{8,64}$")]

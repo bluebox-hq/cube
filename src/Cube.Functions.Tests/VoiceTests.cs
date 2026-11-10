@@ -1,3 +1,5 @@
+using System.Collections;
+using System.Reflection;
 using System.Text.Json.Nodes;
 using Cube.Core.State;
 using Cube.Core.Voice;
@@ -376,6 +378,21 @@ public sealed class VoiceFunctionTests
         Assert.Equal(ConversationMemory.MaxTurns, history.Count);
         Assert.Equal("q2", history[0].Question);
         Assert.Empty(memory.History("cube-000000000001", "conv-0001"));
+    }
+
+    [Fact]
+    public void Memory_expires_without_another_cache_access()
+    {
+        var time = new ManualTime();
+        using var memory = new ConversationMemory(time);
+        memory.Remember(DeviceId, "conv-0001", new ConversationTurn("question", "answer"));
+
+        time.Advance(ConversationMemory.IdleTimeout);
+
+        var entries = (IDictionary)typeof(ConversationMemory)
+            .GetField("entries", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .GetValue(memory)!;
+        Assert.Empty(entries);
     }
 
     internal static VoiceOptions Configured(int perHour = 60) => new()
