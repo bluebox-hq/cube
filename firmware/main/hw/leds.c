@@ -22,6 +22,10 @@ static const char *TAG = "leds";
 // The twin has no `top`: its `front` colour (the screen side) drives the top ring,
 // and `back` has no ring.
 static const int RING_OFFSET[4] = {8, -1, 0, 16};
+// The side rings (faces 2 and 3, left and right) never go dark: with nothing to show they glow a soft
+// neutral white at this level, so the cube still reads as on (offline, no state yet, a source down).
+#define SIDE_FLOOR 0.12f
+static const rgb_t NEUTRAL = {200, 205, 215};
 
 typedef struct {
     uint8_t r, g, b;
@@ -69,10 +73,14 @@ static void render(float t)
         if (RING_OFFSET[f] < 0) {
             continue;
         }
-        rgb_t c = color_rgb(faces[f].color);
+        bool side = f == 2 || f == 3;
+        bool floor_only = side && faces[f].color == CS_LED_OFF;
+        rgb_t c = floor_only ? NEUTRAL : color_rgb(faces[f].color);
         for (int i = 0; i < RING; i++) {
             float level = 0.f;
-            if (enabled && faces[f].color != CS_LED_OFF) {
+            if (enabled && floor_only) {
+                level = SIDE_FLOOR;
+            } else if (enabled && faces[f].color != CS_LED_OFF) {
                 switch (faces[f].pattern) {
                 case CS_PAT_BREATHE: // slow sine between 25 % and 100 %
                     level = 0.625f + 0.375f * sinf(t * 2.f * (float)M_PI / 4.f);
