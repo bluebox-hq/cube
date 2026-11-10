@@ -1290,6 +1290,18 @@ const char *ui_screen_id(void)
     return s_screen_id;
 }
 
+const char *ui_context_id(void)
+{
+    switch (s_ctx) {
+    case CTX_GITHUB:
+        return "gh";
+    case CTX_AGENTS:
+        return "ag";
+    default:
+        return "bb";
+    }
+}
+
 void ui_note_motion(bool lifted)
 {
     lock();

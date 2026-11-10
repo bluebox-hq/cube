@@ -63,3 +63,5 @@ bool ui_show_notice(const char *title, const char *text, int seconds);
 void ui_note_motion(bool lifted);
 // Returns the current screen id for `reported.screen`.
 const char *ui_screen_id(void);
+// Returns the current Bluebox, GitHub or Agents context for the web panel.
+const char *ui_context_id(void);
