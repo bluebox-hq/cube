@@ -211,7 +211,8 @@ public sealed class ClaudeCodeHookTests
             var bin = Directory.CreateDirectory(Path.Combine(dir.FullName, "bin"));
             var log = Path.Combine(dir.FullName, "curl.log");
             var fakeCurl = Path.Combine(bin.FullName, "curl");
-            await File.WriteAllTextAsync(fakeCurl, "#!/bin/sh\n{ printf 'ARGS:'; printf ' %s' \"$@\"; printf '\\nCONF:'; cat; } > \"$CURL_LOG\"\n", ct);
+            // Written aside and renamed: the hook runs curl in the background, so the test must never see a half-written log.
+            await File.WriteAllTextAsync(fakeCurl, "#!/bin/sh\n{ printf 'ARGS:'; printf ' %s' \"$@\"; printf '\\nCONF:'; cat; } > \"$CURL_LOG.tmp\" && mv \"$CURL_LOG.tmp\" \"$CURL_LOG\"\n", ct);
             if (!OperatingSystem.IsWindows())
             {
                 File.SetUnixFileMode(fakeCurl, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
