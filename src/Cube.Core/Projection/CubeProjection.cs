@@ -320,7 +320,7 @@ public static class CubeProjection
 
         // A critical finding that no agent is working on needs a human: the Bluebox lights go red (not the
         // whole cube; that stays for an escalated investigation). While Bluebox investigates, they spin white.
-        var investigating = investigations is Section<Investigations>.Available inv && inv.Value.Items.Any(i => i.Status == InvestigationStatus.Investigating);
+        var investigating = Current(bluebox)?.Investigations.Any(i => i.Status is BlueboxInvestigationStatus.Open or BlueboxInvestigationStatus.Investigating) == true;
         var front = CriticalOpen(findings) && !investigating
             ? new Led(LedColor.Red, LedPattern.Breathe)
             : bluebox is SourceResult<BlueboxSnapshot>.Failed
