@@ -82,10 +82,14 @@ void ui_hold_result(bool merged, const char *message);
 void ui_set_offline(bool offline);
 void ui_set_paused(bool paused, int prs_waiting);
 void ui_set_docked(bool docked, int battery_pct);
-// A card above every screen for `seconds` (web panel address, its one-time setup code).
+// A card above every screen for `seconds` (the web panel's one-time setup code, OTA progress).
 // A new notice replaces the previous one; seconds <= 0 removes it. Unlike the other calls it
 // waits only a moment for the screen: false means the screen is stuck and nothing was shown.
 bool ui_show_notice(const char *title, const char *text, int seconds);
+// The same, as a small two-line pill low on the screen (label, then value) that fades in and out and
+// leaves the screen's content visible; for information, like the web panel address, not for prompts.
+// Shares the one notice slot with ui_show_notice.
+bool ui_show_notice_compact(const char *title, const char *text, int seconds);
 // The cube moved (IMU). `lifted` is true while it is picked up. Pickup stops the carousel and wakes the
 // screen; the carousel starts again once the cube has been still (and untouched) for 10 s.
 void ui_note_motion(bool lifted);

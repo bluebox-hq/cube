@@ -1,5 +1,6 @@
 #include "ui/ui.h"
 
+#include <ctype.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
@@ -160,6 +161,7 @@ static const cs_pr_t *pr_at(int i)
 #define SLIDE_UP 2
 #define SLIDE_DOWN (-2)
 static void render(int slide);
+static void notice_follow_context(void);
 
 // ------------------------------------------------------------------ rotation
 
@@ -714,6 +716,7 @@ static void render(int slide)
     if (s_overlay) {
         lv_obj_move_to_index(s_overlay, -1);
     }
+    notice_follow_context();
 }
 
 // ------------------------------------------------------------------ carousel
@@ -1429,6 +1432,11 @@ void ui_set_demo(bool demo)
 
 static lv_obj_t *s_notice;
 static lv_timer_t *s_notice_timer;
+static bool s_notice_compact;
+
+#define NOTICE_FADE_MS 300
+#define NOTICE_COMPACT_Y 346 // top of the compact pill: above the page dots, clear of hero and rows
+#define NOTICE_COMPACT_MAX_W 300
 
 static void notice_close(void)
 {
@@ -1437,22 +1445,119 @@ static void notice_close(void)
         s_notice_timer = NULL;
     }
     if (s_notice) {
-        lv_obj_delete(s_notice);
+        lv_obj_delete(s_notice); // deletes its fade animation too
         s_notice = NULL;
     }
+}
+
+static void notice_opa_exec(void *var, int32_t v)
+{
+    lv_obj_set_style_opa(var, (lv_opa_t)v, 0);
+}
+
+static void notice_fade(lv_obj_t *obj, int32_t from, int32_t to, lv_anim_completed_cb_t done)
+{
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, obj);
+    lv_anim_set_exec_cb(&a, notice_opa_exec);
+    lv_anim_set_values(&a, from, to);
+    lv_anim_set_duration(&a, NOTICE_FADE_MS);
+    lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+    lv_anim_set_completed_cb(&a, done);
+    lv_anim_start(&a);
+}
+
+static void notice_faded_out(lv_anim_t *a)
+{
+    lv_obj_t *obj = a->var;
+    if (obj == s_notice) {
+        s_notice = NULL;
+    }
+    lv_obj_delete_async(obj); // not from inside its own animation
 }
 
 static void notice_expired(lv_timer_t *t)
 {
     (void)t;
     s_notice_timer = NULL; // one-shot: LVGL deletes it after this call
-    if (s_notice) {
+    if (!s_notice) {
+        return;
+    }
+    if (s_notice_compact) {
+        notice_fade(s_notice, LV_OPA_COVER, LV_OPA_TRANSP, notice_faded_out);
+    } else {
         lv_obj_delete(s_notice);
         s_notice = NULL;
     }
 }
 
-bool ui_show_notice(const char *title, const char *text, int seconds)
+// The pill follows the context the screen behind it belongs to: its background, its ring colour.
+static void notice_follow_context(void)
+{
+    if (s_notice && s_notice_compact) {
+        lv_obj_set_style_bg_color(s_notice, C(theme_context()->bg), 0);
+        lv_obj_set_style_border_color(s_notice, C(theme_context()->ring), 0);
+    }
+}
+
+static void notice_build_card(const char *title, const char *text)
+{
+    s_notice = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(s_notice);
+    lv_obj_set_size(s_notice, 330, LV_SIZE_CONTENT);
+    lv_obj_set_style_bg_color(s_notice, C(C_SURFACE), 0);
+    lv_obj_set_style_bg_opa(s_notice, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(s_notice, C(C_BLUE), 0);
+    lv_obj_set_style_border_width(s_notice, 2, 0);
+    lv_obj_set_style_radius(s_notice, 24, 0);
+    lv_obj_set_style_pad_all(s_notice, 18, 0);
+    lv_obj_set_style_pad_row(s_notice, 6, 0);
+    lv_obj_set_flex_flow(s_notice, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(s_notice, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_t *t = theme_label(s_notice, title, T_BODY, C_BLUE_TEXT);
+    lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_t *b = theme_label(s_notice, text, F_24, C_TEXT);
+    lv_obj_set_width(b, 294);
+    lv_label_set_long_mode(b, LV_LABEL_LONG_MODE_WRAP);
+    lv_obj_set_style_text_align(b, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_align(s_notice, LV_ALIGN_BOTTOM_MID, 0, -70);
+}
+
+static void notice_build_compact(const char *title, const char *text)
+{
+    char upper[32];
+    size_t i = 0;
+    for (; title[i] && i < sizeof(upper) - 1; i++) {
+        upper[i] = (char)toupper((unsigned char)title[i]);
+    }
+    upper[i] = '\0';
+
+    s_notice = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(s_notice);
+    lv_obj_remove_flag(s_notice, LV_OBJ_FLAG_CLICKABLE); // touches go to the screen below
+    lv_obj_set_size(s_notice, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_style_max_width(s_notice, NOTICE_COMPACT_MAX_W, 0);
+    lv_obj_set_style_bg_opa(s_notice, LV_OPA_90, 0); // translucent, yet nothing behind competes with it
+    lv_obj_set_style_border_width(s_notice, 1, 0);
+    lv_obj_set_style_radius(s_notice, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_pad_hor(s_notice, 28, 0);
+    lv_obj_set_style_pad_ver(s_notice, 6, 0);
+    lv_obj_set_style_pad_row(s_notice, 0, 0);
+    lv_obj_set_flex_flow(s_notice, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(s_notice, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_t *t = theme_label(s_notice, upper, T_BODY, C_MUTED);
+    lv_obj_set_style_text_letter_space(t, 2, 0);
+    lv_obj_t *b = theme_label(s_notice, text, T_PRIMARY, C_TEXT);
+    lv_obj_set_style_max_width(b, NOTICE_COMPACT_MAX_W - 56, 0);
+    lv_obj_set_height(b, lv_font_get_line_height(T_PRIMARY)); // one line: dots, never a wrap
+    lv_label_set_long_mode(b, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_align(s_notice, LV_ALIGN_TOP_MID, 0, NOTICE_COMPACT_Y);
+    notice_follow_context();
+    notice_fade(s_notice, LV_OPA_TRANSP, LV_OPA_COVER, NULL);
+}
+
+static bool notice_show(const char *title, const char *text, int seconds, bool compact)
 {
     if (!try_lock(NOTICE_LOCK_MS)) {
         ESP_LOGW(TAG, "screen busy - notice \"%s\" dropped", title);
@@ -1460,30 +1565,27 @@ bool ui_show_notice(const char *title, const char *text, int seconds)
     }
     notice_close();
     if (seconds > 0) {
-        s_notice = lv_obj_create(lv_layer_top());
-        lv_obj_remove_style_all(s_notice);
-        lv_obj_set_size(s_notice, 330, LV_SIZE_CONTENT);
-        lv_obj_set_style_bg_color(s_notice, C(C_SURFACE), 0);
-        lv_obj_set_style_bg_opa(s_notice, LV_OPA_COVER, 0);
-        lv_obj_set_style_border_color(s_notice, C(C_BLUE), 0);
-        lv_obj_set_style_border_width(s_notice, 2, 0);
-        lv_obj_set_style_radius(s_notice, 24, 0);
-        lv_obj_set_style_pad_all(s_notice, 18, 0);
-        lv_obj_set_style_pad_row(s_notice, 6, 0);
-        lv_obj_set_flex_flow(s_notice, LV_FLEX_FLOW_COLUMN);
-        lv_obj_set_flex_align(s_notice, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-        lv_obj_t *t = theme_label(s_notice, title, T_BODY, C_BLUE_TEXT);
-        lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
-        lv_obj_t *b = theme_label(s_notice, text, F_24, C_TEXT);
-        lv_obj_set_width(b, 294);
-        lv_label_set_long_mode(b, LV_LABEL_LONG_MODE_WRAP);
-        lv_obj_set_style_text_align(b, LV_TEXT_ALIGN_CENTER, 0);
-        lv_obj_align(s_notice, LV_ALIGN_BOTTOM_MID, 0, -70);
+        s_notice_compact = compact;
+        if (compact) {
+            notice_build_compact(title, text);
+        } else {
+            notice_build_card(title, text);
+        }
         s_notice_timer = lv_timer_create(notice_expired, (uint32_t)seconds * 1000, NULL);
         lv_timer_set_repeat_count(s_notice_timer, 1);
     }
     unlock();
     return true;
+}
+
+bool ui_show_notice(const char *title, const char *text, int seconds)
+{
+    return notice_show(title, text, seconds, false);
+}
+
+bool ui_show_notice_compact(const char *title, const char *text, int seconds)
+{
+    return notice_show(title, text, seconds, true);
 }
 
 const char *ui_screen_id(void)
