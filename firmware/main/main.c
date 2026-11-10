@@ -640,10 +640,9 @@ static void handle(const ev_t *ev)
             ui_set_status("connected to Wi-Fi");
             if (webpanel_start(panel_status) == ESP_OK && !announced) {
                 announced = true; // once per boot: where to find the panel
-                char ip[16], url[32];
+                char ip[16];
                 wifi_ip(ip, sizeof(ip));
-                snprintf(url, sizeof(url), "http://%s", ip);
-                ui_show_notice("Web panel", url, 15);
+                ui_show_notice_compact("Admin panel", ip, 15);
             }
         }
         break;
