@@ -99,6 +99,8 @@ The side rings never go fully dark: with nothing to show they glow the same dim 
 
 Hold the screen anywhere live (not on the merge screen, where a hold merges) for 0.4 s: "Listening" appears; speak, then let go (at most 15 s). The cube posts the recording to `POST <cloud>/api/devices/<id>/voice` with its device key (`contracts/voice.md`, ADR 0008), shows "Thinking", then plays the answer while "Speaking". Tap to stop or to close an error ("Didn't catch that", "Voice not set up", "Cloud unreachable", "Cloud busy"). Talking wakes the cube and counts as activity; the previous screen comes back afterwards. Start speaking once "Listening" shows: the first 0.4 s of the hold are not recorded.
 
+Or pick the cube up (ADR 0009): after about a second in the hand it chimes and shows "Listening" with "Put down to stop". Speak; 0.7 s of quiet sends the question, the answer plays, and the cube listens again. Put it down to stop listening: what you said so far is sent and an answer on its way still plays. Nothing said for 6 s, or a tap, closes it. The microphone is on only while the cube is in a hand. The web panel's "Talk when picked up" turns this off (hold to talk stays). The log shows `motion: in hand` / `out of hand` and `voice: conversation turn …` for tuning the detection (`hw/handheld.c`) and the speech detection (`net/voice.c`, `VAD_*`).
+
 ## Not yet
 
 - Voice: "Read aloud" and "Reply" on the report screen; a wake word; a realtime (streaming) conversation.

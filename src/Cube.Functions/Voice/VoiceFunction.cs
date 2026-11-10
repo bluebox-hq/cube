@@ -24,10 +24,14 @@ public sealed class VoiceFunction(
     IAnswerModel model,
     ITextToSpeech tts,
     VoiceLimiter limiter,
+    ConversationMemory conversations,
     TimeProvider time,
     IOptions<VoiceOptions> options,
     ILogger<VoiceFunction> log)
 {
+    /// <summary>Names the conversation a question belongs to (ADR 0009); optional.</summary>
+    public const string ConversationHeader = "X-Cube-Conversation";
+
     public sealed record TextReply(string Language, string Transcript, string Answer);
 
     [Function("Voice")]
@@ -106,17 +110,27 @@ public sealed class VoiceFunction(
             watch.Restart();
             var state = await stateTask;
             var context = VoiceContext.Build(state, time.GetUtcNow(), o.Zone());
-            var answer = VoicePrompt.Spoken(await Step(t => model.AnswerAsync(VoicePrompt.Messages(context, transcript.Text, transcript.Language), t), ct));
+            var conversation = request.Headers[ConversationHeader].ToString();
+            conversation = ConversationMemory.IsValidId(conversation) ? conversation : null;
+            var history = conversation is null ? [] : conversations.History(deviceId, conversation);
+            var answer = VoicePrompt.Spoken(await Step(t => model.AnswerAsync(VoicePrompt.Messages(context, transcript.Text, transcript.Language, history), t), ct));
             timings.Add(("answer", watch.ElapsedMilliseconds));
             if (answer.Length == 0)
             {
                 throw new VoiceUpstreamException("the model answered nothing speakable");
             }
 
+            if (conversation is not null)
+            {
+                // In this instance's memory only, for the next question of the same conversation; never stored or logged.
+                conversations.Remember(deviceId, conversation, new ConversationTurn(transcript.Text, answer));
+                request.HttpContext.Response.Headers[ConversationHeader] = conversation;
+            }
+
             var (language, voice) = o.VoiceFor(transcript.Language);
             if (wantsText)
             {
-                Log(deviceId, wav.Length, transcript, context.Length, answer.Length, 0, timings);
+                Log(deviceId, wav.Length, transcript, context.Length, answer.Length, 0, timings, history.Count);
                 return new OkObjectResult(new TextReply(language, transcript.Text, answer));
             }
 
@@ -129,7 +143,7 @@ public sealed class VoiceFunction(
                 throw new VoiceUpstreamException($"synthesis returned {pcm.Length} bytes");
             }
 
-            Log(deviceId, wav.Length, transcript, context.Length, answer.Length, pcm.Length, timings);
+            Log(deviceId, wav.Length, transcript, context.Length, answer.Length, pcm.Length, timings, history.Count);
             var response = request.HttpContext.Response;
             response.Headers["X-Cube-Language"] = language;
             response.Headers["Server-Timing"] = string.Join(", ", timings.Select(t => string.Create(CultureInfo.InvariantCulture, $"{t.Step};dur={t.Ms}")));
@@ -145,10 +159,10 @@ public sealed class VoiceFunction(
         }
     }
 
-    private void Log(string deviceId, int wavBytes, Transcript transcript, int contextChars, int answerChars, int pcmBytes, List<(string Step, long Ms)> timings) =>
+    private void Log(string deviceId, int wavBytes, Transcript transcript, int contextChars, int answerChars, int pcmBytes, List<(string Step, long Ms)> timings, int earlierTurns) =>
         log.LogInformation(
-            "Voice {DeviceId}: {AudioMs} ms in ({Language}), {QuestionChars} chars question, {ContextChars} chars context, {AnswerChars} chars answer, {AnswerMs} ms out; {Timings}",
-            deviceId, AudioMs(wavBytes), transcript.Language, transcript.Text.Length, contextChars, answerChars, AudioMs(pcmBytes), string.Join(" ", timings.Select(t => $"{t.Step}={t.Ms}ms")));
+            "Voice {DeviceId}: {AudioMs} ms in ({Language}), {QuestionChars} chars question, {EarlierTurns} earlier turns, {ContextChars} chars context, {AnswerChars} chars answer, {AnswerMs} ms out; {Timings}",
+            deviceId, AudioMs(wavBytes), transcript.Language, transcript.Text.Length, earlierTurns, contextChars, answerChars, AudioMs(pcmBytes), string.Join(" ", timings.Select(t => $"{t.Step}={t.Ms}ms")));
 
     /// <summary>The twin, or null when it cannot be read: the answer then says the cube does not know.</summary>
     private async Task<Core.State.CubeState?> StateAsync(string deviceId, CancellationToken ct)

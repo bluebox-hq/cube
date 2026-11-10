@@ -1,3 +1,5 @@
+using System.Collections;
+using System.Reflection;
 using System.Text.Json.Nodes;
 using Cube.Core.State;
 using Cube.Core.Voice;
@@ -313,6 +315,86 @@ public sealed class VoiceFunctionTests
         Assert.Contains("no state yet", fake.Model.Messages![1].Content, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task A_follow_up_in_the_same_conversation_sees_the_earlier_turn()
+    {
+        var fake = new Fakes();
+        var function = fake.Function();
+        var ct = TestContext.Current.CancellationToken;
+
+        var first = Request(conversation: "a1b2c3d4e5f60718");
+        await function.Ask(first, DeviceId, ct);
+        fake.Stt.Result = new Transcript("A ten drugi?", "pl-PL");
+        await function.Ask(Request(conversation: "a1b2c3d4e5f60718"), DeviceId, ct);
+
+        var messages = fake.Model.Messages!;
+        Assert.Equal(["system", "user", "assistant", "user"], messages.Select(m => m.Role));
+        Assert.Contains("Ile mam PR-ów?", messages[1].Content, StringComparison.Ordinal);
+        Assert.Equal("Dwa PR-y czekają na review.", messages[2].Content);
+        Assert.Contains("A ten drugi?", messages[3].Content, StringComparison.Ordinal);
+        Assert.Contains("<cube-state>", messages[3].Content, StringComparison.Ordinal);
+        Assert.DoesNotContain("<cube-state>", messages[1].Content, StringComparison.Ordinal);
+        Assert.Equal("a1b2c3d4e5f60718", first.HttpContext.Response.Headers[VoiceFunction.ConversationHeader].ToString());
+    }
+
+    [Fact]
+    public async Task Without_a_conversation_or_with_an_invalid_one_each_question_stands_alone()
+    {
+        var fake = new Fakes();
+        var function = fake.Function();
+        var ct = TestContext.Current.CancellationToken;
+
+        await function.Ask(Request(), DeviceId, ct);
+        await function.Ask(Request(conversation: "bad id!"), DeviceId, ct);
+        await function.Ask(Request(conversation: "bad id!"), DeviceId, ct);
+
+        Assert.Equal(2, fake.Model.Messages!.Count);
+    }
+
+    [Fact]
+    public async Task Conversations_are_per_cube_and_forgotten_after_three_idle_minutes()
+    {
+        var fake = new Fakes();
+        var function = fake.Function();
+        var ct = TestContext.Current.CancellationToken;
+
+        await function.Ask(Request(conversation: "conv-0001"), DeviceId, ct);
+        fake.Time.Advance(ConversationMemory.IdleTimeout);
+        await function.Ask(Request(conversation: "conv-0001"), DeviceId, ct);
+
+        Assert.Equal(2, fake.Model.Messages!.Count);
+    }
+
+    [Fact]
+    public void Memory_keeps_the_last_turns_and_separates_cubes()
+    {
+        var memory = new ConversationMemory(new ManualTime());
+        for (var i = 0; i < ConversationMemory.MaxTurns + 2; i++)
+        {
+            memory.Remember(DeviceId, "conv-0001", new ConversationTurn($"q{i}", $"a{i}"));
+        }
+
+        var history = memory.History(DeviceId, "conv-0001");
+        Assert.Equal(ConversationMemory.MaxTurns, history.Count);
+        Assert.Equal("q2", history[0].Question);
+        Assert.Empty(memory.History("cube-000000000001", "conv-0001"));
+    }
+
+    [Fact]
+    public void Memory_expires_without_another_cache_access()
+    {
+        var time = new ManualTime();
+        using var memory = new ConversationMemory(time);
+        memory.Remember(DeviceId, "conv-0001", new ConversationTurn("question", "answer"));
+
+        time.Advance(ConversationMemory.IdleTimeout);
+
+        var entries = (IDictionary)typeof(ConversationMemory)
+            .GetField("entries", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .GetValue(memory)!;
+        Assert.Empty(entries);
+    }
+
     internal static VoiceOptions Configured(int perHour = 60) => new()
     {
         SpeechEndpoint = new Uri("https://bbcube-ai.cognitiveservices.azure.com/"),
@@ -323,7 +405,7 @@ public sealed class VoiceFunctionTests
         RequestsPerHour = perHour,
     };
 
-    private static HttpRequest Request(byte[]? body = null, string? key = "", string contentType = "audio/wav", string? accept = null, long? contentLength = -1)
+    private static HttpRequest Request(byte[]? body = null, string? key = "", string contentType = "audio/wav", string? accept = null, long? contentLength = -1, string? conversation = null)
     {
         body ??= WavTests.Seconds(2);
         var context = new DefaultHttpContext();
@@ -335,6 +417,11 @@ public sealed class VoiceFunctionTests
         if (accept is not null)
         {
             context.Request.Headers.Accept = accept;
+        }
+
+        if (conversation is not null)
+        {
+            context.Request.Headers[VoiceFunction.ConversationHeader] = conversation;
         }
 
         var header = key == string.Empty ? Key : key;
@@ -372,11 +459,14 @@ public sealed class VoiceFunctionTests
 
         private VoiceLimiter? limiter;
 
+        private ConversationMemory? conversations;
+
         public VoiceFunction Function()
         {
             limiter ??= new VoiceLimiter(Time);
+            conversations ??= new ConversationMemory(Time);
             var device = new DeviceRecord { RowKey = DeviceId, KeyHash = DeviceHello.Hash(Key), HubRegistered = true, OwnerId = "owner" };
-            return new VoiceFunction(new FakeDevices(device), States, Stt, Model, Tts, limiter, Time, Microsoft.Extensions.Options.Options.Create(Options), NullLogger<VoiceFunction>.Instance);
+            return new VoiceFunction(new FakeDevices(device), States, Stt, Model, Tts, limiter, conversations, Time, Microsoft.Extensions.Options.Options.Create(Options), NullLogger<VoiceFunction>.Instance);
         }
     }
 
