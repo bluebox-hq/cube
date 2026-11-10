@@ -27,6 +27,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 ENV_FILE="$HOME/bbcube.env"
+VOICE_LOCATION_ARG="${VOICE_LOCATION:-}" # given on the command line: wins over the saved value
 # shellcheck disable=SC1090
 [ -f "$ENV_FILE" ] && { set -a; . "$ENV_FILE"; set +a; }
 
@@ -35,7 +36,7 @@ RG="${RG:-rg-bbcube}"
 LOC="${LOC:-northeurope}"
 NAME="${NAME:-bbcube}"
 # Region of the Azure AI Services resource for talking to the cube (ADR 0008); default: the same as everything else.
-VOICE_LOCATION="${VOICE_LOCATION:-$LOC}"
+VOICE_LOCATION="${VOICE_LOCATION_ARG:-${VOICE_LOCATION:-$LOC}}"
 ALPHABET="abcdefghjkmnpqrstuvwxyz23456789" # no i, l, o, 0, 1: nothing to confuse on the cube
 say() { printf '\n== %s\n' "$*"; }
 interactive() { [ -t 0 ]; }

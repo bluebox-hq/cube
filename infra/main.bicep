@@ -82,7 +82,9 @@ param voiceVoices string = 'pl-PL=pl-PL-AgnieszkaNeural;en-US=en-US-AvaMultiling
 param voiceTimeZone string = 'Europe/Warsaw'
 
 var suffix = toLower(uniqueString(resourceGroup().id))
-var voiceAccountName = '${name}-voice-${suffix}'
+// The region is part of the name: moving voice to another region (VOICE_LOCATION) creates a new account
+// instead of trying to move the old one, which Azure refuses.
+var voiceAccountName = '${name}-voice-${take(uniqueString(resourceGroup().id, voiceLocation), 8)}'
 var storageName = toLower('${name}${suffix}')
 var tags = { project: 'bluebox-cube' }
 
