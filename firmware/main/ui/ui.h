@@ -90,8 +90,9 @@ bool ui_show_notice(const char *title, const char *text, int seconds);
 // leaves the screen's content visible; for information, like the web panel address, not for prompts.
 // Shares the one notice slot with ui_show_notice.
 bool ui_show_notice_compact(const char *title, const char *text, int seconds);
-// The cube moved (IMU). `lifted` is true while it is picked up. Pickup stops the carousel and wakes the
-// screen; the carousel starts again once the cube has been still (and untouched) for 10 s.
+// The cube moved (IMU). `lifted` is true while it is picked up. Any motion event stops the carousel and
+// wakes the screen (first screen, manual); the carousel starts again once the cube has been still (and
+// untouched) for 10 s.
 void ui_note_motion(bool lifted);
 // Voice task -> UI. These three never take the display lock: they store the value and an LVGL timer
 // applies it within a frame or two. A post for an older session is ignored.

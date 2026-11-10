@@ -11,6 +11,7 @@ typedef enum {
     MOTION_EVENT_PUT_DOWN,
     MOTION_EVENT_ORIENTATION,
     MOTION_EVENT_TILT, // the direction of gravity across the board changed (see motion_gravity_quarter)
+    MOTION_EVENT_NUDGE, // any handling: picked up, turned or tilted, even gently (hw/nudge.h); <= 1/s
 } motion_event_type_t;
 
 typedef struct {
@@ -23,7 +24,8 @@ typedef void (*motion_cb_t)(const motion_event_t *ev);
 
 // QMI8658 on the board's I2C bus, accelerometer at 50 Hz. Emits lift when the
 // acceleration leaves 1 g for >100 ms, put_down after 2 s of stillness, and an
-// orientation change when the gravity vector settles on another face.
+// orientation change when the gravity vector settles on another face. Also emits a nudge for
+// gentler handling that does not reach a lift (used to wake the screen).
 bool motion_init(i2c_master_bus_handle_t bus, motion_cb_t cb);
 motion_orientation_t motion_orientation(void);
 // Where gravity points across the board, in quarter turns 0-3 (the IMU sits flat on the

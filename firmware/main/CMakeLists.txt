@@ -16,6 +16,7 @@ idf_component_register(
         "net/voice.c"
         "hw/leds.c"
         "hw/motion.c"
+        "hw/nudge.c"
         "hw/sound.c"
         "ui/theme.c"
         "ui/logo.c"

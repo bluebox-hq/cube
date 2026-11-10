@@ -1,11 +1,15 @@
 #include "hw/motion.h"
 
 #include <math.h>
+#include <stdint.h>
 
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "qmi8658.h"
+
+#include "hw/nudge.h"
 
 static const char *TAG = "motion";
 
@@ -21,6 +25,9 @@ static const char *TAG = "motion";
 #define TILT_SETTLE_MS 2000
 #define TILT_MIN_G 0.60f // in-plane gravity below this: the screen lies flat, no direction
 #define TILT_DEAD_DEG 30.f // ignore directions within this of a diagonal
+// A nudge after this much time without one is logged at info level (about once per wake); nudges
+// while the cube is being handled are logged at debug level only.
+#define NUDGE_LOG_QUIET_MS 10000
 
 static qmi8658_dev_t s_dev;
 static motion_cb_t s_cb;
@@ -81,12 +88,25 @@ static void motion_task(void *arg)
     int moving_ms = 0, still_ms = 0, candidate_ms = 0, tilt_ms = 0;
     motion_orientation_t candidate = s_orientation;
     int tilt_candidate = -1;
+    nudge_t nudge;
+    nudge_init(&nudge);
+    int64_t last_nudge_us = INT64_MIN / 2;
     TickType_t last = xTaskGetTickCount();
     for (;;) {
         float x, y, z;
         if (qmi8658_read_accel(&s_dev, &x, &y, &z) == ESP_OK) {
             float gx = x / 1000.f, gy = y / 1000.f, gz = z / 1000.f;
             float mag = sqrtf(gx * gx + gy * gy + gz * gz);
+            if (nudge_step(&nudge, gx, gy, gz, SAMPLE_MS)) {
+                int64_t now = esp_timer_get_time();
+                if (now - last_nudge_us >= (int64_t)NUDGE_LOG_QUIET_MS * 1000) {
+                    ESP_LOGI(TAG, "nudge");
+                } else {
+                    ESP_LOGD(TAG, "nudge");
+                }
+                last_nudge_us = now;
+                emit(MOTION_EVENT_NUDGE, s_orientation);
+            }
             bool moving = fabsf(mag - 1.f) > LIFT_G;
 
             if (moving) {

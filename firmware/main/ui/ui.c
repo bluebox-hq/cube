@@ -1611,7 +1611,11 @@ void ui_note_motion(bool lifted)
     s_motion_at = lv_tick_get();
     s_lifted = lifted;
     carousel_stop(); // back to manual; carousel_tick starts it again after QUIET_MS
-    if (lifted && s_asleep) {
+    if (s_asleep) {
+        // Any handling wakes, not only a strict lift: a gentle pick-up often never reaches one.
+        // wake() restores the frame rate and, through on_sleep, the awake brightness; it resets
+        // s_changed_at so sleep waits the full sleep_min again, and s_motion_at (above) makes the
+        // carousel wait QUIET_MS.
         wake(SCR_NONE);
     }
     unlock();
