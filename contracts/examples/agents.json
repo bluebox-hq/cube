@@ -19,6 +19,22 @@
     "right": {
       "color": "blue",
       "pattern": "breathe"
+    },
+    "fields": {
+      "observe": {
+        "color": "white",
+        "pattern": "spin"
+      },
+      "repo": {
+        "color": "green",
+        "pattern": "pulse",
+        "alt": "red"
+      },
+      "coding": {
+        "color": "amber",
+        "pattern": "pulse",
+        "alt": "white"
+      }
     }
   },
   "sources": {
