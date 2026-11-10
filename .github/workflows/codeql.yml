@@ -16,7 +16,7 @@ jobs:
   analyze:
     # Code scanning needs GitHub Advanced Security on private repos; runs once the repo is public.
     if: ${{ !github.event.repository.private }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
     strategy:
       matrix:
         # c-cpp joins the matrix (with build-mode autobuild) when firmware/ exists
