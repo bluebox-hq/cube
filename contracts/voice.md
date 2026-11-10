@@ -1,7 +1,7 @@
 # Talking to the cube
 
-Per ADR 0008. One HTTP endpoint on `src/Cube.Functions`, called by the cube only.
-The owner holds the screen, speaks, lets go; the cube posts the recording and plays the answer.
+Per ADR 0008 and ADR 0009. One HTTP endpoint on `src/Cube.Functions`, called by the cube only.
+The owner holds the screen, speaks, lets go; or picks the cube up and talks, question after question, until he puts it down (ADR 0009). The cube posts each question's recording and plays the answer.
 The cube never talks to Azure AI services and never holds a key or token for them.
 
 ## Device authentication
@@ -16,6 +16,7 @@ POST /api/devices/{deviceId}/voice
 X-Cube-Key: <device key>
 Content-Type: audio/wav
 Accept: audio/wav            (default; or application/json, see below)
+X-Cube-Conversation: 3f9a0c1e77b24d05   (optional, ADR 0009)
 Content-Length: 160044
 
 <RIFF/WAVE, PCM, 16 000 Hz, mono, 16-bit little-endian>
@@ -26,6 +27,7 @@ Content-Length: 160044
 | Format | RIFF/WAVE, `fmt ` tag 1 (PCM), 1 channel, 16 000 Hz, 16 bits. Other chunks are skipped. A `data` size larger than the body is read as "to the end of the body". |
 | Length | 0.3 s to 16 s of audio (the cube stops at 15 s), at most 513 068 bytes in all. A body over the cap is refused while it is read, whatever `Content-Length` says. |
 | Content type | `audio/wav` (`audio/x-wav`, `audio/wave` accepted). |
+| `X-Cube-Conversation` | optional; 8 to 64 letters, digits or dashes, new for each conversation (the cube sends 16 random hex digits per pickup). Questions with the same id from the same cube are one conversation: the answer model also sees up to 6 earlier questions and answers of it. Absent or not matching the pattern: the question stands alone. |
 
 `200` with `Content-Type: audio/wav`: the spoken answer in the same format (16 kHz mono 16-bit PCM, canonical 44-byte header, `Content-Length` set), at most 30 s.
 The cube plays the samples as they arrive.
@@ -35,6 +37,7 @@ The cube plays the samples as they arrive.
 | `X-Cube-Language` | the language of the answer, `pl-PL` or `en-US` |
 | `Server-Timing` | `stt;dur=<ms>, answer;dur=<ms>, tts;dur=<ms>`, for the panel and for tuning |
 | `Cache-Control` | `no-store` |
+| `X-Cube-Conversation` | the request's id, when it was valid and the turn was remembered |
 
 The answer is one to three short sentences in the language the owner spoke, from the cube's own state (its device twin) and the current time only.
 When the state does not say, the answer says the cube does not know.
@@ -73,9 +76,10 @@ A cube that gets no answer within 35 s, or cannot connect, shows "Cloud unreacha
 
 ## What is kept
 
-Nothing of the conversation.
-Audio exists only in memory for the length of the request; transcripts and answers are not stored or logged.
-The log has, per question: the device id, the audio length in and out, the recognised language, the character counts of question, context and answer, and the time of each step.
+Audio exists only in memory for the length of the request.
+Without `X-Cube-Conversation`, nothing of the question is kept.
+With it, the transcript and the answer are kept in the memory of the Functions instance that answered, for the next question of the same conversation (ADR 0009): at most 6 turns per conversation, forgotten 3 minutes after the last turn, at most 64 conversations per instance. They are never written to storage or logged. A question answered by another instance does not see them.
+The log has, per question: the device id, the audio length in and out, the recognised language, the character counts of question, context and answer, the number of earlier turns used, and the time of each step.
 
 ## Cloud configuration
 

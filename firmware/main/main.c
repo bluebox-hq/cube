@@ -835,6 +835,12 @@ static void handle(const ev_t *ev)
             break;
         case MOTION_EVENT_NUDGE:
             break; // local only: wakes the screen and stops the carousel, nothing for the cloud
+        case MOTION_EVENT_IN_HAND:
+        case MOTION_EVENT_OUT_OF_HAND:
+            // Local only: picking the cube up starts a conversation, putting it down stops listening (ADR
+            // 0009).
+            ui_voice_hand(ev->motion.type == MOTION_EVENT_IN_HAND);
+            break;
         case MOTION_EVENT_ORIENTATION: {
             cJSON *o = cJSON_CreateObject();
             cJSON_AddStringToObject(o, "type", "orientation");

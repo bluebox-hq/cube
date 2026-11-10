@@ -6,6 +6,9 @@ namespace Cube.Core.Voice;
 /// <summary>One chat message for the answer model.</summary>
 public sealed record ChatMessage(string Role, string Content);
 
+/// <summary>An earlier question and its spoken answer in the same conversation (ADR 0009).</summary>
+public sealed record ConversationTurn(string Question, string Answer);
+
 /// <summary>
 /// The prompt for a spoken answer (ADR 0008): short, plain, in the owner's language, grounded only in
 /// <see cref="VoiceContext"/>. Read-only: the model is told it cannot act, and nothing it says is acted on.
@@ -29,16 +32,25 @@ public static partial class VoicePrompt
         - You cannot do anything: you cannot merge, approve, start investigations, change settings or send messages. If asked to, say that the cube can only answer questions and the owner has to do it on GitHub, in Bluebox or on the laptop.
         - If the question has nothing to do with the cube, answer in one short sentence or politely decline.
         - Answer in the language of the question (Polish or English). Plain spoken text only: no markdown, no lists, no emoji, no URLs, no ids or hashes. Say numbers the way people say them.
+        - Earlier questions and answers of the same conversation may come first. Use them only to understand a follow-up question ("and the other one?"); the facts still come only from the latest <cube-state>.
         """;
 
     /// <param name="context">From <see cref="VoiceContext.Build"/>.</param>
     /// <param name="question">The transcript of what the owner said.</param>
     /// <param name="language">The recognised language, e.g. <c>pl-PL</c>.</param>
-    public static IReadOnlyList<ChatMessage> Messages(string context, string question, string language) =>
-    [
-        new("system", System),
-        new("user", $"<cube-state>\n{Data(context)}</cube-state>\n\nSpoken question (language {language}):\n{Data(Question(question))}"),
-    ];
+    /// <param name="history">Earlier turns of the same conversation, oldest first (ADR 0009); none for a single question.</param>
+    public static IReadOnlyList<ChatMessage> Messages(string context, string question, string language, IReadOnlyList<ConversationTurn>? history = null)
+    {
+        var messages = new List<ChatMessage> { new("system", System) };
+        foreach (var turn in history ?? [])
+        {
+            messages.Add(new("user", $"Earlier spoken question:\n{Data(Question(turn.Question))}"));
+            messages.Add(new("assistant", Data(turn.Answer)));
+        }
+
+        messages.Add(new("user", $"<cube-state>\n{Data(context)}</cube-state>\n\nSpoken question (language {language}):\n{Data(Question(question))}"));
+        return messages;
+    }
 
     /// <summary>Angle brackets become look-alikes, so no text from a source or the question can close the data block.</summary>
     private static string Data(string text) => text.Replace('<', '‹').Replace('>', '›');
