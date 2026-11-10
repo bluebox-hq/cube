@@ -65,6 +65,10 @@ The deployment also creates `<name>-voice-<suffix>`, one Azure AI Services resou
 - **Soft delete.** A deleted AI Services resource stays soft-deleted for 48 h and blocks a new one with the same name: `az cognitiveservices account purge -g <rg> -n <name>-voice-<suffix> -l <region>`.
 - **Try it** from a laptop with a 16 kHz mono WAV and the cube's device key (the web panel never shows it; use a test cube): `curl -s -H "X-Cube-Key: $KEY" -H 'Content-Type: audio/wav' -H 'Accept: application/json' --data-binary @question.wav https://<functions-host>/api/devices/<device-id>/voice`.
 
+### Claude Code sessions on the cube (ADR 0007)
+
+After pairing, **Connect Claude Code** on the pairing page gives the hook token. How to set up the hook on a laptop and for Claude Code in the cloud (allowed domain, environment variables, this repository's `.claude/settings.json`) is in [`docs/hooks/README.md`](hooks/README.md).
+
 The sections below are the same steps by hand.
 
 ## 1. Prerequisites and local tools
