@@ -14,6 +14,7 @@
 #   MAX         jobs at the same time (default 4)
 #   USE_IT      1 (default) also sets the repository variable CI_RUNS_ON so CI uses the runners
 set -euo pipefail
+trap 'echo "setup-runner.sh: failed at line $LINENO: $BASH_COMMAND" >&2' ERR
 
 : "${SUB:?set SUB to the subscription id or name}"
 RG="${RG:-rg-bbcube-runner}"
@@ -44,8 +45,10 @@ code="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer
 
 az account set --subscription "$SUB"
 echo "Subscription: $(az account show --query name -o tsv); repository: $REPO"
-az extension add --name containerapp --upgrade --only-show-errors
+echo "Azure CLI extension containerapp..."
+az extension add --name containerapp --upgrade --yes
 for p in Microsoft.App Microsoft.ContainerRegistry Microsoft.ManagedIdentity; do
+    echo "Resource provider $p..."
     az provider register -n "$p" --wait -o none
 done
 
