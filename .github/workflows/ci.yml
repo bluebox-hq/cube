@@ -22,10 +22,15 @@ jobs:
         uses: editorconfig-checker/action-editorconfig-checker@v2
       - name: Secrets scan
         # The CLI instead of gitleaks-action: the action needs the GitHub API, which the
-        # read-only token on Dependabot PRs cannot reach.
+        # read-only token on Dependabot PRs cannot reach. Self-hosted runners (Container Apps,
+        # docs/ci-runner.md) have no Docker; their image carries the same gitleaks version.
         run: |
-          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.24.3 \
-            git /repo --no-banner --redact --verbose --config /repo/.gitleaks.toml
+          if [ "$RUNNER_ENVIRONMENT" = "self-hosted" ]; then
+            gitleaks git . --no-banner --redact --verbose --config .gitleaks.toml
+          else
+            docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.24.3 \
+              git /repo --no-banner --redact --verbose --config /repo/.gitleaks.toml
+          fi
       - name: Markdown links
         uses: lycheeverse/lychee-action@v2
         with:
@@ -78,6 +83,9 @@ jobs:
         with: { node-version: 22 }
       - run: npm ci --prefix src/Cube.Simulator
       - run: npx --prefix src/Cube.Simulator playwright install --with-deps chromium
+        if: runner.environment != 'self-hosted'
+      - run: npx --prefix src/Cube.Simulator playwright install chromium # system libraries are in the image
+        if: runner.environment == 'self-hosted'
       - run: npm run smoke --prefix src/Cube.Simulator
 
   firmware:
@@ -96,13 +104,18 @@ jobs:
         env:
           CLOUD: ${{ vars.CUBE_CLOUD_URL }}
         run: printf 'CONFIG_CUBE_CLOUD_URL="%s"\n' "${CLOUD%/}" >> firmware/sdkconfig.defaults
-      - if: steps.fw.outputs.present == 'yes'
+      - if: steps.fw.outputs.present == 'yes' && runner.environment != 'self-hosted'
         uses: espressif/esp-idf-ci-action@v1
         with:
           esp_idf_version: v5.5
           target: esp32s3
           path: firmware
           command: sh tools/seed-kconfig.sh && idf.py build merge-bin
+      # Self-hosted runners are the ESP-IDF v5.5 image itself (scripts/runner/Dockerfile): no Docker needed.
+      - if: steps.fw.outputs.present == 'yes' && runner.environment == 'self-hosted'
+        working-directory: firmware
+        env: { IDF_TARGET: esp32s3 }
+        run: sh tools/seed-kconfig.sh && idf.py build merge-bin
       - if: steps.fw.outputs.present == 'yes'
         uses: actions/upload-artifact@v7
         with:
