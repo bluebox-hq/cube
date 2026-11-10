@@ -14,5 +14,6 @@
   <ItemGroup>
     <Content Include="payloads/*.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../contracts/examples/firmware/*.json" Link="contracts/firmware/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../contracts/examples/voice/*.json" Link="contracts/voice/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

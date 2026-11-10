@@ -8,6 +8,7 @@
 #include "esp_http_client.h"
 #include "esp_log.h"
 
+#include "app_config.h"
 #include "cube_state.h"
 
 static const char *TAG = "cloud";
@@ -98,4 +99,20 @@ bool cloud_hello(const char *base_url, const char *device_id, const char *key, c
     }
     strlcpy(out->error, "unexpected answer", sizeof(out->error));
     return false;
+}
+
+bool cloud_base_url(char *out, size_t cap)
+{
+    const app_config_t *cfg = app_config_get();
+    if (cfg->cloud_url[0]) {
+        strlcpy(out, cfg->cloud_url, cap);
+        return true;
+    }
+    const char *host = strstr(cfg->pairing_url, "://");
+    const char *path = host ? strchr(host + 3, '/') : NULL;
+    if (!path) {
+        return false;
+    }
+    snprintf(out, cap, "%.*s", (int)(path - cfg->pairing_url), cfg->pairing_url);
+    return true;
 }

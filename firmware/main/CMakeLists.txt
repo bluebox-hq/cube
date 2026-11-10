@@ -13,6 +13,7 @@ idf_component_register(
         "net/cloud.c"
         "net/iothub.c"
         "net/ota.c"
+        "net/voice.c"
         "hw/leds.c"
         "hw/motion.c"
         "hw/sound.c"
@@ -23,6 +24,7 @@ idf_component_register(
         "ui/screens.c"
         "ui/rotate.c"
         "ui/liveness.c"
+        "ui/voice_screen.c"
         "ui/ui.c"
     INCLUDE_DIRS "."
     EMBED_TXTFILES

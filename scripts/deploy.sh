@@ -27,6 +27,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 ENV_FILE="$HOME/bbcube.env"
+VOICE_LOCATION_ARG="${VOICE_LOCATION:-}" # given on the command line: wins over the saved value
 # shellcheck disable=SC1090
 [ -f "$ENV_FILE" ] && { set -a; . "$ENV_FILE"; set +a; }
 
@@ -34,6 +35,8 @@ SUB="${SUB:-$(az account show --query id -o tsv)}"
 RG="${RG:-rg-bbcube}"
 LOC="${LOC:-northeurope}"
 NAME="${NAME:-bbcube}"
+# Region of the Azure AI Services resource for talking to the cube (ADR 0008); default: the same as everything else.
+VOICE_LOCATION="${VOICE_LOCATION_ARG:-${VOICE_LOCATION:-$LOC}}"
 ALPHABET="abcdefghjkmnpqrstuvwxyz23456789" # no i, l, o, 0, 1: nothing to confuse on the cube
 say() { printf '\n== %s\n' "$*"; }
 interactive() { [ -t 0 ]; }
@@ -108,6 +111,7 @@ esac
 {
   printf 'SUB=%q\nRG=%q\nLOC=%q\nNAME=%q\nCODE=%q\nAPPID=%q\nGH_APP_ID=%q\n' \
     "$SUB" "$RG" "$LOC" "$NAME" "$CODE" "$APPID" "${GH_APP_ID:-}"
+  printf 'VOICE_LOCATION=%q\n' "$VOICE_LOCATION"
   printf 'OWNER_LOGIN=%q\nOWNER_INSTALLATION_ID=%q\nBLUEBOX_MCP_URL=%q\nBLUEBOX_WORKSPACE_ID=%q\nBLUEBOX_WORKSPACE_NAME=%q\n' \
     "${OWNER_LOGIN:-}" "${OWNER_INSTALLATION_ID:-}" "$BLUEBOX_MCP_URL" "${BLUEBOX_WORKSPACE_ID:-}" "${BLUEBOX_WORKSPACE_NAME:-}"
 } > "$ENV_FILE"
@@ -154,10 +158,10 @@ CUBE_CLOUD_CODE="$CODE" az deployment group create -g "$RG" -f infra/main.bicep 
   -p name="$NAME" cloudCode="$CODE" pairingClientId="$APPID" gitHubAppId="${GH_APP_ID:-}" \
   -p blueboxMcpUrl="$BLUEBOX_MCP_URL" blueboxWorkspaceId="${BLUEBOX_WORKSPACE_ID:-}" \
      blueboxWorkspaceName="${BLUEBOX_WORKSPACE_NAME:-}" ownerObjectId="$ME" ownerGitHubLogin="${OWNER_LOGIN:-}" \
-     ownerGitHubInstallationId="${OWNER_INSTALLATION_ID:-0}" \
+     ownerGitHubInstallationId="${OWNER_INSTALLATION_ID:-0}" voiceLocation="$VOICE_LOCATION" \
   --query properties.outputs -o json > /tmp/bbcube-outputs.json
 out() { jq -r ".$1.value" /tmp/bbcube-outputs.json; }
-FUNC=$(out functionsName); HOST=$(out functionsHostName); KV=$(out keyVaultName); SCOPE=$(out dpsIdScope)
+FUNC=$(out functionsName); HOST=$(out functionsHostName); KV=$(out keyVaultName); SCOPE=$(out dpsIdScope); VOICE=$(out voiceName)
 DPS=$(az iot dps list -g "$RG" --query "[0].name" -o tsv)
 {
   printf 'FUNC=%q\nHOST=%q\nKV=%q\nSCOPE=%q\nDPS=%q\n' "$FUNC" "$HOST" "$KV" "$SCOPE" "$DPS"
@@ -291,6 +295,7 @@ cat <<EOF
     Bluebox workspace    ${BLUEBOX_WORKSPACE_NAME:-${BLUEBOX_WORKSPACE_ID:-token default}}
     Bluebox token        $BLUEBOX_OK
     Dynatrace            $DYNATRACE_OK
+    Voice                ${VOICE:-off} (${VOICE_LOCATION}; ADR 0008)
 EOF
 [ -n "$WEBHOOK_SECRET_NEW" ] && echo "  Webhook secret (new, also in ~/webhook.secret): copy it into the GitHub App now"
 [ -z "${GH_APP_ID:-}" ] && echo "  GitHub App id not set yet: run again with GH_APP_ID=<id> GH_PEM=<file.pem>"

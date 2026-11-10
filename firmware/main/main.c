@@ -31,6 +31,7 @@
 #include "net/logbuf.h"
 #include "net/ota.h"
 #include "net/portal.h"
+#include "net/voice.h"
 #include "net/webpanel.h"
 #include "net/wifi.h"
 #include "ui/liveness.h"
@@ -105,6 +106,9 @@ static cube_state_t s_state;
 static bool s_have_state;
 static ui_phase_t s_phase = UI_PHASE_BOOT;
 static bool s_wifi_up, s_hub_up;
+// Source states for the web panel's device hero, copied from s_state by the main task in
+// apply_state() so the web server's task reads plain values only (never s_state itself).
+static const char *volatile s_panel_src[3]; // bluebox, github, agents; NULL = no state yet
 static int s_offline_s;
 static char s_ap_ssid[32];
 static int s_join_s;
@@ -598,6 +602,7 @@ static void panel_status(cJSON *o)
     cJSON_AddBoolToObject(o, "wifi", s_wifi_up);
     cJSON_AddBoolToObject(o, "iothub", s_hub_up);
     cJSON_AddStringToObject(o, "screen", ui_screen_id());
+    cJSON_AddStringToObject(o, "context", ui_context_id());
     cJSON_AddBoolToObject(o, "demo", s_demo);
     cJSON_AddStringToObject(o, "orientation", motion_orientation_name(motion_orientation()));
     cJSON_AddNumberToObject(o, "gravityQuarter", motion_gravity_quarter());
@@ -606,6 +611,16 @@ static void panel_status(cJSON *o)
     cJSON_AddStringToObject(o, "resetReason", sound_boot_wanted() ? "power-on" : "restart");
     cJSON_AddStringToObject(o, "lastFreeze", ui_liveness_last_freeze()); // "" unless the UI froze last time
     ota_status_json(o); // lastUpdate
+    // Read-only, for the panel's source chips: "ok" | "error" | "not_connected", absent before the
+    // first state arrives.
+    static const char *const names[] = {"bluebox", "github", "agents"};
+    cJSON *src = cJSON_AddObjectToObject(o, "sources");
+    for (int i = 0; src && i < 3; i++) {
+        const char *v = s_panel_src[i];
+        if (v) {
+            cJSON_AddStringToObject(src, names[i], v);
+        }
+    }
 }
 
 // ------------------------------------------------------------------ main loop
@@ -616,8 +631,17 @@ static void set_phase(ui_phase_t phase)
     ui_set_phase(phase);
 }
 
+static const char *panel_source_name(cs_source_status_t st)
+{
+    return st == CS_SOURCE_OK ? "ok" : st == CS_SOURCE_NOT_CONNECTED ? "not_connected" : "error";
+}
+
 static void apply_state(void)
 {
+    s_panel_src[0] = panel_source_name(s_state.sources.bluebox.status);
+    s_panel_src[1] = panel_source_name(s_state.sources.github.status);
+    cs_section_state_t ag = s_state.agents.state;
+    s_panel_src[2] = ag == CS_SECTION_OK ? "ok" : ag == CS_SECTION_MISSING ? "not_connected" : "error";
     ui_set_state(&s_state);
     if (s_phase == UI_PHASE_LIVE) {
         if (s_state.incident_mode) {
@@ -932,6 +956,7 @@ void app_main(void)
     lv_display_t *disp = bsp_display_start();
     ui_rotate_display(disp, app_config_get()->display_rotation);
     bsp_display_brightness_set(AWAKE_BRIGHTNESS);
+    sound_init();
     if (sound_boot_wanted()) {
         sound_play_boot(app_config_get()->sound_level); // runs alongside the logo animation
     }
@@ -945,9 +970,11 @@ void app_main(void)
         .on_demo = ui_demo,
         .on_cloud_code = ui_cloud_code,
         .on_sleep = ui_sleep_changed,
+        .on_voice = voice_event,
     };
     ui_init(&handlers);
     ui_liveness_start(disp); // restarts the cube if the UI ever stops; logs the previous freeze
+    voice_start(); // hold the screen to ask (docs/adr/0008)
     ota_start(); // health check of a new image, nightly update check, web panel routes
     leds_init();
     leds_all(CS_LED_BLUE, CS_PAT_SPIN);

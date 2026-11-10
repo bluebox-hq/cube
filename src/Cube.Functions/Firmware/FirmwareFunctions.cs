@@ -19,7 +19,7 @@ namespace Cube.Functions.Firmware;
 /// </summary>
 public sealed class FirmwareFunctions(IDeviceRecords devices, FirmwareCatalog catalog, IFirmwareReleases releases, IOptions<FirmwareOptions> options, ILogger<FirmwareFunctions> log)
 {
-    public const string KeyHeader = "X-Cube-Key";
+    public const string KeyHeader = DeviceKeyAuth.KeyHeader;
 
     public sealed record FirmwareUpdate(string Version, long Size, string Sha256, string Notes, bool Prerelease, string Image);
 
@@ -182,30 +182,13 @@ public sealed class FirmwareFunctions(IDeviceRecords devices, FirmwareCatalog ca
     /// <summary>Null when the request carries the key of <paramref name="deviceId"/>; otherwise the answer to send.</summary>
     private async Task<IActionResult?> AuthorizeAsync(HttpRequest request, string deviceId, CancellationToken ct)
     {
-        string? key = request.Headers[KeyHeader];
-        if (string.IsNullOrEmpty(key))
-        {
-            return Error(HttpStatusCode.Unauthorized, $"{KeyHeader} is required");
-        }
-
-        var probe = new DeviceHello.HelloRequest(deviceId, key);
-        if (!DeviceHello.IsValid(probe with { Key = Convert.ToBase64String(new byte[32]) }))
-        {
-            return Error(HttpStatusCode.BadRequest, "deviceId must be cube-<12 hex>");
-        }
-
-        if (!DeviceHello.IsValid(probe))
-        {
-            return Error(HttpStatusCode.Unauthorized, $"{KeyHeader} must be the cube's 32-byte base64 key");
-        }
-
-        if (!DeviceHello.HoldsKey(await devices.GetAsync(deviceId, ct), key))
+        var outcome = await DeviceKeyAuth.CheckAsync(devices, request, deviceId, ct);
+        if (outcome == DeviceKeyAuth.Outcome.NotThisCube)
         {
             log.LogWarning("Firmware request for {DeviceId} with a key that is not the cube's", deviceId);
-            return Error(HttpStatusCode.Forbidden, "this key does not belong to an approved cube with that id");
         }
 
-        return null;
+        return DeviceKeyAuth.Denied(outcome);
     }
 
     /// <summary>GitHub and configuration failures become 502 and 503 with one logged line; the caller going away is not caught.</summary>
