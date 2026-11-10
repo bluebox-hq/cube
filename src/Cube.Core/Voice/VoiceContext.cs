@@ -273,9 +273,13 @@ public static class VoiceContext
         ? Math.Round(value).ToString("N0", CultureInfo.InvariantCulture)
         : Math.Round(value, 1).ToString(CultureInfo.InvariantCulture);
 
-    /// <summary>One line of untrusted text (a PR title, an entity name): no line breaks or quotes, at most <see cref="MaxTitle"/> characters.</summary>
+    /// <summary>
+    /// One line of untrusted text (a PR title, an entity name): no line breaks or quotes, links replaced by
+    /// "(link)" (a URL can carry a token in its query), at most <see cref="MaxTitle"/> characters.
+    /// </summary>
     public static string Clip(string value)
     {
+        value = VoicePrompt.WithoutLinks(value, "(link)");
         var flat = new StringBuilder(Math.Min(value.Length, MaxTitle));
         foreach (var c in value)
         {

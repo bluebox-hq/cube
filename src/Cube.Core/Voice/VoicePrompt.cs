@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Cube.Core.Voice;
 
@@ -9,7 +10,7 @@ public sealed record ChatMessage(string Role, string Content);
 /// The prompt for a spoken answer (ADR 0008): short, plain, in the owner's language, grounded only in
 /// <see cref="VoiceContext"/>. Read-only: the model is told it cannot act, and nothing it says is acted on.
 /// </summary>
-public static class VoicePrompt
+public static partial class VoicePrompt
 {
     /// <summary>Longest answer that is spoken; about 25 seconds of speech.</summary>
     public const int MaxAnswerChars = 400;
@@ -36,8 +37,24 @@ public static class VoicePrompt
     public static IReadOnlyList<ChatMessage> Messages(string context, string question, string language) =>
     [
         new("system", System),
-        new("user", $"<cube-state>\n{context}</cube-state>\n\nSpoken question (language {language}):\n{Question(question)}"),
+        new("user", $"<cube-state>\n{Data(context)}</cube-state>\n\nSpoken question (language {language}):\n{Data(Question(question))}"),
     ];
+
+    /// <summary>Angle brackets become look-alikes, so no text from a source or the question can close the data block.</summary>
+    private static string Data(string text) => text.Replace('<', '‹').Replace('>', '›');
+
+    /// <summary>Markdown links keep their text; bare URLs (anywhere in a word) become <paramref name="replacement"/>.</summary>
+    public static string WithoutLinks(string text, string replacement)
+    {
+        var noMarkdown = MarkdownLink().Replace(text, "$1");
+        return BareUrl().Replace(noMarkdown, replacement);
+    }
+
+    [GeneratedRegex(@"\[([^\]]*)\]\([^)]*\)")]
+    private static partial Regex MarkdownLink();
+
+    [GeneratedRegex(@"[^\s]*(?:[a-zA-Z][a-zA-Z0-9+.-]*://|www\.)[^\s]*", RegexOptions.IgnoreCase)]
+    private static partial Regex BareUrl();
 
     private static string Question(string question)
     {
@@ -57,13 +74,8 @@ public static class VoicePrompt
         }
 
         var text = new StringBuilder(answer.Length);
-        foreach (var word in answer.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+        foreach (var word in WithoutLinks(answer, string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
         {
-            if (word.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || word.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
             var clean = new string([.. word.Where(c => c is not ('*' or '_' or '`' or '#' or '>' or '|' or '~') && !char.IsControl(c))]);
             if (clean.Length == 0 || clean == "-")
             {
@@ -86,6 +98,12 @@ public static class VoicePrompt
 
         var cut = spoken[..MaxAnswerChars];
         var end = cut.LastIndexOfAny(['.', '!', '?']);
-        return end > MaxAnswerChars / 3 ? cut[..(end + 1)] : cut[..cut.LastIndexOf(' ')] + "…";
+        if (end > MaxAnswerChars / 3)
+        {
+            return cut[..(end + 1)];
+        }
+
+        var space = cut.LastIndexOf(' ');
+        return (space > 0 ? cut[..space] : cut[..(MaxAnswerChars - 1)]) + "…";
     }
 }

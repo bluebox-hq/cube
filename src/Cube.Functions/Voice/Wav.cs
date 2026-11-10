@@ -40,9 +40,15 @@ public static class Wav
             var id = wav.Slice(at, 4);
             var size = BinaryPrimitives.ReadUInt32LittleEndian(wav.Slice(at + 4, 4));
             var body = at + 8;
+            var isData = id.SequenceEqual("data"u8);
+            if (!isData && (ulong)size + (size & 1) > (ulong)(wav.Length - body))
+            {
+                return Problem.NotWav; // every chunk but the samples must fit in the body
+            }
+
             if (id.SequenceEqual("fmt "u8))
             {
-                if (size < 16 || body + 16 > wav.Length)
+                if (size < 16)
                 {
                     return Problem.NotWav;
                 }
@@ -59,7 +65,7 @@ public static class Wav
 
                 format = true;
             }
-            else if (id.SequenceEqual("data"u8))
+            else if (isData)
             {
                 if (!format)
                 {
@@ -80,11 +86,6 @@ public static class Wav
 
                 samples = new Range(body, body + length);
                 return Problem.None;
-            }
-
-            if (size > int.MaxValue - body)
-            {
-                return Problem.NotWav;
             }
 
             at = body + (int)size + (int)(size & 1);

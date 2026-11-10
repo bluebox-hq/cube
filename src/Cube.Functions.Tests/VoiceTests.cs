@@ -57,6 +57,16 @@ public sealed class WavTests
     }
 
     [Fact]
+    public void A_chunk_larger_than_the_body_is_refused_without_overflow()
+    {
+        var wav = "RIFF\0\0\0\0WAVEJUNK"u8.ToArray().Concat(BitConverter.GetBytes(int.MaxValue - 20)).ToArray();
+        var huge = "RIFF\0\0\0\0WAVEJUNK"u8.ToArray().Concat(BitConverter.GetBytes(uint.MaxValue)).ToArray();
+
+        Assert.Equal(Wav.Problem.NotWav, Wav.Parse(wav, Min, Max, out _));
+        Assert.Equal(Wav.Problem.NotWav, Wav.Parse(huge, Min, Max, out _));
+    }
+
+    [Fact]
     public void Lengths_are_checked()
     {
         Assert.Equal(Wav.Problem.TooShort, Wav.Parse(Seconds(0.1), Min, Max, out _));
@@ -225,6 +235,31 @@ public sealed class VoiceFunctionTests
     }
 
     [Fact]
+    public async Task Malformed_json_from_a_service_is_502()
+    {
+        var fake = new Fakes();
+        fake.Model.Throw = new System.Text.Json.JsonException("truncated");
+
+        var result = await fake.Function().Ask(Request(), DeviceId, TestContext.Current.CancellationToken);
+
+        Assert.Equal(502, Status(result));
+        Assert.Equal("upstream", Code(result));
+    }
+
+    [Fact]
+    public async Task A_slow_twin_read_is_given_up_and_the_answer_comes_without_state()
+    {
+        var fake = new Fakes { Options = Configured() };
+        fake.Options.StepTimeout = TimeSpan.FromMilliseconds(200);
+        fake.States.Hang = true;
+
+        var result = await fake.Function().Ask(Request(), DeviceId, TestContext.Current.CancellationToken);
+
+        Assert.IsType<FileContentResult>(result);
+        Assert.Contains("no state yet", fake.Model.Messages![1].Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task An_unspeakable_answer_is_502()
     {
         var fake = new Fakes();
@@ -354,11 +389,18 @@ public sealed class VoiceFunctionTests
     {
         public bool Fail { get; set; }
 
-        public Task<CubeState?> GetAsync(string deviceId, CancellationToken ct)
+        public bool Hang { get; set; }
+
+        public async Task<CubeState?> GetAsync(string deviceId, CancellationToken ct)
         {
             if (Fail)
             {
                 throw new InvalidOperationException("twin");
+            }
+
+            if (Hang)
+            {
+                await Task.Delay(Timeout.Infinite, ct);
             }
 
             var state = new CubeState
@@ -375,7 +417,7 @@ public sealed class VoiceFunctionTests
                 History = new History(1, 1, 1, 1, [], []),
                 GitHub = new Core.State.GitHub([new PullRequest("example/app", 7, "Add retries", PullRequestStatus.Review, "deadbeef", new DateTimeOffset(2026, 11, 10, 8, 0, 0, TimeSpan.Zero))], []),
             };
-            return Task.FromResult<CubeState?>(state);
+            return state;
         }
     }
 
@@ -399,6 +441,8 @@ public sealed class VoiceFunctionTests
 
         public bool Fail { get; set; }
 
+        public Exception? Throw { get; set; }
+
         public int Calls { get; private set; }
 
         public IReadOnlyList<ChatMessage>? Messages { get; private set; }
@@ -407,6 +451,11 @@ public sealed class VoiceFunctionTests
         {
             Calls++;
             Messages = messages;
+            if (Throw is not null)
+            {
+                throw Throw;
+            }
+
             return Fail ? throw new VoiceUpstreamException("answer answered HTTP 500") : Task.FromResult(Answer);
         }
     }

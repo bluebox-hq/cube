@@ -136,7 +136,7 @@ public sealed class VoiceFunction(
             response.Headers.CacheControl = "no-store";
             return new FileContentResult(Wav.Write(pcm), "audio/wav");
         }
-        catch (Exception e) when (e is VoiceUpstreamException or HttpRequestException or IOException or Azure.RequestFailedException or Azure.Identity.AuthenticationFailedException
+        catch (Exception e) when (e is VoiceUpstreamException or HttpRequestException or IOException or System.Text.Json.JsonException or Azure.RequestFailedException or Azure.Identity.AuthenticationFailedException
             || (e is OperationCanceledException && !ct.IsCancellationRequested))
         {
             // The exception text holds a step and a status code only, never audio or words.
@@ -155,7 +155,10 @@ public sealed class VoiceFunction(
     {
         try
         {
-            return await states.GetAsync(deviceId, ct);
+            // Its own deadline, like every step: a slow IoT Hub means an answer without state, not a late one.
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            deadline.CancelAfter(options.Value.StepTimeout);
+            return await states.GetAsync(deviceId, deadline.Token);
         }
         catch (Exception e) when (!(e is OperationCanceledException && ct.IsCancellationRequested))
         {
