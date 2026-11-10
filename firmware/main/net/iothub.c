@@ -185,27 +185,38 @@ bool iothub_start(const char *hub, const char *device_id, const char *key_b64, c
         return false;
     }
 
-    esp_mqtt_client_config_t cfg = {
-        .broker.address.uri = s_uri,
-        .broker.verification.crt_bundle_attach = esp_crt_bundle_attach,
-        .credentials.username = s_username,
-        .credentials.client_id = s_device,
-        .credentials.authentication.password = s_password,
-        .session.protocol_ver = MQTT_PROTOCOL_V_3_1_1,
-        .session.keepalive = 120,
-        .buffer.size = RX_CAP,
-        .buffer.out_size = 4096,
-        .task.stack_size = 8192,
-    };
-    s_client = esp_mqtt_client_init(&cfg);
-    if (!s_client) {
-        return false;
+    // esp-mqtt creates its task with xTaskCreate, so the stack must come from internal RAM, which is
+    // scarce and fragmented. Prefer 8 KB (twin parsing runs in this task); if no such block is free,
+    // take esp-mqtt's default 6 KB rather than staying offline.
+    static const uint32_t STACKS[] = {8192, 6144};
+    for (size_t i = 0; i < sizeof(STACKS) / sizeof(STACKS[0]) && !s_client; i++) {
+        esp_mqtt_client_config_t cfg = {
+            .broker.address.uri = s_uri,
+            .broker.verification.crt_bundle_attach = esp_crt_bundle_attach,
+            .credentials.username = s_username,
+            .credentials.client_id = s_device,
+            .credentials.authentication.password = s_password,
+            .session.protocol_ver = MQTT_PROTOCOL_V_3_1_1,
+            .session.keepalive = 120,
+            .buffer.size = RX_CAP,
+            .buffer.out_size = 4096,
+            .task.stack_size = STACKS[i],
+        };
+        s_client = esp_mqtt_client_init(&cfg);
+        if (!s_client) {
+            return false;
+        }
+        esp_mqtt_client_register_event(s_client, ESP_EVENT_ANY_ID, on_mqtt, NULL);
+        if (esp_mqtt_client_start(s_client) != ESP_OK) {
+            ESP_LOGW(TAG, "no %u-byte internal block for the client task (largest %u)", (unsigned)STACKS[i],
+                (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
+            esp_mqtt_client_destroy(s_client); // undo, so the next size or the caller can retry
+            s_client = NULL;
+        } else {
+            ESP_LOGI(TAG, "client task started with a %u-byte stack", (unsigned)STACKS[i]);
+        }
     }
-    esp_mqtt_client_register_event(s_client, ESP_EVENT_ANY_ID, on_mqtt, NULL);
-    if (esp_mqtt_client_start(s_client) != ESP_OK) {
-        // Usually no 8 KB block of internal RAM for the client's task. Undo, so the caller can retry.
-        esp_mqtt_client_destroy(s_client);
-        s_client = NULL;
+    if (!s_client) {
         return false;
     }
 
