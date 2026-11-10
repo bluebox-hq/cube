@@ -1349,6 +1349,7 @@ static void notice_build_compact(const char *title, const char *text)
     lv_obj_set_style_text_letter_space(t, 2, 0);
     lv_obj_t *b = theme_label(s_notice, text, T_PRIMARY, C_TEXT);
     lv_obj_set_style_max_width(b, NOTICE_COMPACT_MAX_W - 56, 0);
+    lv_obj_set_height(b, lv_font_get_line_height(T_PRIMARY)); // one line: dots, never a wrap
     lv_label_set_long_mode(b, LV_LABEL_LONG_MODE_DOTS);
     lv_obj_align(s_notice, LV_ALIGN_TOP_MID, 0, NOTICE_COMPACT_Y);
     notice_follow_context();
