@@ -25,11 +25,12 @@ static const int RING_OFFSET[4] = {8, -1, 0, 16};
 // The side rings (faces 2 and 3, left and right) never go dark: with nothing to show they glow a soft
 // neutral white at this level, so the cube still reads as on (offline, no state yet, a source down).
 #define SIDE_FLOOR 0.12f
-static const rgb_t NEUTRAL = {200, 205, 215};
 
 typedef struct {
     uint8_t r, g, b;
 } rgb_t;
+
+static const rgb_t NEUTRAL = {200, 205, 215};
 
 static led_strip_handle_t s_strip;
 static cs_led_t s_faces[4];
