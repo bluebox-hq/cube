@@ -37,6 +37,8 @@ RUN useradd -m -s /bin/bash runner \
         | tar xz -C /actions-runner \
     && /actions-runner/bin/installdependencies.sh \
     && chown -R runner:runner /actions-runner \
+    # python3 on PATH is ESP-IDF's venv; jobs pip-install into it (contract schema check), so it is theirs.
+    && chown -R runner:runner /opt/esp/python_env \
     && setpriv --reuid=runner --regid=runner --init-groups env HOME=/home/runner az bicep install
 
 ENV DOTNET_INSTALL_DIR=/home/runner/.dotnet \
