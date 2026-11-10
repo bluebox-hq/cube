@@ -44,7 +44,7 @@ public static class CubeProjection
             UpdatedAt = inputs.Now,
             Mode = mode,
             AutoMergePaused = inputs.Device.AutoMergePaused,
-            Leds = ProjectLeds(mode, bluebox, investigations, gitHub, inputs.Device.AutoMergePaused),
+            Leds = ProjectLeds(mode, bluebox, investigations, findings, gitHub, inputs.Device.AutoMergePaused),
             Sources = new State.Sources(Status(bluebox), Status(github), dynatrace is null ? new SourceStatus(SourceStatusKind.NotConnected) : Status(dynatrace), inputs.Workspace),
             Pickup = pickup,
             Investigations = investigations,
@@ -304,9 +304,13 @@ public static class CubeProjection
         return new Pickup(Math.Round(autonomy, 2), history.AutoMerged, history.PullRequestsMerged, history.Reverted, new Away(awaySince, newFindings, reports, newPrs));
     }
 
+    private static bool CriticalOpen(Section<Findings> findings) =>
+        findings is Section<Findings>.Available f &&
+        new[] { f.Value.Featured }.Concat(f.Value.Items).Any(x => x is { Severity: Severity.Critical, Status: FindingStatus.Open });
+
     // ---- leds ------------------------------------------------------------------------------
 
-    private static Leds ProjectLeds(CubeMode mode, SourceResult<BlueboxSnapshot> bluebox, Section<Investigations> investigations, State.GitHub gitHub, bool paused)
+    private static Leds ProjectLeds(CubeMode mode, SourceResult<BlueboxSnapshot> bluebox, Section<Investigations> investigations, Section<Findings> findings, State.GitHub gitHub, bool paused)
     {
         if (mode == CubeMode.Incident)
         {
@@ -314,11 +318,16 @@ public static class CubeProjection
             return new Leds(red, red, red, red);
         }
 
-        var front = bluebox is SourceResult<BlueboxSnapshot>.Failed
-            ? new Led(LedColor.Off, LedPattern.Solid)
-            : investigations is Section<Investigations>.Available inv && inv.Value.Items.Any(i => i.Status == InvestigationStatus.Investigating)
-                ? new Led(LedColor.White, LedPattern.Spin)
-                : new Led(LedColor.Blue, LedPattern.Breathe);
+        // A critical finding that no agent is working on needs a human: the Bluebox lights go red (not the
+        // whole cube; that stays for an escalated investigation). While Bluebox investigates, they spin white.
+        var investigating = Current(bluebox)?.Investigations.Any(i => i.Status is BlueboxInvestigationStatus.Open or BlueboxInvestigationStatus.Investigating) == true;
+        var front = CriticalOpen(findings) && (!investigating || bluebox is SourceResult<BlueboxSnapshot>.Failed)
+            ? new Led(LedColor.Red, LedPattern.Breathe)
+            : bluebox is SourceResult<BlueboxSnapshot>.Failed
+                ? new Led(LedColor.Off, LedPattern.Solid)
+                : investigating
+                    ? new Led(LedColor.White, LedPattern.Spin)
+                    : new Led(LedColor.Blue, LedPattern.Breathe);
 
         var back = paused
             ? new Led(LedColor.Amber, LedPattern.Solid)
