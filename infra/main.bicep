@@ -51,7 +51,40 @@ param ownerGitHubInstallationId int = 0
 @description('Repository (owner/repo) whose releases are offered to the cubes as firmware updates (ADR 0006). The GitHub App needs Contents: Read on it.')
 param firmwareRepository string = 'pawel-siwek/bluebox-cube'
 
+// Talking to the cube (ADR 0008): one Azure AI Services resource for speech and the answer model.
+@description('Create the Azure AI Services resource for talking to the cube (speech to text, the answer model, text to speech).')
+param voiceEnabled bool = true
+
+@description('Region of the Azure AI Services resource. It must offer Speech fast transcription and the model below with the chosen SKU; swedencentral is the fallback in Europe.')
+param voiceLocation string = location
+
+@description('Chat model that writes the spoken answers. Small, fast, generally available.')
+param voiceModelName string = 'gpt-5.4-mini'
+
+@description('Model version of voiceModelName.')
+param voiceModelVersion string = '2026-03-17'
+
+@description('Deployment type: GlobalStandard (any Azure region processes the request, cheapest, widest availability) or DataZoneStandard (EU data zone, where offered).')
+@allowed(['GlobalStandard', 'DataZoneStandard', 'Standard'])
+param voiceModelSku string = 'GlobalStandard'
+
+@description('Tokens-per-minute quota of the deployment, in thousands. One question uses about 2 000 tokens.')
+@minValue(1)
+param voiceModelCapacity int = 20
+
+@description('Candidate languages for language identification; the first is the fallback.')
+param voiceLanguages string = 'pl-PL,en-US'
+
+@description('Neural voice per language, lang=voice;lang=voice.')
+param voiceVoices string = 'pl-PL=pl-PL-AgnieszkaNeural;en-US=en-US-AvaMultilingualNeural'
+
+@description('The owner\'s time zone (IANA id) for clock times in spoken answers.')
+param voiceTimeZone string = 'Europe/Warsaw'
+
 var suffix = toLower(uniqueString(resourceGroup().id))
+// The region is part of the name: moving voice to another region (VOICE_LOCATION) creates a new account
+// instead of trying to move the old one, which Azure refuses.
+var voiceAccountName = '${name}-voice-${take(uniqueString(resourceGroup().id, voiceLocation), 8)}'
 var storageName = toLower('${name}${suffix}')
 var tags = { project: 'bluebox-cube' }
 
@@ -149,6 +182,33 @@ resource eventsConnection 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = {
   }
 }
 
+// ---- voice (ADR 0008) ---------------------------------------------------------------------------
+
+// Keyless: local auth is off, the Functions reach it with their managed identity only. The custom
+// subdomain is what Microsoft Entra authentication for Speech needs.
+resource voice 'Microsoft.CognitiveServices/accounts@2024-10-01' = if (voiceEnabled) {
+  name: voiceAccountName
+  location: voiceLocation
+  tags: tags
+  kind: 'AIServices'
+  sku: { name: 'S0' }
+  properties: {
+    customSubDomainName: voiceAccountName
+    disableLocalAuth: true
+    publicNetworkAccess: 'Enabled'
+  }
+}
+
+resource voiceModel 'Microsoft.CognitiveServices/accounts/deployments@2024-10-01' = if (voiceEnabled) {
+  parent: voice
+  name: voiceModelName
+  sku: { name: voiceModelSku, capacity: voiceModelCapacity }
+  properties: {
+    model: { format: 'OpenAI', name: voiceModelName, version: voiceModelVersion }
+    versionUpgradeOption: 'NoAutoUpgrade'
+  }
+}
+
 // ---- functions --------------------------------------------------------------------------------
 
 resource plan 'Microsoft.Web/serverfarms@2023-12-01' = {
@@ -200,6 +260,14 @@ resource functions 'Microsoft.Web/sites@2023-12-01' = {
         { name: 'Owner__BlueboxWorkspaceId', value: blueboxWorkspaceId }
         { name: 'Owner__BlueboxWorkspaceName', value: blueboxWorkspaceName }
         { name: 'Firmware__Repository', value: firmwareRepository }
+        { name: 'Voice__SpeechEndpoint', value: voiceEnabled ? voice!.properties.endpoint : '' }
+        { name: 'Voice__SpeechResourceId', value: voiceEnabled ? voice.id : '' }
+        { name: 'Voice__SpeechRegion', value: voiceEnabled ? voiceLocation : '' }
+        { name: 'Voice__OpenAiEndpoint', value: voiceEnabled ? 'https://${voiceAccountName}.openai.azure.com/' : '' }
+        { name: 'Voice__ChatDeployment', value: voiceEnabled ? voiceModel.name : '' }
+        { name: 'Voice__Languages', value: voiceLanguages }
+        { name: 'Voice__Voices', value: voiceVoices }
+        { name: 'Voice__TimeZone', value: voiceTimeZone }
       ]
     }
   }
@@ -240,6 +308,9 @@ var roles = {
   storageTableDataContributor: '0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3'
   storageQueueDataContributor: '974c5e8b-45b9-4653-ba55-5f855dd0fb88'
   monitoringMetricsPublisher: '3913510d-42f4-4e42-8a64-420c390055eb'
+  // Voice (ADR 0008): data-plane only, no keys, no management.
+  cognitiveServicesSpeechUser: 'f2dc8367-1007-4938-bd23-fe263f013447'
+  cognitiveServicesOpenAIUser: '5e0bd9bd-7b93-4f28-af87-19fc36ad61bd'
 }
 
 resource vaultRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
@@ -272,6 +343,12 @@ resource insightsRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   properties: { principalId: functions.identity.principalId, principalType: 'ServicePrincipal', roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.monitoringMetricsPublisher) }
 }
 
+resource voiceRoles 'Microsoft.Authorization/roleAssignments@2022-04-01' = [for role in (voiceEnabled ? [roles.cognitiveServicesSpeechUser, roles.cognitiveServicesOpenAIUser] : []): {
+  name: guid(voice.id, functions.id, role)
+  scope: voice
+  properties: { principalId: functions.identity.principalId, principalType: 'ServicePrincipal', roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', role) }
+}]
+
 // ---- outputs ----------------------------------------------------------------------------------
 
 output cloudCode string = toLower(cloudCode)
@@ -281,3 +358,4 @@ output iotHubHostName string = hub.properties.hostName
 output dpsIdScope string = dps.properties.idScope
 output keyVaultName string = vault.name
 output storageName string = storage.name
+output voiceName string = voiceEnabled ? voice.name : ''

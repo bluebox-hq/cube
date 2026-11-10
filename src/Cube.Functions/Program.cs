@@ -6,6 +6,7 @@ using Cube.Functions.Firmware;
 using Cube.Functions.Functions;
 using Cube.Functions.Infrastructure;
 using Cube.Functions.Sources;
+using Cube.Functions.Voice;
 using Microsoft.Azure.Devices;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Azure.Functions.Worker.Builder;
@@ -27,6 +28,7 @@ services.AddOptions<SourcesOptions>().BindConfiguration(SourcesOptions.Section);
 services.AddOptions<PairingOptions>().BindConfiguration(PairingOptions.Section);
 services.AddOptions<OwnerOptions>().BindConfiguration(OwnerOptions.Section);
 services.AddOptions<FirmwareOptions>().BindConfiguration(FirmwareOptions.Section);
+services.AddOptions<VoiceOptions>().BindConfiguration(VoiceOptions.Section);
 
 services.AddSingleton<TokenCredential>(new DefaultAzureCredential());
 services.AddSingleton(sp => new SecretClient(sp.GetRequiredService<IOptions<KeyVaultOptions>>().Value.Uri, sp.GetRequiredService<TokenCredential>()));
@@ -54,5 +56,15 @@ services.AddSingleton<IFirmwareReleases>(sp => new GitHubReleaseClient(
     GitHubReleaseClient.InstallationToken(sp.GetRequiredService<SourceFactory>(), sp.GetRequiredService<IOptions<FirmwareOptions>>(), sp.GetRequiredService<IOptions<OwnerOptions>>()),
     sp.GetRequiredService<ILogger<GitHubReleaseClient>>()));
 services.AddSingleton<FirmwareCatalog>();
+
+// Talking to the cube (ADR 0008): Azure AI Speech and the chat model over REST with the managed identity.
+// Each step has its own deadline (VoiceOptions.StepTimeout); this one only stops a hung connection.
+services.AddHttpClient(AzureVoiceClient.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(30));
+services.AddSingleton<AzureVoiceClient>();
+services.AddSingleton<ISpeechToText>(sp => sp.GetRequiredService<AzureVoiceClient>());
+services.AddSingleton<IAnswerModel>(sp => sp.GetRequiredService<AzureVoiceClient>());
+services.AddSingleton<ITextToSpeech>(sp => sp.GetRequiredService<AzureVoiceClient>());
+services.AddSingleton<ICubeStateReader, TwinStateReader>();
+services.AddSingleton<VoiceLimiter>();
 
 builder.Build().Run();

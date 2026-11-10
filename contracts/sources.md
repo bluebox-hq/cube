@@ -18,13 +18,13 @@ Tools and the fields used:
 | Tool | Used for | Fields |
 | --- | --- | --- |
 | `list_investigations` | Investigations screen, Findings (MCP-only tier), 30-day history | `investigation_id`, `title`, `status`, `investigation_status`, `severity`, `signals_count`, `created_at`, `updated_at`, `resolved_at`; filters `since` (7 d for screens, 30 d for history), `investigation_status`; paged by `cursor` |
-| `get_investigation` | Report screen, voice context | header fields + `report_sections[]` keyed `summary`, `impact`, `root_cause`, `recommendation`, `evidence`, `tracking_issue`, `investigation_metadata` (markdown, may be `markdown_truncated`) |
+| `get_investigation` | Report screen | header fields + `report_sections[]` keyed `summary`, `impact`, `root_cause`, `recommendation`, `evidence`, `tracking_issue`, `investigation_metadata` (markdown, may be `markdown_truncated`) |
 | `list_services` | Entities needing attention (MCP-only tier) | `entity_id`, `service_name`, `environment`, `health`, `problem_count`; filter `has_problems=true` |
 | `list_workspaces` | Workspace picker during pairing | ids and names |
 
 Mapping of `investigation_status` to the cube: `open`, `investigating` → Investigating · `resolved`, `completed` → Resolved · `escalated` → Needs you · `archived`, `cancelled` → not shown.
 
-`ask` / `get_ask_result` are never called for data. The voice relay may call `ask` for conversation, which counts against workspace usage.
+`ask` / `get_ask_result` are never called, also not for talking to the cube: spoken answers come only from the cube's own twin ([voice.md](voice.md), ADR 0008).
 
 Report details are not stored in the twin. The device sends a `get_report` message and the cloud answers with a `report` cloud-to-device message carrying the same `requestId` (see `cube-state.schema.json`, `events` and `replies`). IoT Hub direct methods only go cloud → device, so every device-initiated request uses this message pair.
 
