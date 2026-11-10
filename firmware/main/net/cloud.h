@@ -19,3 +19,7 @@ typedef struct {
 // POST <base>/api/devices/hello {deviceId, key}. The key is the cube's own; the cloud
 // keeps it for the owner's approval and answers with a code or, once approved, the hub.
 bool cloud_hello(const char *base_url, const char *device_id, const char *key, cloud_hello_t *out);
+
+// The Functions base URL the cube talks to: the cloud it registered with, or the origin of the
+// pairing URL. False when it has neither.
+bool cloud_base_url(char *out, size_t cap);

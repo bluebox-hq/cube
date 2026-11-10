@@ -75,8 +75,12 @@ Holding BOOT for 5 s erases Wi-Fi and identity.
 
 Swipe left/right within a context, up/down between Bluebox, GitHub and coding agents (ADR 0007; shown only while the twin has agent sessions), any swipe leaves a detail screen. Tap an investigation for its report (`get_report` → `report`), tap a PR for the merge screen; on a ready PR, hold 1.5 s (`issue_hold_token` → `hold_token` → `hold_merge` → `merge_result`). Cube on its side pauses auto-merge (reported property) and dims the UI.
 
+## Talking to the cube
+
+Hold the screen anywhere live (not on the merge screen, where a hold merges) for 0.4 s: "Listening" appears; speak, then let go (at most 15 s). The cube posts the recording to `POST <cloud>/api/devices/<id>/voice` with its device key (`contracts/voice.md`, ADR 0008), shows "Thinking", then plays the answer while "Speaking". Tap to stop or to close an error ("Didn't catch that", "Voice not set up", "Cloud unreachable", "Cloud busy"). Talking wakes the cube and counts as activity; the previous screen comes back afterwards. Start speaking once "Listening" shows: the first 0.4 s of the hold are not recorded.
+
 ## Not yet
 
-- Voice (Read aloud / Reply / Ask): buttons present, relay comes with the next phase.
+- Voice: "Read aloud" and "Reply" on the report screen; a wake word; a realtime (streaming) conversation.
 - Battery level and dock detection (AXP2101): `reported.docked` is always true, LEDs always enabled.
 - Routines: rendered as unavailable until the contract carries them (ADR 0005, L1).
