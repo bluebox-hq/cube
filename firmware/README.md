@@ -13,7 +13,7 @@ main/
   net/dps.*        Device Provisioning Service, symmetric-key individual enrollment
   net/iothub.*     MQTT 3.1.1 over TLS: twin GET/PATCH, reported, D2C events, C2D replies
   net/ota.*        firmware updates through the cloud, app-level rollback, panel routes (ADR 0006)
-  hw/leds.*        3 × 8 WS2812B on GPIO16 (left → top → right; twin `front` lights the top), patterns from the twin, ≤ 30 % brightness
+  hw/leds.*        WS2812B chain on GPIO16: side rings and the three top fields (see LEDs), patterns from the twin, ≤ 30 % brightness
   hw/motion.*      QMI8658: lift, put_down, orientation
   hw/sound.*       boot sound (ES8311 + speaker on SPK), synthesised into PSRAM then streamed, power-on only
   ui/              theme, logo (triangle canvas), widgets, screens, navigation
@@ -74,6 +74,26 @@ Holding BOOT for 5 s erases Wi-Fi and identity.
 ## Navigation
 
 Swipe left/right within a context, up/down between Bluebox, GitHub and coding agents (ADR 0007; shown only while the twin has agent sessions), any swipe leaves a detail screen. Tap an investigation for its report (`get_report` → `report`), tap a PR for the merge screen; on a ready PR, hold 1.5 s (`issue_hold_token` → `hold_token` → `hold_merge` → `merge_result`). Cube on its side pauses auto-merge (reported property) and dims the UI.
+
+## LEDs
+
+One WS2812B chain on GPIO16, brightness capped at 30 %. The layout lives in one place, `hw/leds.c`; the Kconfig options are under *Bluebox Cube → LEDs*.
+
+| Chain index | Enclosure v4.2 (default) | Twin |
+| --- | --- | --- |
+| 0–7 | left ring | `leds.left` |
+| 8–15 | right ring | `leds.right` |
+| 16–18 | CODING field (right; the strip's DIN end) | `leds.fields.coding` |
+| 19–21 | REPO field (middle) | `leds.fields.repo` |
+| 22–24 | OBSERVE field (left) | `leds.fields.observe` |
+
+- `CUBE_LED_TOP_RING=y` is for a cube that still has the top ring: left 0–7 → top 8–15 (twin `front`) → right 16–23, the strip, if fitted, from 24.
+- `CUBE_LED_FIELDS_OFFSET` moves the strip in the chain; `CUBE_LED_FIELDS_DIN_AT_CODING=n` is for a strip turned round (OBSERVE first).
+- `CUBE_LED_FIELDS=n` drops the strip.
+
+The fields show `leds.fields` (ADR 0010). A field with `alt` alternates its two colours, about 1.2 s each with a smooth fade; `grey` is a dim neutral glow.
+Before the first state, offline, or when the cloud writes no fields, all three glow dim neutral. In an incident they breathe red like the rings; lying on its side the cube holds REPO amber.
+The side rings never go fully dark: with nothing to show they glow the same dim neutral.
 
 ## Talking to the cube
 

@@ -46,6 +46,10 @@ Units: mm. "Drawing" = Waveshare's dimension drawing for the ESP32-S3-Touch-AMOL
 
 Screws: 3 × **M2 × 5** from inside through the enclosure tabs into the standoffs.
 
+### Top fields (enclosure v4.2)
+
+Three dead-front windows on the top, OBSERVE | REPO | CODING from left to right, each over its own walled chamber with 3 LEDs of one uncut **WS2812B 144/m strip of 9 LEDs** (62.5 cut to cut, DIN end at +x under CODING). The strip replaces the top ring and is the last element of the chain after the right ring: left ring 0–7, right ring 8–15, CODING 16–18, REPO 19–21, OBSERVE 22–24. Firmware mapping and options: `firmware/README.md` → LEDs; behaviour: ADR 0010.
+
 ### LED ring WS2812B, 8 LEDs (× 3, one per logo)
 
 | Item | Value |
