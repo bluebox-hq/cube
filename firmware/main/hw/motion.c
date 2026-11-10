@@ -9,6 +9,7 @@
 #include "freertos/task.h"
 #include "qmi8658.h"
 
+#include "hw/handheld.h"
 #include "hw/nudge.h"
 
 static const char *TAG = "motion";
@@ -34,6 +35,7 @@ static motion_cb_t s_cb;
 static volatile motion_orientation_t s_orientation = MOTION_UPRIGHT;
 static volatile bool s_lifted;
 static volatile int s_quarter = -1;
+static volatile bool s_in_hand;
 
 // "Upright" is however the cube rests: the first orientation it holds still for
 // REF_LEARN_MS after boot becomes the reference, so the screen may face up or
@@ -90,6 +92,8 @@ static void motion_task(void *arg)
     int tilt_candidate = -1;
     nudge_t nudge;
     nudge_init(&nudge);
+    handheld_t hand;
+    handheld_init(&hand);
     int64_t last_nudge_us = INT64_MIN / 2;
     TickType_t last = xTaskGetTickCount();
     for (;;) {
@@ -106,6 +110,15 @@ static void motion_task(void *arg)
                 }
                 last_nudge_us = now;
                 emit(MOTION_EVENT_NUDGE, s_orientation);
+            }
+            handheld_event_t held = handheld_step(&hand, gx, gy, gz, SAMPLE_MS);
+            if (held != HANDHELD_NONE) {
+                // Logged with the smoothed vector, for tuning the thresholds in hw/handheld.c on the real
+                // cube.
+                s_in_hand = held == HANDHELD_PICKED_UP;
+                ESP_LOGI(TAG, "%s (%.2f, %.2f, %.2f)", s_in_hand ? "in hand" : "out of hand", hand.smooth[0],
+                    hand.smooth[1], hand.smooth[2]);
+                emit(s_in_hand ? MOTION_EVENT_IN_HAND : MOTION_EVENT_OUT_OF_HAND, s_orientation);
             }
             bool moving = fabsf(mag - 1.f) > LIFT_G;
 
@@ -194,6 +207,11 @@ int motion_gravity_quarter(void)
 bool motion_is_lifted(void)
 {
     return s_lifted;
+}
+
+bool motion_in_hand(void)
+{
+    return s_in_hand;
 }
 
 const char *motion_orientation_name(motion_orientation_t o)

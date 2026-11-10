@@ -29,12 +29,15 @@ typedef struct {
     int carousel_s; // seconds per screen in the carousel: 6, 8 (default) or 12
     int sleep_min; // minutes without news or touch before the sleep screen: 5, 15 (default), 30; 0 = never
     int wake_on_event; // 1 = something new for the owner wakes the screen (default), 0 = only pickup or touch
+    int talk_on_pickup; // 1 = picking the cube up starts a conversation (default, ADR 0009), 0 = hold to talk
+                        // only
 } app_config_t;
 
 #define APP_CFG_CAROUSEL_DEFAULT 1
 #define APP_CFG_CAROUSEL_S_DEFAULT 8
 #define APP_CFG_SLEEP_MIN_DEFAULT 15
 #define APP_CFG_WAKE_ON_EVENT_DEFAULT 1
+#define APP_CFG_TALK_ON_PICKUP_DEFAULT 1
 bool app_config_valid_carousel_s(int seconds);
 bool app_config_valid_sleep_min(int minutes);
 
@@ -66,6 +69,7 @@ esp_err_t app_config_set_carousel(int on);
 esp_err_t app_config_set_carousel_s(int seconds);
 esp_err_t app_config_set_sleep_min(int minutes);
 esp_err_t app_config_set_wake_on_event(int on);
+esp_err_t app_config_set_talk_on_pickup(int on);
 // Stores the web panel's password record (never the password itself).
 esp_err_t app_config_set_panel_password(const char *record);
 esp_err_t app_config_erase(void);

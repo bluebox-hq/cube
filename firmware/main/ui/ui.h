@@ -44,6 +44,11 @@ typedef enum {
     UI_VOICE_PRESS, // the hold started: record
     UI_VOICE_RELEASE, // let go: send what was recorded
     UI_VOICE_CANCEL, // tapped away: stop listening, waiting or playing
+    // A conversation (docs/adr/0009): the cube was picked up. Listen, send when the owner stops talking,
+    // play the answer, listen again, until it is put down.
+    UI_VOICE_PICKUP,
+    UI_VOICE_PUTDOWN, // put down: stop listening (send what was said so); an answer already coming still
+                      // plays
 } ui_voice_event_t;
 
 typedef struct {
@@ -99,6 +104,10 @@ void ui_note_motion(bool lifted);
 void ui_voice_post(uint32_t session, ui_voice_phase_t phase, ui_voice_error_t error);
 void ui_voice_level(int level); // 0-100, microphone while listening, playback while speaking
 void ui_voice_progress(int permille); // listening time used, 0-1000
+// The cube was picked up (true) or put down (false) (hw/handheld.h, ADR 0009). Picking it up starts a
+// conversation when talking on pickup is on and voice is allowed on the current screen; putting it down
+// stops listening. Takes the display lock.
+void ui_voice_hand(bool in_hand);
 // Returns the current screen id for `reported.screen`.
 const char *ui_screen_id(void);
 // Returns the current Bluebox, GitHub or Agents context for the web panel.

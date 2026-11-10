@@ -25,6 +25,7 @@ static void screen_defaults(void)
     s_cfg.carousel_s = APP_CFG_CAROUSEL_S_DEFAULT;
     s_cfg.sleep_min = APP_CFG_SLEEP_MIN_DEFAULT;
     s_cfg.wake_on_event = APP_CFG_WAKE_ON_EVENT_DEFAULT;
+    s_cfg.talk_on_pickup = APP_CFG_TALK_ON_PICKUP_DEFAULT;
 }
 
 bool app_config_valid_carousel_s(int seconds)
@@ -162,6 +163,9 @@ esp_err_t app_config_init(void)
     }
     if (nvs_get_u8(h, "wakeev", &u) == ESP_OK && u <= 1) {
         s_cfg.wake_on_event = u;
+    }
+    if (nvs_get_u8(h, "talkpu", &u) == ESP_OK && u <= 1) {
+        s_cfg.talk_on_pickup = u;
     }
     nvs_close(h);
     if (!s_cfg.cloud_url[0]) {
@@ -393,6 +397,11 @@ esp_err_t app_config_set_sleep_min(int minutes)
 {
     return app_config_valid_sleep_min(minutes) ? set_u8_field("sleepm", minutes, &s_cfg.sleep_min)
                                                : ESP_ERR_INVALID_ARG;
+}
+
+esp_err_t app_config_set_talk_on_pickup(int on)
+{
+    return on == 0 || on == 1 ? set_u8_field("talkpu", on, &s_cfg.talk_on_pickup) : ESP_ERR_INVALID_ARG;
 }
 
 esp_err_t app_config_set_wake_on_event(int on)

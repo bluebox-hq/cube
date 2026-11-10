@@ -296,6 +296,12 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid 
         <p>With nothing new and nobody touching it, the screen dims to an "all quiet" scene. Picking the cube up always wakes it.</p>
       </div>
       <div class="card">
+        <h2>Voice</h2>
+        <label for="talkpu">Talk when picked up</label>
+        <select id="talkpu"><option value="1">On</option><option value="0">Off</option></select>
+        <p>On: pick the cube up and speak; it answers and listens again until you put it down. The microphone is on only while the cube is in your hand. Off: hold the screen to talk.</p>
+      </div>
+      <div class="card">
         <h2>Network</h2>
         <label for="cloud">Cloud code or URL</label>
         <input id="cloud" maxlength="120" autocomplete="off" placeholder="leave empty to keep">
@@ -439,6 +445,7 @@ async function loadStatus() {
     $('carouselsec').value = String(s.settings.carouselSeconds);
     $('sleepmin').value = String(s.settings.sleepMinutes);
     $('wakeev').value = s.settings.wakeOnEvent ? '1' : '0';
+    $('talkpu').value = s.settings.talkOnPickup === false ? '0' : '1';
   }
   $('uprighthint').textContent = (s.uprightLearned ? 'Upright pose learned. ' : 'Upright pose not learned yet: set the rotation while the cube stands. ') +
     'When the cube rests on its left or right side, the picture turns to stay upright. Pick "mirrored" if it turns the wrong way.';
@@ -533,7 +540,8 @@ $('setform').addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const body = {rotation: Number($('rotation').value), autoRotate: Number($('autorotate').value), sound: Number($('sound').value), ssid: $('ssid').value,
     carousel: $('carousel').value === '1', carouselSeconds: Number($('carouselsec').value),
-    sleepMinutes: Number($('sleepmin').value), wakeOnEvent: $('wakeev').value === '1'};
+    sleepMinutes: Number($('sleepmin').value), wakeOnEvent: $('wakeev').value === '1',
+    talkOnPickup: $('talkpu').value === '1'};
   if ($('cloud').value.trim()) body.cloud = $('cloud').value.trim();
   if ($('open').checked) body.pass = '';
   else if ($('wpass').value) body.pass = $('wpass').value;

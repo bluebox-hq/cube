@@ -708,9 +708,127 @@ internal sealed class BrokenStream(BrokenStream.Mode mode) : Stream
 
 internal sealed class ManualTime : TimeProvider
 {
+    private readonly object gate = new();
+    private readonly List<ManualTimer> timers = [];
     private DateTimeOffset now = new(2026, 11, 9, 3, 0, 0, TimeSpan.Zero);
 
-    public override DateTimeOffset GetUtcNow() => now;
+    public override DateTimeOffset GetUtcNow()
+    {
+        lock (gate)
+        {
+            return now;
+        }
+    }
 
-    public void Advance(TimeSpan by) => now += by;
+    public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+    {
+        var timer = new ManualTimer(this, callback, state);
+        lock (gate)
+        {
+            timers.Add(timer);
+            timer.ChangeLocked(dueTime, period);
+        }
+
+        return timer;
+    }
+
+    public void Advance(TimeSpan by)
+    {
+        DateTimeOffset target;
+        lock (gate)
+        {
+            target = now + by;
+        }
+
+        while (true)
+        {
+            Action? callback;
+            lock (gate)
+            {
+                var next = timers
+                    .Where(timer => timer.DueAt is not null && timer.DueAt <= target)
+                    .MinBy(timer => timer.DueAt);
+                if (next is null)
+                {
+                    now = target;
+                    return;
+                }
+
+                now = next.DueAt!.Value;
+                callback = next.FireLocked();
+            }
+
+            callback?.Invoke();
+        }
+    }
+
+    private void Change(ManualTimer timer, TimeSpan dueTime, TimeSpan period)
+    {
+        lock (gate)
+        {
+            timer.ChangeLocked(dueTime, period);
+        }
+    }
+
+    private void Remove(ManualTimer timer)
+    {
+        lock (gate)
+        {
+            timers.Remove(timer);
+            timer.DisposeLocked();
+        }
+    }
+
+    private sealed class ManualTimer(ManualTime owner, TimerCallback callback, object? state) : ITimer
+    {
+        private TimeSpan period;
+        private bool disposed;
+
+        public DateTimeOffset? DueAt { get; private set; }
+
+        public bool Change(TimeSpan dueTime, TimeSpan period)
+        {
+            owner.Change(this, dueTime, period);
+            return !disposed;
+        }
+
+        public void Dispose() => owner.Remove(this);
+
+        public ValueTask DisposeAsync()
+        {
+            Dispose();
+            return ValueTask.CompletedTask;
+        }
+
+        public void ChangeLocked(TimeSpan dueTime, TimeSpan timerPeriod)
+        {
+            if (disposed)
+            {
+                return;
+            }
+
+            period = timerPeriod;
+            DueAt = dueTime == Timeout.InfiniteTimeSpan ? null : owner.now + dueTime;
+        }
+
+        public Action? FireLocked()
+        {
+            if (period > TimeSpan.Zero && DueAt is { } due)
+            {
+                DueAt = due + period;
+            }
+            else
+            {
+                DueAt = null;
+            }
+
+            return () => callback(state);
+        }
+
+        public void DisposeLocked()
+        {
+            disposed = true;
+            DueAt = null;
+        }
+    }
 }
