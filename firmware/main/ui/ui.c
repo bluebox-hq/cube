@@ -560,7 +560,7 @@ static screen_t build_content(lv_obj_t *parent)
     }
     if (s_asleep) {
         set_screen_id("sleep");
-        return screen_sleep(parent);
+        return screen_sleep(parent, &s_state);
     }
     theme_set_context(ctx_theme(s_ctx));
     switch (s_detail) {
@@ -1009,18 +1009,6 @@ static scr_t needs_owner(const cube_state_t *prev, const cube_state_t *next)
     return SCR_NONE;
 }
 
-// Minute nudge of the sleep drawing against burn-in (a few px around its place).
-static void sleep_nudge(void)
-{
-    static const int8_t OFF[][2] = {{0, 0}, {5, -3}, {-4, 4}, {3, 5}, {-5, -2}, {2, -5}, {-3, 2}, {4, 1}};
-    static int step;
-    if (s_asleep && s_scr.scene) {
-        step = (step + 1) % (int)(sizeof(OFF) / sizeof(OFF[0]));
-        lv_obj_set_style_translate_x(s_scr.scene, OFF[step][0], 0);
-        lv_obj_set_style_translate_y(s_scr.scene, OFF[step][1], 0);
-    }
-}
-
 static void on_timer(lv_timer_t *t)
 {
     (void)t;
@@ -1035,9 +1023,8 @@ static void on_timer(lv_timer_t *t)
     // Refresh relative ages on list screens once a minute.
     static int ticks;
     if (++ticks % 60 == 0) {
-        if (s_asleep) {
-            sleep_nudge();
-        } else if (s_phase == UI_PHASE_LIVE && s_detail == DETAIL_NONE && !s_holding &&
+        // The sleep screen keeps its own clock and burn-in shift (screen_sleep).
+        if (!s_asleep && s_phase == UI_PHASE_LIVE && s_detail == DETAIL_NONE && !s_holding &&
             s_voice == UI_VOICE_IDLE && strcmp(s_screen_id, "empty") != 0) {
             // The waiting screen shows no ages; rebuilding it would only restart its animations.
             render(0);
@@ -1345,8 +1332,11 @@ void ui_set_state(const cube_state_t *state)
         if (app_config_get()->wake_on_event && (attention != SCR_NONE || urgent)) {
             wake(attention); // that screen first, then the carousel once the cube is quiet
         }
+        if (s_asleep) {
+            screen_sleep_set_state(&s_state); // the counters on the sleep clock
+        }
         unlock();
-        return; // the sleep scene does not show the twin
+        return;
     }
     if (s_phase == UI_PHASE_LIVE && s_carousel && attention != SCR_NONE && s_detail == DETAIL_NONE &&
         !state->incident_mode) {
