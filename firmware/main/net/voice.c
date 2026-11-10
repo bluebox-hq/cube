@@ -36,6 +36,7 @@ static const char *TAG = "voice";
 #define PREBUFFER_BYTES (BYTES_PER_S / 4) // start playing with 250 ms in hand
 #define AHEAD_BYTES (2 * BYTES_PER_S) // read ahead of playback by at most this
 #define HTTP_TIMEOUT_MS 35000 // the cloud allows 10 s per step, three steps
+#define READ_STALL_MS 3000 // once the answer started: longest wait for its next bytes
 #define UPLOAD_CHUNK 4096
 #define AUDIO_WAIT_MS 4000 // the boot sound may still be playing
 #define TASK_STACK 8192
@@ -195,6 +196,7 @@ static ui_voice_error_t error_for(int status)
         return UI_VOICE_ERR_NO_SPEECH;
     case 401:
     case 403:
+    case 404: // a cloud without the voice endpoint (deployed before ADR 0008)
     case 503:
         return UI_VOICE_ERR_NOT_SET_UP;
     case 429:
@@ -204,32 +206,50 @@ static ui_voice_error_t error_for(int status)
     }
 }
 
-// Reads exactly `n` bytes; false when the body ended first.
-static bool read_exactly(esp_http_client_handle_t c, uint8_t *buf, int n)
+typedef enum { READ_OK, READ_FAILED, READ_CANCELLED } read_t;
+
+// Reads exactly `n` bytes, looking for a cancel between reads. Each read waits at most READ_STALL_MS.
+static read_t read_exactly(esp_http_client_handle_t c, uint8_t *buf, int n, uint32_t session)
 {
     int got = 0;
     while (got < n) {
         int r = esp_http_client_read(c, (char *)buf + got, n - got);
         if (r <= 0) {
-            return false;
+            return READ_FAILED;
         }
         got += r;
+        if (interrupted(session, NULL)) {
+            return READ_CANCELLED;
+        }
     }
-    return true;
+    return READ_OK;
 }
 
-// Plays the answer while it downloads: reads ahead of playback by up to 2 s, starts with 250 ms in hand.
+// Plays the answer while it downloads: starts with 250 ms in hand, reads ahead of playback by up to 2 s.
+// A read waits at most READ_STALL_MS; a body that ends early is an error, not a shorter answer.
 static void play(esp_http_client_handle_t c, uint32_t session)
 {
     uint8_t h[WAV_HEADER];
-    if (!read_exactly(c, h, WAV_HEADER) || memcmp(h, "RIFF", 4) || memcmp(h + 8, "WAVEfmt ", 8) ||
-        memcmp(h + 36, "data", 4) || get_le32(h + 24) != RATE || h[22] != 1 || h[34] != 16) {
+    read_t rd = read_exactly(c, h, WAV_HEADER, session);
+    if (rd == READ_CANCELLED) {
+        return;
+    }
+    if (rd != READ_OK || memcmp(h, "RIFF", 4) || memcmp(h + 8, "WAVEfmt ", 8) || memcmp(h + 36, "data", 4) ||
+        get_le32(h + 24) != RATE || h[22] != 1 || h[34] != 16) {
         ESP_LOGE(TAG, "answer is not 16 kHz mono 16-bit WAV");
         ui_voice_post(session, UI_VOICE_ERROR, UI_VOICE_ERR_UNREACHABLE);
         return;
     }
     uint32_t total = get_le32(h + 40);
     total = (total > MAX_ANSWER_BYTES ? MAX_ANSWER_BYTES : total) & ~1u;
+    uint32_t got = total < PREBUFFER_BYTES ? total : PREBUFFER_BYTES;
+    rd = read_exactly(c, s_answer, (int)got, session);
+    if (rd != READ_OK) {
+        if (rd == READ_FAILED) {
+            ui_voice_post(session, UI_VOICE_ERROR, UI_VOICE_ERR_UNREACHABLE);
+        }
+        return;
+    }
     if (!sound_audio_take(AUDIO_WAIT_MS)) {
         ui_voice_post(session, UI_VOICE_ERROR, UI_VOICE_ERR_UNREACHABLE);
         return;
@@ -245,30 +265,26 @@ static void play(esp_http_client_handle_t c, uint32_t session)
     // Louder than the boot sound's low setting: an answer was asked for.
     esp_codec_dev_set_out_vol(spk, app_config_get()->sound_level >= 2 ? 95 : 85);
     ui_voice_post(session, UI_VOICE_SPEAKING, UI_VOICE_ERR_NONE);
-    uint32_t got = 0, played = 0;
-    bool ended = false, stopped = false;
-    while (played < total && !stopped) {
-        bool starving = got - played < PREBUFFER_BYTES && played == 0;
-        if (!ended && got < total && (got - played < AHEAD_BYTES)) {
+    uint32_t played = 0;
+    bool stopped = false, failed = false;
+    while (played < total) {
+        if (got < total && got - played < AHEAD_BYTES) {
             uint32_t want = total - got < UPLOAD_CHUNK ? total - got : UPLOAD_CHUNK;
             int r = esp_http_client_read(c, (char *)s_answer + got, (int)want);
             if (r <= 0) {
-                ended = true;
-                total = got & ~1u; // cut short: play what came
-            } else {
-                got += (uint32_t)r;
+                failed = true;
+                break;
             }
-            if (starving && !ended && got < total) {
-                continue;
-            }
+            got += (uint32_t)r;
+        }
+        if (interrupted(session, NULL)) {
+            stopped = true;
+            break;
         }
         uint32_t ready = (got - played) & ~1u;
         uint32_t chunk = ready < PLAY_FRAMES * 2 ? ready : PLAY_FRAMES * 2;
         if (chunk == 0) {
-            if (ended) {
-                break;
-            }
-            continue;
+            continue; // waiting for the network
         }
         const int16_t *mono = (const int16_t *)(s_answer + played);
         int frames = (int)(chunk / 2);
@@ -280,19 +296,26 @@ static void play(esp_http_client_handle_t c, uint32_t session)
         ui_voice_level(level_of(sum, frames));
         if (esp_codec_dev_write(spk, s_stereo, frames * 2 * (int)sizeof(int16_t)) != ESP_CODEC_DEV_OK) {
             ESP_LOGW(TAG, "speaker write failed");
+            failed = true;
             break;
         }
         played += chunk;
-        stopped = interrupted(session, NULL);
     }
-    if (!stopped) {
+    if (!stopped && !failed) {
         vTaskDelay(pdMS_TO_TICKS(80)); // let the DMA ring drain before the channel stops
     }
     esp_codec_dev_close(spk);
     sound_audio_give();
-    ESP_LOGI(
-        TAG, "answer: %u ms played%s", (unsigned)(played * 1000 / BYTES_PER_S), stopped ? " (stopped)" : "");
-    ui_voice_post(session, UI_VOICE_IDLE, UI_VOICE_ERR_NONE);
+    ESP_LOGI(TAG, "answer: %u of %u ms played%s", (unsigned)(played * 1000 / BYTES_PER_S),
+        (unsigned)(total * 1000 / BYTES_PER_S),
+        stopped      ? " (stopped)"
+            : failed ? " (download failed)"
+                     : "");
+    if (failed) {
+        ui_voice_post(session, UI_VOICE_ERROR, UI_VOICE_ERR_UNREACHABLE);
+    } else if (!stopped) {
+        ui_voice_post(session, UI_VOICE_IDLE, UI_VOICE_ERR_NONE);
+    }
 }
 
 // POST the recording, then play the answer or show what went wrong.
@@ -347,6 +370,7 @@ static void ask(uint32_t session, const char *base, int samples)
     if (interrupted(session, NULL)) {
         // Tapped away while the cloud was thinking: the answer is not wanted any more.
     } else if (status == 200) {
+        esp_http_client_set_timeout_ms(c, READ_STALL_MS);
         play(c, session);
     } else {
         ui_voice_post(session, UI_VOICE_ERROR, status < 0 ? UI_VOICE_ERR_UNREACHABLE : error_for(status));

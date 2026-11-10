@@ -1178,6 +1178,7 @@ static void voice_tick(lv_timer_t *t)
         break;
     case UI_VOICE_THINKING:
         if (lv_tick_elaps(s_voice_shown_at) > VOICE_STUCK_MS) {
+            voice_cancel(); // a late answer for this hold is discarded, its posts ignored
             voice_show(UI_VOICE_ERROR, UI_VOICE_ERR_UNREACHABLE);
         }
         break;
