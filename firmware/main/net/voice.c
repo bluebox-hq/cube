@@ -299,7 +299,7 @@ static void play(esp_http_client_handle_t c, uint32_t session)
 static void ask(uint32_t session, const char *base, int samples)
 {
     const app_config_t *cfg = app_config_get();
-    char url[256];
+    char url[160 + APP_CFG_STR + 32]; // base (cloud_base_url) + device id + the path
     snprintf(url, sizeof(url), "%s/api/devices/%s/voice", base, cfg->registration_id);
     uint32_t data = (uint32_t)samples * 2;
     wav_header(s_record, data);
