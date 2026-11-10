@@ -89,6 +89,25 @@ public sealed class CubeProjectionTests
     }
 
     [Fact]
+    public void Critical_finding_turns_bluebox_lights_red_when_poll_fails_with_cached_investigation()
+    {
+        var critical = Fixtures.Dynatrace() with
+        {
+            OpenProblems = [new DynatraceProblem("P-2", "Outage", "svc", "AVAILABILITY", BlueboxSeverity.Critical, Fixtures.Now.AddHours(-1), true)],
+        };
+        var last = Fixtures.Bluebox(Fixtures.Investigation());
+        var inputs = Fixtures.Inputs(
+            bluebox: SourceResult.Failed(Fixtures.Now.AddMinutes(-10), last),
+            dynatrace: SourceResult.Ok(critical, Fixtures.Now));
+
+        var state = CubeProjection.Project(inputs);
+
+        Assert.Equal(new Led(LedColor.Red, LedPattern.Breathe), state.Leds.Front);
+        Assert.Equal(LedColor.Red, state.Leds.Left.Color);
+        Assert.Equal(LedColor.Red, state.Leds.Right.Color);
+    }
+
+    [Fact]
     public void Archived_and_cancelled_investigations_are_not_shown()
     {
         var inputs = Fixtures.Inputs(bluebox: SourceResult.Ok(Fixtures.Bluebox(
