@@ -96,6 +96,7 @@ static uint32_t s_voice_session; // the hold the voice screen belongs to
 static uint32_t s_voice_applied; // the last post applied
 static uint32_t s_voice_shown_at;
 static bool s_voice_touch; // the finger that started listening is still down
+static bool s_voice_conversation; // the voice screen belongs to a pick-up conversation (ADR 0009)
 static lv_indev_t *s_voice_indev;
 static lv_point_t s_press_at;
 static lv_obj_t *s_voice_root;
@@ -1056,6 +1057,7 @@ static void voice_show(ui_voice_phase_t phase, ui_voice_error_t error)
     s_voice = phase;
     s_voice_shown_at = lv_tick_get();
     if (phase == UI_VOICE_IDLE) {
+        s_voice_conversation = false;
         // Back to the screen underneath, which kept updating. The carousel waits for quiet again.
         s_motion_at = lv_tick_get();
         lv_display_trigger_activity(NULL);
@@ -1076,7 +1078,8 @@ static void voice_show(ui_voice_phase_t phase, ui_voice_error_t error)
     lv_obj_t *top = lv_layer_top();
     switch (phase) {
     case UI_VOICE_LISTENING:
-        s_voice_root = voice_screen(top, ctx, VOICE_SCREEN_LISTENING, "Listening", "Let go to send", 0);
+        s_voice_root = voice_screen(top, ctx, VOICE_SCREEN_LISTENING, "Listening",
+            s_voice_conversation ? "Put down to stop" : "Let go to send", 0);
         break;
     case UI_VOICE_THINKING:
         s_voice_root = voice_screen(top, ctx, VOICE_SCREEN_THINKING, "Thinking", "One moment", 0);
@@ -1099,6 +1102,7 @@ static void voice_show(ui_voice_phase_t phase, ui_voice_error_t error)
 static void voice_start(lv_indev_t *indev)
 {
     s_voice_session++;
+    s_voice_conversation = false; // a hold on top of a conversation replaces it
     s_voice_touch = true;
     s_voice_indev = indev;
     atomic_store(&s_voice_level_in, 0);
@@ -1139,7 +1143,7 @@ static void on_indev(lv_event_t *e)
             voice_start(indev);
         }
     } else if (code == LV_EVENT_CLICKED && !s_voice_touch && s_voice != UI_VOICE_IDLE &&
-        s_voice != UI_VOICE_LISTENING) {
+        (s_voice != UI_VOICE_LISTENING || s_voice_conversation)) {
         lv_indev_stop_processing(indev);
         voice_cancel(); // a tap on thinking, speaking or an error closes it
     }
@@ -1160,8 +1164,10 @@ static void voice_tick(lv_timer_t *t)
         s_voice_applied = posted;
         ui_voice_phase_t phase = (ui_voice_phase_t)(posted & 15);
         ui_voice_error_t error = (ui_voice_error_t)((posted >> 4) & 15);
-        if (phase == UI_VOICE_LISTENING && s_voice != UI_VOICE_LISTENING) {
-            // Listening is the UI's own; a late echo of it must not reopen a closed screen.
+        if (phase == UI_VOICE_LISTENING && s_voice != UI_VOICE_LISTENING &&
+            !(s_voice_conversation && s_voice != UI_VOICE_IDLE)) {
+            // Listening is the UI's own, except in a conversation, where the voice task listens again after
+            // each answer; a late echo of it must not reopen a closed screen.
         } else if (phase != s_voice || phase == UI_VOICE_ERROR) {
             if (phase == UI_VOICE_THINKING && s_voice_touch) {
                 s_voice_touch = false; // the 15 s ran out while the finger is still down
@@ -1198,6 +1204,26 @@ void ui_voice_post(uint32_t session, ui_voice_phase_t phase, ui_voice_error_t er
 {
     atomic_store(
         &s_voice_posted, (session & 0xFFFFFF) << 8 | ((uint32_t)error & 15) << 4 | ((uint32_t)phase & 15));
+}
+
+void ui_voice_hand(bool in_hand)
+{
+    lock();
+    if (in_hand) {
+        bool idle = s_voice == UI_VOICE_IDLE || s_voice == UI_VOICE_ERROR;
+        if (app_config_get()->talk_on_pickup && voice_allowed() && idle && !s_voice_touch) {
+            s_voice_session++;
+            s_voice_conversation = true;
+            atomic_store(&s_voice_level_in, 0);
+            atomic_store(&s_voice_progress_in, 0);
+            voice_show(UI_VOICE_LISTENING, UI_VOICE_ERR_NONE);
+            s_h.on_voice(UI_VOICE_PICKUP, s_voice_session);
+        }
+    } else if (s_voice_conversation && s_h.on_voice) {
+        // The voice task decides what follows: send what was said, finish the answer, or close.
+        s_h.on_voice(UI_VOICE_PUTDOWN, s_voice_session);
+    }
+    unlock();
 }
 
 void ui_voice_level(int level)

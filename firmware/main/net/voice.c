@@ -9,6 +9,7 @@
 #include "esp_heap_caps.h"
 #include "esp_http_client.h"
 #include "esp_log.h"
+#include "esp_random.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/idf_additions.h"
@@ -44,24 +45,36 @@ static const char *TAG = "voice";
 #define TASK_PRIORITY 6
 #define TASK_CORE 1 // away from Wi-Fi, like the boot sound
 
+// Conversation after a pick-up (docs/adr/0009): voice activity detection on the cube, energy only.
+#define VAD_SKIP_MS 200 // the chime, or the tail of the answer, may still ring in the microphones
+#define VAD_ABOVE_DB 10.0 // speech: this far above the noise floor ...
+#define VAD_MIN_DB (-52.0) // ... and at least this loud
+#define VAD_START_FRAMES 5 // net speech frames (20 ms) before the owner counts as talking
+#define VAD_END_MS 700 // this much quiet after speech ends the question
+#define VAD_NO_SPEECH_MS 6000 // nothing said for this long: the conversation ends
+#define VAD_KEEP_MS 300 // silence kept before and after the speech
+#define CHIME_VOLUME 60
 typedef struct {
     ui_voice_event_t event;
     uint32_t session;
 } voice_msg_t;
 
-typedef enum { STOP_SEND, STOP_CANCEL, STOP_FAILED } stop_t;
+typedef enum { STOP_SEND, STOP_CANCEL, STOP_FAILED, STOP_SILENT } stop_t;
+// How an answer ended: played to the end, stopped by a tap or a new question, or failed (error shown).
+typedef enum { ANSWER_DONE, ANSWER_STOPPED, ANSWER_FAILED } answer_t;
 
 static QueueHandle_t s_queue;
 static uint8_t *s_record; // WAV header + MAX_SAMPLES samples, PSRAM
 static uint8_t *s_answer; // MAX_ANSWER_BYTES, PSRAM
 static int16_t s_frame[MIC_FRAMES * 2]; // one stereo microphone read
 static int16_t s_stereo[PLAY_FRAMES * 2]; // one stereo codec write
+static bool s_put_down; // the cube was put down during the current conversation
 
 void voice_event(ui_voice_event_t event, uint32_t session)
 {
     voice_msg_t m = {.event = event, .session = session};
     if (!s_queue) {
-        if (event == UI_VOICE_PRESS) {
+        if (event == UI_VOICE_PRESS || event == UI_VOICE_PICKUP) {
             ui_voice_post(session, UI_VOICE_ERROR, UI_VOICE_ERR_NOT_SET_UP); // voice_start failed
         }
     } else if (xQueueSend(s_queue, &m, 0) != pdTRUE) {
@@ -69,13 +82,13 @@ void voice_event(ui_voice_event_t event, uint32_t session)
     }
 }
 
-// What the UI asked meanwhile. A cancel of `session` stops it; a new hold stops it too and is put back
-// for the main loop.
+// What the UI asked meanwhile. A cancel of `session` stops it; a new hold or pick-up stops it too and is
+// put back for the main loop. Putting the cube down only sets s_put_down: an answer keeps playing.
 static bool interrupted(uint32_t session, bool *released)
 {
     voice_msg_t m;
     while (xQueueReceive(s_queue, &m, 0) == pdTRUE) {
-        if (m.event == UI_VOICE_PRESS && m.session != session) {
+        if ((m.event == UI_VOICE_PRESS || m.event == UI_VOICE_PICKUP) && m.session != session) {
             xQueueSendToFront(s_queue, &m, 0);
             return true;
         }
@@ -87,6 +100,9 @@ static bool interrupted(uint32_t session, bool *released)
         }
         if (m.event == UI_VOICE_RELEASE && released) {
             *released = true;
+        }
+        if (m.event == UI_VOICE_PUTDOWN) {
+            s_put_down = true;
         }
     }
     return false;
@@ -137,8 +153,54 @@ static void wav_header(uint8_t *h, uint32_t data_bytes)
     put_le32(h + 40, data_bytes);
 }
 
-// Records until the finger lifts, 15 s pass, or the UI cancels. *samples is how many were kept.
-static stop_t record(uint32_t session, int *samples)
+// Speech detection for one question of a conversation, fed 20 ms frames.
+typedef struct {
+    double noise_db; // running noise floor
+    int frames; // frames seen
+    int voiced; // net speech frames, 0..2 * VAD_START_FRAMES
+    bool talking; // the owner started speaking
+    int start; // first sample of the speech
+    int last_speech; // sample after the last speech frame
+    int quiet_ms; // quiet since the last speech frame
+} vad_t;
+
+// One frame of `frames` samples ending at sample `end`, with energy `sum_squares`. True when the question
+// is over: speech, then VAD_END_MS of quiet.
+static bool vad_step(vad_t *v, double sum_squares, int frames, int end)
+{
+    v->frames++;
+    if (v->frames * MIC_FRAMES * 1000 / RATE < VAD_SKIP_MS) {
+        return false;
+    }
+    double db =
+        sum_squares > 0 && frames > 0 ? 10.0 * log10(sum_squares / frames / (32768.0 * 32768.0)) : -96.0;
+    bool speech = db > v->noise_db + VAD_ABOVE_DB && db > VAD_MIN_DB;
+    if (!speech) {
+        // Follows the room slowly; a door or a fan raises it over a second or two.
+        v->noise_db += 0.05 * (db - v->noise_db);
+        v->noise_db = v->noise_db < -80.0 ? -80.0 : v->noise_db > -35.0 ? -35.0 : v->noise_db;
+    }
+    v->voiced += speech ? 1 : -1;
+    v->voiced = v->voiced < 0 ? 0 : v->voiced > 2 * VAD_START_FRAMES ? 2 * VAD_START_FRAMES : v->voiced;
+    if (!v->talking && v->voiced >= VAD_START_FRAMES) {
+        v->talking = true;
+        int back = (VAD_START_FRAMES + 2) * MIC_FRAMES; // the frames that started it
+        v->start = end - back > 0 ? end - back : 0;
+    }
+    if (speech) {
+        v->last_speech = end;
+        v->quiet_ms = 0;
+    } else if (v->talking) {
+        v->quiet_ms += frames * 1000 / RATE;
+    }
+    return v->talking && v->quiet_ms >= VAD_END_MS;
+}
+
+// Records one question. Push to talk (`conversation` false): until the finger lifts, 15 s pass, or the UI
+// cancels. Conversation: until the owner stops talking, the cube is put down or 15 s pass; STOP_SILENT
+// when nothing was said. *samples is how many were kept; in a conversation the recording is cut to the
+// speech with VAD_KEEP_MS on each side.
+static stop_t record(uint32_t session, bool conversation, int *samples)
 {
     *samples = 0;
     esp_codec_dev_handle_t mic = bsp_audio_codec_microphone_init();
@@ -152,6 +214,7 @@ static stop_t record(uint32_t session, int *samples)
     float x1 = 0.f, y1 = 0.f;
     stop_t stop = STOP_SEND;
     int n = 0;
+    vad_t vad = {.noise_db = -60.0};
     while (n < MAX_SAMPLES) {
         if (esp_codec_dev_read(mic, s_frame, sizeof(s_frame)) != ESP_CODEC_DEV_OK) {
             ESP_LOGE(TAG, "microphone read failed after %d ms", n * 1000 / RATE);
@@ -180,6 +243,26 @@ static stop_t record(uint32_t session, int *samples)
         }
         if (released) {
             break;
+        }
+        if (conversation) {
+            if (vad_step(&vad, sum, frames, n)) {
+                break; // the owner stopped talking
+            }
+            if (s_put_down || (!vad.talking && n >= VAD_NO_SPEECH_MS * RATE / 1000)) {
+                stop = vad.talking ? STOP_SEND : STOP_SILENT;
+                break;
+            }
+        }
+    }
+    if (conversation && stop == STOP_SEND) {
+        if (!vad.talking) {
+            stop = STOP_SILENT; // 15 s of noise without speech
+        } else {
+            int keep = VAD_KEEP_MS * RATE / 1000;
+            int from = vad.start - keep > 0 ? vad.start - keep : 0;
+            int to = vad.last_speech + keep < n ? vad.last_speech + keep : n;
+            memmove(pcm, pcm + from, (size_t)(to - from) * sizeof(int16_t));
+            n = to - from;
         }
     }
     esp_codec_dev_close(mic);
@@ -228,18 +311,18 @@ static read_t read_exactly(esp_http_client_handle_t c, uint8_t *buf, int n, uint
 
 // Plays the answer while it downloads: starts with 250 ms in hand, reads ahead of playback by up to 2 s.
 // A read waits at most READ_STALL_MS; a body that ends early is an error, not a shorter answer.
-static void play(esp_http_client_handle_t c, uint32_t session)
+static answer_t play(esp_http_client_handle_t c, uint32_t session, bool conversation)
 {
     uint8_t h[WAV_HEADER];
     read_t rd = read_exactly(c, h, WAV_HEADER, session);
     if (rd == READ_CANCELLED) {
-        return;
+        return ANSWER_STOPPED;
     }
     if (rd != READ_OK || memcmp(h, "RIFF", 4) || memcmp(h + 8, "WAVEfmt ", 8) || memcmp(h + 36, "data", 4) ||
         get_le32(h + 24) != RATE || h[22] != 1 || h[34] != 16) {
         ESP_LOGE(TAG, "answer is not 16 kHz mono 16-bit WAV");
         ui_voice_post(session, UI_VOICE_ERROR, UI_VOICE_ERR_UNREACHABLE);
-        return;
+        return ANSWER_FAILED;
     }
     uint32_t total = get_le32(h + 40);
     total = (total > MAX_ANSWER_BYTES ? MAX_ANSWER_BYTES : total) & ~1u;
@@ -248,12 +331,13 @@ static void play(esp_http_client_handle_t c, uint32_t session)
     if (rd != READ_OK) {
         if (rd == READ_FAILED) {
             ui_voice_post(session, UI_VOICE_ERROR, UI_VOICE_ERR_UNREACHABLE);
+            return ANSWER_FAILED;
         }
-        return;
+        return ANSWER_STOPPED;
     }
     if (!sound_audio_take(AUDIO_WAIT_MS)) {
         ui_voice_post(session, UI_VOICE_ERROR, UI_VOICE_ERR_UNREACHABLE);
-        return;
+        return ANSWER_FAILED;
     }
     esp_codec_dev_handle_t spk = sound_speaker();
     esp_codec_dev_sample_info_t fs = {.sample_rate = RATE, .channel = 2, .bits_per_sample = 16};
@@ -261,7 +345,7 @@ static void play(esp_http_client_handle_t c, uint32_t session)
         ESP_LOGE(TAG, "speaker did not open");
         sound_audio_give();
         ui_voice_post(session, UI_VOICE_ERROR, UI_VOICE_ERR_UNREACHABLE);
-        return;
+        return ANSWER_FAILED;
     }
     // Louder than the boot sound's low setting: an answer was asked for.
     esp_codec_dev_set_out_vol(spk, app_config_get()->sound_level >= 2 ? 95 : 85);
@@ -314,13 +398,20 @@ static void play(esp_http_client_handle_t c, uint32_t session)
                      : "");
     if (failed) {
         ui_voice_post(session, UI_VOICE_ERROR, UI_VOICE_ERR_UNREACHABLE);
-    } else if (!stopped) {
+        return ANSWER_FAILED;
+    }
+    if (stopped) {
+        return ANSWER_STOPPED;
+    }
+    if (!conversation) {
         ui_voice_post(session, UI_VOICE_IDLE, UI_VOICE_ERR_NONE);
     }
+    return ANSWER_DONE; // a conversation decides itself what follows
 }
 
-// POST the recording, then play the answer or show what went wrong.
-static void ask(uint32_t session, const char *base, int samples)
+// POST the recording, then play the answer or show what went wrong. `conversation` is the id sent as
+// X-Cube-Conversation (ADR 0009), or NULL for a single question.
+static answer_t ask(uint32_t session, const char *base, int samples, const char *conversation)
 {
     const app_config_t *cfg = app_config_get();
     char url[160 + APP_CFG_STR + 32]; // base (cloud_base_url) + device id + the path
@@ -338,12 +429,15 @@ static void ask(uint32_t session, const char *base, int samples)
     esp_http_client_handle_t c = esp_http_client_init(&hc);
     if (!c) {
         ui_voice_post(session, UI_VOICE_ERROR, UI_VOICE_ERR_UNREACHABLE);
-        return;
+        return ANSWER_FAILED;
     }
     // The cube's own key, as for devices/hello and firmware updates; never logged.
     esp_http_client_set_header(c, "X-Cube-Key", cfg->device_key);
     esp_http_client_set_header(c, "Content-Type", "audio/wav");
     esp_http_client_set_header(c, "Accept", "audio/wav");
+    if (conversation) {
+        esp_http_client_set_header(c, "X-Cube-Conversation", conversation);
+    }
     int64_t t0 = esp_timer_get_time();
     int total = WAV_HEADER + (int)data;
     int status = -1;
@@ -360,7 +454,7 @@ static void ask(uint32_t session, const char *base, int samples)
             ESP_LOGI(TAG, "cancelled while sending");
             esp_http_client_close(c);
             esp_http_client_cleanup(c);
-            return;
+            return ANSWER_STOPPED;
         }
     }
     if (sent && esp_http_client_fetch_headers(c) >= 0) {
@@ -368,28 +462,73 @@ static void ask(uint32_t session, const char *base, int samples)
     }
     ESP_LOGI(TAG, "question: %d ms of audio, answer status %d after %d ms", samples * 1000 / RATE, status,
         (int)((esp_timer_get_time() - t0) / 1000));
+    answer_t result;
     if (interrupted(session, NULL)) {
         // Tapped away while the cloud was thinking: the answer is not wanted any more.
+        result = ANSWER_STOPPED;
     } else if (status == 200) {
         esp_http_client_set_timeout_ms(c, READ_STALL_MS);
-        play(c, session);
+        result = play(c, session, conversation != NULL);
     } else {
         ui_voice_post(session, UI_VOICE_ERROR, status < 0 ? UI_VOICE_ERR_UNREACHABLE : error_for(status));
+        result = ANSWER_FAILED;
     }
     esp_http_client_close(c);
     esp_http_client_cleanup(c);
+    return result;
+}
+
+// The cloud's base URL into `base`, or an error shown and false.
+static bool ready(uint32_t session, char *base, size_t cap)
+{
+    ota_note_activity(); // no automatic update in the middle of a conversation
+    if (!app_config_has_device_key() || !cloud_base_url(base, cap)) {
+        ui_voice_post(session, UI_VOICE_ERROR, UI_VOICE_ERR_NOT_SET_UP);
+        return false;
+    }
+    if (!wifi_is_connected()) {
+        ui_voice_post(session, UI_VOICE_ERROR, UI_VOICE_ERR_UNREACHABLE);
+        return false;
+    }
+    return true;
+}
+
+// Two short rising notes: the microphone is now on (ADR 0009). Played whatever the boot sound setting,
+// because it says the cube is listening. Needs the audio bus held.
+static void chime(void)
+{
+    esp_codec_dev_handle_t spk = sound_speaker();
+    esp_codec_dev_sample_info_t fs = {.sample_rate = RATE, .channel = 2, .bits_per_sample = 16};
+    if (!spk || esp_codec_dev_open(spk, &fs) != ESP_CODEC_DEV_OK) {
+        return;
+    }
+    esp_codec_dev_set_out_vol(spk, CHIME_VOLUME);
+    static const struct {
+        float hz;
+        int ms;
+    } NOTES[] = {{880.f, 70}, {1318.5f, 110}};
+    for (int k = 0; k < 2; k++) {
+        int total = NOTES[k].ms * RATE / 1000;
+        for (int done = 0; done < total;) {
+            int frames = total - done < PLAY_FRAMES ? total - done : PLAY_FRAMES;
+            for (int i = 0; i < frames; i++) {
+                int j = done + i;
+                float env = j < 80 ? j / 80.f : j > total - 400 ? (total - j) / 400.f : 1.f; // no clicks
+                float v = 6000.f * env * sinf(2.f * (float)M_PI * NOTES[k].hz * j / RATE);
+                s_stereo[2 * i] = s_stereo[2 * i + 1] = (int16_t)v;
+            }
+            esp_codec_dev_write(spk, s_stereo, frames * 2 * (int)sizeof(int16_t));
+            done += frames;
+        }
+    }
+    vTaskDelay(pdMS_TO_TICKS(60)); // let the DMA ring drain
+    esp_codec_dev_close(spk);
 }
 
 static void session_run(uint32_t session)
 {
-    ota_note_activity(); // no automatic update in the middle of a conversation
     char base[160];
-    if (!app_config_has_device_key() || !cloud_base_url(base, sizeof(base))) {
-        ui_voice_post(session, UI_VOICE_ERROR, UI_VOICE_ERR_NOT_SET_UP);
-        return;
-    }
-    if (!wifi_is_connected()) {
-        ui_voice_post(session, UI_VOICE_ERROR, UI_VOICE_ERR_UNREACHABLE);
+    if (!ready(session, base, sizeof(base))) {
         return;
     }
     if (!sound_audio_take(AUDIO_WAIT_MS)) {
@@ -397,7 +536,7 @@ static void session_run(uint32_t session)
         return;
     }
     int samples = 0;
-    stop_t stop = record(session, &samples);
+    stop_t stop = record(session, false, &samples);
     sound_audio_give();
     if (stop == STOP_CANCEL) {
         return; // the UI is back already
@@ -407,7 +546,62 @@ static void session_run(uint32_t session)
         return;
     }
     ui_voice_post(session, UI_VOICE_THINKING, UI_VOICE_ERR_NONE); // also when the 15 s ran out
-    ask(session, base, samples);
+    ask(session, base, samples, NULL);
+}
+
+// A conversation (ADR 0009): picked up, so listen; when the owner stops talking, ask and play the answer;
+// listen again. Ends when the cube is put down (after the answer that is on its way), when nothing is said
+// for VAD_NO_SPEECH_MS, on a tap, or on an error (shown).
+static void conversation_run(uint32_t session)
+{
+    char base[160];
+    s_put_down = false;
+    if (!ready(session, base, sizeof(base))) {
+        return;
+    }
+    char id[17];
+    snprintf(id, sizeof(id), "%08lx%08lx", (unsigned long)esp_random(), (unsigned long)esp_random());
+    for (int turn = 0;; turn++) {
+        if (!sound_audio_take(AUDIO_WAIT_MS)) {
+            ui_voice_post(session, UI_VOICE_ERROR, UI_VOICE_ERR_UNREACHABLE);
+            return;
+        }
+        if (turn == 0) {
+            chime();
+        }
+        int samples = 0;
+        stop_t stop = record(session, true, &samples);
+        sound_audio_give();
+        ESP_LOGI(TAG, "conversation turn %d: %s, %d ms", turn,
+            stop == STOP_SEND         ? "speech"
+                : stop == STOP_SILENT ? "nothing said"
+                : stop == STOP_CANCEL ? "cancelled"
+                                      : "microphone failed",
+            samples * 1000 / RATE);
+        if (stop == STOP_CANCEL) {
+            return; // the UI is back already
+        }
+        if (stop == STOP_FAILED) {
+            ui_voice_post(session, UI_VOICE_ERROR, UI_VOICE_ERR_NO_SPEECH);
+            return;
+        }
+        if (stop == STOP_SILENT || samples < MIN_RECORD_MS * RATE / 1000) {
+            ui_voice_post(session, UI_VOICE_IDLE, UI_VOICE_ERR_NONE); // put down or quiet: just close
+            return;
+        }
+        ui_voice_post(session, UI_VOICE_THINKING, UI_VOICE_ERR_NONE);
+        answer_t answer = ask(session, base, samples, id);
+        interrupted(session, NULL); // a put-down while the answer played
+        if (answer != ANSWER_DONE) {
+            return; // stopped (the UI moved on) or failed (the error is shown)
+        }
+        if (s_put_down) {
+            ui_voice_post(session, UI_VOICE_IDLE, UI_VOICE_ERR_NONE);
+            return;
+        }
+        ota_note_activity();
+        ui_voice_post(session, UI_VOICE_LISTENING, UI_VOICE_ERR_NONE);
+    }
 }
 
 static void voice_task(void *arg)
@@ -415,8 +609,13 @@ static void voice_task(void *arg)
     (void)arg;
     voice_msg_t m;
     for (;;) {
-        if (xQueueReceive(s_queue, &m, portMAX_DELAY) == pdTRUE && m.event == UI_VOICE_PRESS) {
+        if (xQueueReceive(s_queue, &m, portMAX_DELAY) != pdTRUE) {
+            continue;
+        }
+        if (m.event == UI_VOICE_PRESS) {
             session_run(m.session);
+        } else if (m.event == UI_VOICE_PICKUP) {
+            conversation_run(m.session);
         }
     }
 }

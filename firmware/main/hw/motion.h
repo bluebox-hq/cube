@@ -12,6 +12,8 @@ typedef enum {
     MOTION_EVENT_ORIENTATION,
     MOTION_EVENT_TILT, // the direction of gravity across the board changed (see motion_gravity_quarter)
     MOTION_EVENT_NUDGE, // any handling: picked up, turned or tilted, even gently (hw/nudge.h); <= 1/s
+    MOTION_EVENT_IN_HAND, // now held in a hand (hw/handheld.h): starts a conversation (ADR 0009)
+    MOTION_EVENT_OUT_OF_HAND, // put down again after MOTION_EVENT_IN_HAND: stops listening
 } motion_event_type_t;
 
 typedef struct {
@@ -34,4 +36,6 @@ motion_orientation_t motion_orientation(void);
 // and is at least 30 degrees from the diagonal, so a wobble does not flip it.
 int motion_gravity_quarter(void);
 bool motion_is_lifted(void);
+// True between MOTION_EVENT_IN_HAND and MOTION_EVENT_OUT_OF_HAND.
+bool motion_in_hand(void);
 const char *motion_orientation_name(motion_orientation_t o);

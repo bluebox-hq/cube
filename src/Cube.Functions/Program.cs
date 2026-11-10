@@ -66,5 +66,6 @@ services.AddSingleton<IAnswerModel>(sp => sp.GetRequiredService<AzureVoiceClient
 services.AddSingleton<ITextToSpeech>(sp => sp.GetRequiredService<AzureVoiceClient>());
 services.AddSingleton<ICubeStateReader, TwinStateReader>();
 services.AddSingleton<VoiceLimiter>();
+services.AddSingleton<ConversationMemory>();
 
 builder.Build().Run();
