@@ -132,7 +132,7 @@ static void render(int16_t *out, float *ring)
     }
 }
 
-static esp_codec_dev_handle_t speaker(void)
+esp_codec_dev_handle_t sound_speaker(void)
 {
     static esp_codec_dev_handle_t spk; // I2S and the codec are set up once
     if (!spk) {
@@ -170,7 +170,7 @@ static void play_task(void *arg)
         render(mono, ring); // all the maths happens here, before the codec starts consuming
         heap_caps_free(ring);
         ring = NULL;
-        esp_codec_dev_handle_t spk = speaker();
+        esp_codec_dev_handle_t spk = sound_speaker();
         esp_codec_dev_sample_info_t fs = {.sample_rate = RATE, .channel = 2, .bits_per_sample = 16};
         if (!spk) {
             ESP_LOGW(TAG, "no speaker; sound skipped");
@@ -198,18 +198,36 @@ void sound_play_boot(sound_level_t level)
         return;
     }
     if (!s_busy) {
-        s_busy = xSemaphoreCreateBinary();
-        if (!s_busy) {
-            ESP_LOGW(TAG, "no memory; sound skipped");
-            return;
-        }
-        xSemaphoreGive(s_busy);
+        ESP_LOGW(TAG, "sound_init not called; sound skipped");
+        return;
     }
     if (xSemaphoreTake(s_busy, 0) != pdTRUE) {
         return; // already playing
     }
     if (xTaskCreatePinnedToCore(play_task, "sound", 4096, (void *)(intptr_t)VOLUME[level], TASK_PRIORITY,
             NULL, TASK_CORE) != pdPASS) {
+        xSemaphoreGive(s_busy);
+    }
+}
+
+void sound_init(void)
+{
+    if (!s_busy) {
+        s_busy = xSemaphoreCreateBinary();
+        if (s_busy) {
+            xSemaphoreGive(s_busy);
+        }
+    }
+}
+
+bool sound_audio_take(uint32_t wait_ms)
+{
+    return s_busy && xSemaphoreTake(s_busy, pdMS_TO_TICKS(wait_ms)) == pdTRUE;
+}
+
+void sound_audio_give(void)
+{
+    if (s_busy) {
         xSemaphoreGive(s_busy);
     }
 }

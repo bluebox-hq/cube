@@ -31,6 +31,7 @@
 #include "net/logbuf.h"
 #include "net/ota.h"
 #include "net/portal.h"
+#include "net/voice.h"
 #include "net/webpanel.h"
 #include "net/wifi.h"
 #include "ui/liveness.h"
@@ -933,6 +934,7 @@ void app_main(void)
     lv_display_t *disp = bsp_display_start();
     ui_rotate_display(disp, app_config_get()->display_rotation);
     bsp_display_brightness_set(AWAKE_BRIGHTNESS);
+    sound_init();
     if (sound_boot_wanted()) {
         sound_play_boot(app_config_get()->sound_level); // runs alongside the logo animation
     }
@@ -946,9 +948,11 @@ void app_main(void)
         .on_demo = ui_demo,
         .on_cloud_code = ui_cloud_code,
         .on_sleep = ui_sleep_changed,
+        .on_voice = voice_event,
     };
     ui_init(&handlers);
     ui_liveness_start(disp); // restarts the cube if the UI ever stops; logs the previous freeze
+    voice_start(); // hold the screen to ask (docs/adr/0008)
     ota_start(); // health check of a new image, nightly update check, web panel routes
     leds_init();
     leds_all(CS_LED_BLUE, CS_PAT_SPIN);

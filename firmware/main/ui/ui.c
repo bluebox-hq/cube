@@ -1,5 +1,6 @@
 #include "ui/ui.h"
 
+#include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -11,6 +12,7 @@
 #include "app_config.h"
 #include "ui/screens.h"
 #include "ui/theme.h"
+#include "ui/voice_screen.h"
 #include "ui/widgets.h"
 
 static const char *TAG = "ui";
@@ -82,6 +84,23 @@ static lv_obj_t *s_overlay; // offline / paused overlay above the content
 static char s_screen_id[24] = "boot";
 static lv_timer_t *s_timer;
 static bool s_holding;
+
+// Voice (docs/adr/0008). The voice task posts into the atomics; voice_tick applies them in the LVGL task.
+#define VOICE_TICK_MS 40
+#define VOICE_MOVE_PX 30 // a hold that wandered further is a slow swipe, not a question
+#define VOICE_ERROR_MS 3500 // an error screen goes by itself
+#define VOICE_STUCK_MS 45000 // no word from the voice task this long while thinking: give up
+static ui_voice_phase_t s_voice = UI_VOICE_IDLE; // what is shown
+static uint32_t s_voice_session; // the hold the voice screen belongs to
+static uint32_t s_voice_applied; // the last post applied
+static uint32_t s_voice_shown_at;
+static bool s_voice_touch; // the finger that started listening is still down
+static lv_indev_t *s_voice_indev;
+static lv_point_t s_press_at;
+static lv_obj_t *s_voice_root;
+static _Atomic uint32_t s_voice_posted; // session << 8 | error << 4 | phase
+static _Atomic int s_voice_level_in;
+static _Atomic int s_voice_progress_in;
 
 // ------------------------------------------------------------------ helpers
 
@@ -426,7 +445,7 @@ static void on_report_button(lv_event_t *e)
     }
     int which = (int)(intptr_t)lv_event_get_user_data(e);
     show_message(LV_SYMBOL_AUDIO, C_BLUE, which == 1 ? "Read aloud" : "Reply",
-        "Voice arrives with the next firmware.\nSwipe to go back.");
+        "Not on the cube yet. Hold the screen to ask a question.\nSwipe to go back.");
 }
 
 static void on_incident_button(lv_event_t *e)
@@ -449,8 +468,7 @@ static void on_incident_button(lv_event_t *e)
             s_h.on_get_report(s_state.incident.investigation_id);
         }
     } else {
-        show_message(
-            LV_SYMBOL_AUDIO, C_RED, "Ask", "Voice arrives with the next firmware.\nSwipe to go back.");
+        show_message(LV_SYMBOL_AUDIO, C_BLUE, "Ask", "Hold the screen, ask, then let go.\nSwipe to go back.");
     }
 }
 
@@ -458,7 +476,7 @@ static void on_gesture(lv_event_t *e)
 {
     (void)e;
     lv_dir_t dir = lv_indev_get_gesture_dir(lv_indev_active());
-    if (s_phase != UI_PHASE_LIVE) {
+    if (s_phase != UI_PHASE_LIVE || s_voice != UI_VOICE_IDLE) {
         return;
     }
     if (s_asleep) {
@@ -814,7 +832,7 @@ static bool may_sleep(void)
 {
     const app_config_t *cfg = app_config_get();
     if (cfg->sleep_min <= 0 || s_asleep || s_phase != UI_PHASE_LIVE || !s_have_state || s_holding ||
-        s_offline || s_state.incident_mode) {
+        s_offline || s_state.incident_mode || s_voice != UI_VOICE_IDLE) {
         return false;
     }
     uint32_t ms = (uint32_t)cfg->sleep_min * 60 * 1000;
@@ -836,7 +854,8 @@ static void carousel_tick(lv_timer_t *t)
         return;
     }
     const app_config_t *cfg = app_config_get();
-    bool want = cfg->carousel && on_rotation_screen() && !s_holding && !s_offline && quiet_for(QUIET_MS);
+    bool want = cfg->carousel && on_rotation_screen() && !s_holding && !s_offline &&
+        s_voice == UI_VOICE_IDLE && quiet_for(QUIET_MS);
     if (want && !s_carousel) {
         s_carousel = true;
         s_progress_at = lv_tick_get();
@@ -1009,11 +1028,182 @@ static void on_timer(lv_timer_t *t)
         if (s_asleep) {
             sleep_nudge();
         } else if (s_phase == UI_PHASE_LIVE && s_detail == DETAIL_NONE && !s_holding &&
-            strcmp(s_screen_id, "empty") != 0) {
+            s_voice == UI_VOICE_IDLE && strcmp(s_screen_id, "empty") != 0) {
             // The waiting screen shows no ages; rebuilding it would only restart its animations.
             render(0);
         }
     }
+}
+
+// ------------------------------------------------------------------ voice
+
+// Holding the screen means "talk" everywhere live, except where a hold already means something.
+static bool voice_allowed(void)
+{
+    return s_h.on_voice && s_phase == UI_PHASE_LIVE && s_have_state && !s_asleep && !s_offline &&
+        s_detail != DETAIL_MERGE && !s_holding;
+}
+
+static void voice_show(ui_voice_phase_t phase, ui_voice_error_t error)
+{
+    if (s_voice_root) {
+        lv_obj_delete(s_voice_root);
+        s_voice_root = NULL;
+    }
+    s_voice = phase;
+    s_voice_shown_at = lv_tick_get();
+    if (phase == UI_VOICE_IDLE) {
+        // Back to the screen underneath, which kept updating. The carousel waits for quiet again.
+        s_motion_at = lv_tick_get();
+        lv_display_trigger_activity(NULL);
+        return;
+    }
+    carousel_stop();
+    static const struct {
+        const char *title, *hint;
+        uint32_t color;
+    } ERRORS[] = {
+        [UI_VOICE_ERR_NONE] = {"Didn't catch that", "Hold, speak, then let go.", C_AMBER},
+        [UI_VOICE_ERR_NO_SPEECH] = {"Didn't catch that", "Hold, speak, then let go.", C_AMBER},
+        [UI_VOICE_ERR_NOT_SET_UP] = {"Voice not set up", "This cloud has no voice.", C_AMBER},
+        [UI_VOICE_ERR_UNREACHABLE] = {"Cloud unreachable", "Check the Wi-Fi.", C_RED},
+        [UI_VOICE_ERR_BUSY] = {"Cloud busy", "Try again in a minute.", C_AMBER},
+    };
+    const theme_ctx_t *ctx = ctx_theme(s_ctx);
+    lv_obj_t *top = lv_layer_top();
+    switch (phase) {
+    case UI_VOICE_LISTENING:
+        s_voice_root = voice_screen(top, ctx, VOICE_SCREEN_LISTENING, "Listening", "Let go to send", 0);
+        break;
+    case UI_VOICE_THINKING:
+        s_voice_root = voice_screen(top, ctx, VOICE_SCREEN_THINKING, "Thinking", "One moment", 0);
+        break;
+    case UI_VOICE_SPEAKING:
+        s_voice_root = voice_screen(top, ctx, VOICE_SCREEN_SPEAKING, NULL, "Tap to stop", 0);
+        break;
+    default: {
+        int i = error <= UI_VOICE_ERR_BUSY ? (int)error : 0;
+        s_voice_root =
+            voice_screen(top, ctx, VOICE_SCREEN_ERROR, ERRORS[i].title, ERRORS[i].hint, ERRORS[i].color);
+        break;
+    }
+    }
+    // Above the content, below the badges and notices of the top layer; it takes the touches.
+    lv_obj_add_flag(s_voice_root, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_move_to_index(s_voice_root, 0);
+}
+
+static void voice_start(lv_indev_t *indev)
+{
+    s_voice_session++;
+    s_voice_touch = true;
+    s_voice_indev = indev;
+    atomic_store(&s_voice_level_in, 0);
+    atomic_store(&s_voice_progress_in, 0);
+    // The rest of this touch belongs to the voice screen: no release or click for the row underneath.
+    lv_indev_wait_release(indev);
+    voice_show(UI_VOICE_LISTENING, UI_VOICE_ERR_NONE);
+    s_h.on_voice(UI_VOICE_PRESS, s_voice_session);
+}
+
+static void voice_cancel(void)
+{
+    uint32_t session = s_voice_session++;
+    s_voice_touch = false;
+    voice_show(UI_VOICE_IDLE, UI_VOICE_ERR_NONE);
+    if (s_h.on_voice) {
+        s_h.on_voice(UI_VOICE_CANCEL, session); // later posts for it carry the old number and are ignored
+    }
+}
+
+static void on_indev(lv_event_t *e)
+{
+    lv_event_code_t code = lv_event_get_code(e);
+    lv_indev_t *indev = lv_indev_active();
+    if (!indev) {
+        return;
+    }
+    if (code == LV_EVENT_PRESSED && !s_voice_touch) {
+        lv_indev_get_point(indev, &s_press_at);
+    } else if (code == LV_EVENT_LONG_PRESSED && !s_voice_touch) {
+        lv_point_t p;
+        lv_indev_get_point(indev, &p);
+        int dx = p.x - s_press_at.x, dy = p.y - s_press_at.y;
+        bool still = dx * dx + dy * dy <= VOICE_MOVE_PX * VOICE_MOVE_PX &&
+            lv_indev_get_gesture_dir(indev) == LV_DIR_NONE && !lv_indev_get_scroll_obj(indev);
+        // While an answer plays or an error shows, a new hold asks again; while thinking it waits.
+        if (still && voice_allowed() && s_voice != UI_VOICE_LISTENING && s_voice != UI_VOICE_THINKING) {
+            voice_start(indev);
+        }
+    } else if (code == LV_EVENT_CLICKED && !s_voice_touch && s_voice != UI_VOICE_IDLE &&
+        s_voice != UI_VOICE_LISTENING) {
+        lv_indev_stop_processing(indev);
+        voice_cancel(); // a tap on thinking, speaking or an error closes it
+    }
+}
+
+static void voice_tick(lv_timer_t *t)
+{
+    (void)t;
+    if (s_voice_touch && s_voice_indev && lv_indev_get_state(s_voice_indev) == LV_INDEV_STATE_RELEASED) {
+        s_voice_touch = false;
+        if (s_voice == UI_VOICE_LISTENING) {
+            voice_show(UI_VOICE_THINKING, UI_VOICE_ERR_NONE); // at once; the voice task confirms or not
+            s_h.on_voice(UI_VOICE_RELEASE, s_voice_session);
+        }
+    }
+    uint32_t posted = atomic_load(&s_voice_posted);
+    if (posted != s_voice_applied && (posted >> 8) == (s_voice_session & 0xFFFFFF)) {
+        s_voice_applied = posted;
+        ui_voice_phase_t phase = (ui_voice_phase_t)(posted & 15);
+        ui_voice_error_t error = (ui_voice_error_t)((posted >> 4) & 15);
+        if (phase == UI_VOICE_LISTENING && s_voice != UI_VOICE_LISTENING) {
+            // Listening is the UI's own; a late echo of it must not reopen a closed screen.
+        } else if (phase != s_voice || phase == UI_VOICE_ERROR) {
+            if (phase == UI_VOICE_THINKING && s_voice_touch) {
+                s_voice_touch = false; // the 15 s ran out while the finger is still down
+            }
+            voice_show(phase, error);
+        }
+    }
+    switch (s_voice) {
+    case UI_VOICE_IDLE:
+        return;
+    case UI_VOICE_LISTENING:
+        voice_screen_level(atomic_load(&s_voice_level_in));
+        voice_screen_progress(atomic_load(&s_voice_progress_in));
+        break;
+    case UI_VOICE_SPEAKING:
+        voice_screen_level(atomic_load(&s_voice_level_in));
+        break;
+    case UI_VOICE_THINKING:
+        if (lv_tick_elaps(s_voice_shown_at) > VOICE_STUCK_MS) {
+            voice_show(UI_VOICE_ERROR, UI_VOICE_ERR_UNREACHABLE);
+        }
+        break;
+    default:
+        if (lv_tick_elaps(s_voice_shown_at) > VOICE_ERROR_MS) {
+            voice_show(UI_VOICE_IDLE, UI_VOICE_ERR_NONE);
+        }
+        break;
+    }
+    lv_display_trigger_activity(NULL); // talking counts as activity: no sleep, no carousel
+}
+
+void ui_voice_post(uint32_t session, ui_voice_phase_t phase, ui_voice_error_t error)
+{
+    atomic_store(
+        &s_voice_posted, (session & 0xFFFFFF) << 8 | ((uint32_t)error & 15) << 4 | ((uint32_t)phase & 15));
+}
+
+void ui_voice_level(int level)
+{
+    atomic_store(&s_voice_level_in, level);
+}
+
+void ui_voice_progress(int permille)
+{
+    atomic_store(&s_voice_progress_in, permille);
 }
 
 // ------------------------------------------------------------------ public API
@@ -1034,6 +1224,13 @@ void ui_init(const ui_handlers_t *handlers)
     s_motion_at = lv_tick_get();
     s_changed_at = lv_tick_get();
     lv_timer_create(carousel_tick, CAROUSEL_TICK_MS, NULL);
+    lv_timer_create(voice_tick, VOICE_TICK_MS, NULL);
+    for (lv_indev_t *i = lv_indev_get_next(NULL); i; i = lv_indev_get_next(i)) {
+        if (lv_indev_get_type(i) == LV_INDEV_TYPE_POINTER) {
+            lv_indev_set_long_press_time(i, UI_VOICE_HOLD_MS);
+            lv_indev_add_event_cb(i, on_indev, LV_EVENT_ALL, NULL);
+        }
+    }
     unlock();
     ESP_LOGI(TAG, "ready");
 }
@@ -1046,6 +1243,9 @@ void ui_set_phase(ui_phase_t phase)
         if (phase != UI_PHASE_LIVE) {
             carousel_stop();
             set_asleep(false);
+            if (s_voice != UI_VOICE_IDLE) {
+                voice_cancel();
+            }
         }
         if (phase == UI_PHASE_CLOUD_CODE) {
             s_cloud_code[0] = '\0';

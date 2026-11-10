@@ -4,6 +4,8 @@
 
 #include <stdbool.h>
 
+#include <stdint.h>
+
 #include "cube_state.h"
 
 // Panel brightness in percent (bsp_display_brightness_set).
@@ -21,6 +23,29 @@ typedef enum {
     UI_PHASE_LIVE // rendering the twin
 } ui_phase_t;
 
+// Talking to the cube (docs/adr/0008). Holding the screen for UI_VOICE_HOLD_MS starts listening, letting go
+// sends; the voice task reports what follows. Not on the merge screen, where a hold merges (ADR 0004).
+#define UI_VOICE_HOLD_MS 400
+typedef enum {
+    UI_VOICE_IDLE, // no voice screen; the previous screen is back
+    UI_VOICE_LISTENING,
+    UI_VOICE_THINKING,
+    UI_VOICE_SPEAKING,
+    UI_VOICE_ERROR,
+} ui_voice_phase_t;
+typedef enum {
+    UI_VOICE_ERR_NONE,
+    UI_VOICE_ERR_NO_SPEECH, // "Didn't catch that"
+    UI_VOICE_ERR_NOT_SET_UP, // "Voice not set up"
+    UI_VOICE_ERR_UNREACHABLE, // "Cloud unreachable"
+    UI_VOICE_ERR_BUSY, // "Cloud busy", try again in a minute
+} ui_voice_error_t;
+typedef enum {
+    UI_VOICE_PRESS, // the hold started: record
+    UI_VOICE_RELEASE, // let go: send what was recorded
+    UI_VOICE_CANCEL, // tapped away: stop listening, waiting or playing
+} ui_voice_event_t;
+
 typedef struct {
     void (*on_get_report)(const char *investigation_id);
     // A hold started on a ready PR: the cloud should issue a hold token.
@@ -36,6 +61,9 @@ typedef struct {
     // The sleep screen came up (true) or went away (false): dim or restore the panel. Runs in the
     // LVGL task, so it must only hand the work to another task.
     void (*on_sleep)(bool asleep);
+    // Voice (see above). `session` numbers each hold; pass it back to ui_voice_post. Runs in the
+    // LVGL task: hand the event to the voice task, never block.
+    void (*on_voice)(ui_voice_event_t event, uint32_t session);
 } ui_handlers_t;
 
 void ui_init(const ui_handlers_t *handlers);
@@ -61,5 +89,10 @@ bool ui_show_notice(const char *title, const char *text, int seconds);
 // The cube moved (IMU). `lifted` is true while it is picked up. Pickup stops the carousel and wakes the
 // screen; the carousel starts again once the cube has been still (and untouched) for 10 s.
 void ui_note_motion(bool lifted);
+// Voice task -> UI. These three never take the display lock: they store the value and an LVGL timer
+// applies it within a frame or two. A post for an older session is ignored.
+void ui_voice_post(uint32_t session, ui_voice_phase_t phase, ui_voice_error_t error);
+void ui_voice_level(int level); // 0-100, microphone while listening, playback while speaking
+void ui_voice_progress(int permille); // listening time used, 0-1000
 // Returns the current screen id for `reported.screen`.
 const char *ui_screen_id(void);
