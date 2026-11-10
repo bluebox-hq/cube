@@ -10,6 +10,7 @@
 #include "esp_app_desc.h"
 #include "esp_crt_bundle.h"
 #include "esp_http_client.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_mac.h"
 #include "esp_system.h"
@@ -531,9 +532,15 @@ static void net_task(void *arg)
     ui_set_identity(cfg->wifi_ssid, cfg->registration_id);
     const iothub_callbacks_t cb = {
         .on_connected = on_hub_connected, .on_desired = on_desired, .on_message = on_message};
-    if (!iothub_start(hub, cfg->registration_id, cfg->device_key, &cb)) {
-        ui_set_status("IoT Hub client failed - restart the cube");
+    while (!iothub_start(hub, cfg->registration_id, cfg->device_key, &cb)) {
+        ESP_LOGE(TAG, "IoT Hub client did not start: internal free %u, largest block %u",
+            (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+            (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
+        ui_set_status("IoT Hub client failed - retrying...");
+        vTaskDelay(pdMS_TO_TICKS(10000));
     }
+    // Voice starts once the hub client has its memory (docs/adr/0008); it is useless without the cloud.
+    voice_start();
     vTaskDelete(NULL);
 }
 
@@ -974,7 +981,6 @@ void app_main(void)
     };
     ui_init(&handlers);
     ui_liveness_start(disp); // restarts the cube if the UI ever stops; logs the previous freeze
-    voice_start(); // hold the screen to ask (docs/adr/0008)
     ota_start(); // health check of a new image, nightly update check, web panel routes
     leds_init();
     leds_all(CS_LED_BLUE, CS_PAT_SPIN);

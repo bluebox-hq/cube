@@ -11,6 +11,7 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/idf_additions.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
 
@@ -426,8 +427,10 @@ void voice_start(void)
     s_answer = heap_caps_malloc(MAX_ANSWER_BYTES, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     s_queue = xQueueCreate(8, sizeof(voice_msg_t));
     if (!s_record || !s_answer || !s_queue ||
-        xTaskCreatePinnedToCore(voice_task, "voice", TASK_STACK, NULL, TASK_PRIORITY, NULL, TASK_CORE) !=
-            pdPASS) {
+        // Stack in PSRAM: internal RAM is scarce and the IoT Hub client needs a contiguous 8 KB for its
+        // own task. This task never writes flash, so an external stack is safe.
+        xTaskCreatePinnedToCoreWithCaps(voice_task, "voice", TASK_STACK, NULL, TASK_PRIORITY, NULL, TASK_CORE,
+            MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS) {
         ESP_LOGE(TAG, "no memory; voice is off");
         heap_caps_free(s_record);
         heap_caps_free(s_answer);

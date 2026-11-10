@@ -7,6 +7,7 @@
 
 #include "cJSON.h"
 #include "esp_crt_bundle.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "mqtt_client.h"
@@ -177,7 +178,9 @@ bool iothub_start(const char *hub, const char *device_id, const char *key_b64, c
         ESP_LOGE(TAG, "cannot build SAS token");
         return false;
     }
-    s_rx = malloc(RX_CAP);
+    if (!s_rx) {
+        s_rx = heap_caps_malloc(RX_CAP, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    }
     if (!s_rx) {
         return false;
     }
@@ -200,6 +203,9 @@ bool iothub_start(const char *hub, const char *device_id, const char *key_b64, c
     }
     esp_mqtt_client_register_event(s_client, ESP_EVENT_ANY_ID, on_mqtt, NULL);
     if (esp_mqtt_client_start(s_client) != ESP_OK) {
+        // Usually no 8 KB block of internal RAM for the client's task. Undo, so the caller can retry.
+        esp_mqtt_client_destroy(s_client);
+        s_client = NULL;
         return false;
     }
 
