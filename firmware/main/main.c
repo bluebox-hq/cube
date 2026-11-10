@@ -813,7 +813,7 @@ static void handle(const ev_t *ev)
         bsp_display_brightness_set(ev->flag ? SLEEP_BRIGHTNESS : AWAKE_BRIGHTNESS);
         break;
     case EV_MOTION:
-        // Any movement stops the carousel; a lift also wakes the sleep screen.
+        // Any movement stops the carousel and wakes the sleep screen (a nudge is the sensitive one).
         ui_note_motion(ev->motion.type == MOTION_EVENT_PUT_DOWN ? false
                 : ev->motion.type == MOTION_EVENT_LIFT          ? true
                                                                 : motion_is_lifted());
@@ -827,6 +827,8 @@ static void handle(const ev_t *ev)
         case MOTION_EVENT_TILT:
             apply_auto_rotation(ev->motion.quarter);
             break;
+        case MOTION_EVENT_NUDGE:
+            break; // local only: wakes the screen and stops the carousel, nothing for the cloud
         case MOTION_EVENT_ORIENTATION: {
             cJSON *o = cJSON_CreateObject();
             cJSON_AddStringToObject(o, "type", "orientation");
