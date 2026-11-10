@@ -38,8 +38,10 @@ jobs:
           fail: true
       - name: Contract examples validate against schema
         run: |
-          pip install -q jsonschema
-          python3 - <<'PY'
+          # Own venv: on self-hosted runners python3 is ESP-IDF's environment (docs/ci-runner.md).
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q jsonschema
+          "$RUNNER_TEMP/venv/bin/python" - <<'PY'
           import json, glob, sys
           from jsonschema import Draft202012Validator
           schema = json.load(open('contracts/cube-state.schema.json'))
