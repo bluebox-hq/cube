@@ -55,6 +55,16 @@ The install-time defaults and the install-level secrets belong to the account th
 (umask 077; f=$(mktemp) && trap 'shred -u "$f" 2>/dev/null || rm -f "$f"' EXIT && read -rsp 'token: ' t && printf '%s' "$t" > "$f" && unset t && az keyvault secret set --vault-name <kv-name> -n bluebox-token -f "$f" -o none)
 ```
 
+### Voice (ADR 0008)
+
+The deployment also creates `<name>-voice-<suffix>`, one Azure AI Services resource with a `gpt-5.4-mini` deployment, for talking to the cube (`contracts/voice.md`). Nothing to type: it has no keys (local authentication is off) and the Functions reach it with their managed identity (roles **Cognitive Services Speech User** and **Cognitive Services OpenAI User**, effective 5–10 minutes after the first deployment).
+
+- **Region.** It goes to the same region as everything else. If the deployment fails because that region has no fast transcription, or no quota for the model, run again with another region, e.g. `VOICE_LOCATION=swedencentral bash scripts/deploy.sh` (kept in `~/bbcube.env`). **(verify)** that North Europe lists fast transcription in the Speech regions table.
+- **Quota.** The model deployment asks for 20 000 tokens per minute (`voiceModelCapacity`); a subscription without that quota for `gpt-5.4-mini` GlobalStandard fails the deployment with `InsufficientQuota`. Lower the capacity or request quota in the Foundry portal (*Management → Quota*).
+- **Off.** `-p voiceEnabled=false` in the `az deployment group create` line leaves it out; the cube then shows "Voice not set up".
+- **Soft delete.** A deleted AI Services resource stays soft-deleted for 48 h and blocks a new one with the same name: `az cognitiveservices account purge -g <rg> -n <name>-voice-<suffix> -l <region>`.
+- **Try it** from a laptop with a 16 kHz mono WAV and the cube's device key (the web panel never shows it; use a test cube): `curl -s -H "X-Cube-Key: $KEY" -H 'Content-Type: audio/wav' -H 'Accept: application/json' --data-binary @question.wav https://<functions-host>/api/devices/<device-id>/voice`.
+
 The sections below are the same steps by hand.
 
 ## 1. Prerequisites and local tools
