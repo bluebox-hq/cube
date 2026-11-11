@@ -445,7 +445,7 @@ function row(dl, label, value, state) {
   const dt = document.createElement('dt'); dt.textContent = label;
   const dd = document.createElement('dd');
   if (state !== undefined) { const d = document.createElement('span'); d.className = 'dot ' + (state ? 'on' : 'off'); dd.append(d); }
-  dd.append(value === undefined || value === '' ? '-' : String(value));
+  dd.append(value === undefined || value === '' ? '-' : value instanceof Node ? value : String(value));
   dl.append(dt, dd);
 }
 
@@ -487,6 +487,12 @@ async function loadStatus() {
   row(c, 'IP address', s.ip);
   row(c, 'IoT Hub', s.hub || 'not registered', !!s.iothub);
   row(c, 'Cloud', s.cloud);
+  if (s.pairingPage) {
+    const a = document.createElement('a');
+    a.href = s.pairingPage; a.target = '_blank'; a.rel = 'noopener';
+    a.textContent = 'Open the cloud pairing page';
+    row(c, 'Pairing page', a);
+  }
   row(d, 'Firmware', s.firmware);
   if (s.lastUpdate) row(d, 'Last update', lastUpdateText(s.lastUpdate));
   row(d, 'Device id', s.deviceId);
