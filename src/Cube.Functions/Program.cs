@@ -40,6 +40,8 @@ services.AddHttpClient("mcp");
 services.AddHttpClient("dynatrace");
 services.AddSingleton<DeviceStore>();
 services.AddSingleton<AgentStore>();
+services.AddSingleton<BriefingStore>();
+services.AddSingleton<IBriefingReader>(sp => sp.GetRequiredService<BriefingStore>());
 services.AddSingleton<TwinWriter>();
 services.AddSingleton<SourceFactory>();
 services.AddSingleton<Refresh>();

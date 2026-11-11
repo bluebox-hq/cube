@@ -1,22 +1,32 @@
 using Cube.Core.Projection;
 using Cube.Core.Sources;
+using Cube.Core.State;
+using Cube.Core.Voice;
 using Cube.Functions.Infrastructure;
 using Cube.Functions.Sources;
+using Cube.Functions.Voice;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Cube.Functions.Functions;
 
 /// <summary>
-/// One poll cycle for one device: read sources, project, write the twin if it changed. The last good
-/// snapshot of every source is kept per device and pairing (<see cref="LastGoodCache"/>), in memory: a
-/// restarted host starts without it and shows the source as failed until it answers.
+/// One poll cycle for one device: read sources, project, write the twin if it changed, then the voice briefing
+/// (ADR 0011). The last good snapshot of every source is kept per device and pairing (<see cref="LastGoodCache"/>),
+/// in memory: a restarted host starts without it and shows the source as failed until it answers.
 /// </summary>
-public sealed class Refresh(SourceFactory sources, TwinWriter twin, AgentStore agents, IOptions<GitHubOptions> gitHub, ILogger<Refresh> log)
+public sealed class Refresh(SourceFactory sources, TwinWriter twin, AgentStore agents, BriefingStore briefings, IOptions<GitHubOptions> gitHub, IOptions<VoiceOptions> voice, ILogger<Refresh> log)
 {
     private const string LastInputs = "inputs";
     private const string CopilotResult = "copilot-result";
+    private const string ReportPrefix = "report:";
     private static readonly TimeSpan InvestigationsWindow = TimeSpan.FromDays(30);
+
+    /// <summary>A report is read again when its investigation changed, or after this long anyway.</summary>
+    private static readonly TimeSpan ReportTtl = TimeSpan.FromMinutes(15);
+
+    /// <summary>Deadline of one report read: a slow Bluebox delays the briefing, never the twin.</summary>
+    private static readonly TimeSpan ReportTimeout = TimeSpan.FromSeconds(10);
 
     private readonly LastGoodCache lastGood = new();
 
@@ -60,7 +70,9 @@ public sealed class Refresh(SourceFactory sources, TwinWriter twin, AgentStore a
 
         var inputs = new Inputs(now, device.AwaySince, device.BlueboxWorkspaceName, bluebox, dynatrace, github, new DeviceReported(device.AutoMergePaused), await AgentsAsync(device, now, gitHubEvent ? CopilotRead.Now : CopilotRead.Interval, ct));
         lastGood.Remember(device, LastInputs, inputs, now);
-        await twin.WriteStateAsync(device, CubeProjection.Project(inputs), ct);
+        var state = CubeProjection.Project(inputs);
+        await twin.WriteStateAsync(device, state, ct);
+        await SaveBriefingAsync(device, inputs, state, readReports: true, ct);
     }
 
     /// <summary>
@@ -86,8 +98,84 @@ public sealed class Refresh(SourceFactory sources, TwinWriter twin, AgentStore a
             Device = new DeviceReported(device.AutoMergePaused),
             Agents = await AgentsAsync(device, now, CopilotRead.Cached, ct),
         };
-        await twin.WriteStateAsync(device, CubeProjection.Project(inputs), ct);
+        var state = CubeProjection.Project(inputs);
+        await twin.WriteStateAsync(device, state, ct);
+        await SaveBriefingAsync(device, inputs, state, readReports: false, ct);
     }
+
+    /// <summary>
+    /// Builds and stores the voice briefing after the twin is written (ADR 0011). Reports of open investigations
+    /// come from the cache while their investigation is unchanged and younger than <see cref="ReportTtl"/>; a
+    /// failed read keeps the last one. Any failure is logged and leaves the voice endpoint on its fallback.
+    /// </summary>
+    /// <param name="readReports">False for a hook-driven reprojection: cached reports only, no Bluebox call.</param>
+    private async Task SaveBriefingAsync(DeviceRecord device, Inputs inputs, CubeState state, bool readReports, CancellationToken ct)
+    {
+        var options = voice.Value;
+        if (!options.IsConfigured)
+        {
+            return;
+        }
+
+        try
+        {
+            var reports = await ReportsAsync(device, inputs, readReports, ct);
+            var text = VoiceBriefing.Build(inputs, reports, options.Zone(), state);
+            await briefings.SaveAsync(BriefingRecord.For(device, text, inputs.Now), ct);
+        }
+        catch (Exception e) when (!(e is OperationCanceledException && ct.IsCancellationRequested))
+        {
+            log.LogWarning(e, "voice briefing not saved for {DeviceId} ({Error})", device.DeviceId, e.GetType().Name);
+        }
+    }
+
+    private async Task<Dictionary<string, BlueboxReport>> ReportsAsync(DeviceRecord device, Inputs inputs, bool read, CancellationToken ct)
+    {
+        var reports = new Dictionary<string, BlueboxReport>();
+        IBlueboxSource? source = null;
+        foreach (var investigation in VoiceBriefing.ReportsWanted(inputs))
+        {
+            var key = ReportPrefix + investigation.Id;
+            var cached = lastGood.TryGet<CachedReport>(device, key, out var kept, out var at);
+            var fresh = cached && kept.InvestigationUpdatedAt >= investigation.UpdatedAt && inputs.Now - at < ReportTtl;
+            if (fresh || !read)
+            {
+                if (cached)
+                {
+                    reports[investigation.Id] = kept.Report;
+                }
+
+                continue;
+            }
+
+            try
+            {
+                source ??= await sources.BlueboxAsync(device, ct);
+                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                deadline.CancelAfter(ReportTimeout);
+                if (await source.GetInvestigationAsync(investigation.Id, deadline.Token) is { } latest)
+                {
+                    lastGood.Remember(device, key, new CachedReport(latest, investigation.UpdatedAt), inputs.Now);
+                    reports[investigation.Id] = latest;
+                    continue;
+                }
+            }
+            catch (Exception e) when (!(e is OperationCanceledException && ct.IsCancellationRequested))
+            {
+                log.LogWarning(e, "report of an open investigation unreadable for {DeviceId} ({Error})", device.DeviceId, e.GetType().Name);
+            }
+
+            if (cached)
+            {
+                reports[investigation.Id] = kept.Report;
+            }
+        }
+
+        return reports;
+    }
+
+    /// <summary>A report with the investigation's last update as listed when the report was read.</summary>
+    private sealed record CachedReport(BlueboxReport Report, DateTimeOffset InvestigationUpdatedAt);
 
     /// <summary>How fresh Copilot work must be: re-read now (webhook), on its interval (timer), or as last read (hook).</summary>
     private enum CopilotRead

@@ -42,8 +42,14 @@ public sealed class VoiceOptions
 
     public TimeSpan MinRecording { get; set; } = TimeSpan.FromMilliseconds(300);
 
-    /// <summary>Longest answer audio sent back; longer synthesis is cut.</summary>
-    public TimeSpan MaxAnswerAudio { get; set; } = TimeSpan.FromSeconds(30);
+    /// <summary>Longest answer audio sent back; longer synthesis is cut. The cube holds 60 s (ADR 0011).</summary>
+    public TimeSpan MaxAnswerAudio { get; set; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// A briefing older than this is not used and the answer comes from the twin (ADR 0011). Refreshes run every
+    /// minute, so an older one means refreshes are failing.
+    /// </summary>
+    public TimeSpan BriefingMaxAge { get; set; } = TimeSpan.FromMinutes(10);
 
     /// <summary>Deadline for each of transcription, answer and synthesis.</summary>
     public TimeSpan StepTimeout { get; set; } = TimeSpan.FromSeconds(10);

@@ -199,6 +199,90 @@ public sealed class VoiceFunctionTests
         Assert.DoesNotContain("deadbeef", user, StringComparison.Ordinal);
     }
 
+    private const string BriefingText = "Facts as of 2026-11-09 03:59; every age below is relative to that time.\nBluebox reports of the open investigations, newest first:\n- \"Checkout errors\" on checkout-service: being investigated.\n  Root cause: a bad config rollout.\n";
+
+    [Fact]
+    public async Task A_fresh_briefing_for_the_current_pairing_grounds_the_answer()
+    {
+        var fake = new Fakes();
+        fake.Briefings.Record = BriefingRecord.For(fake.Device, BriefingText, fake.Time.GetUtcNow().AddMinutes(-1));
+
+        await fake.Function().Ask(Request(), DeviceId, TestContext.Current.CancellationToken);
+
+        var user = fake.Model.Messages![1].Content;
+        Assert.StartsWith("<cube-state>\nNow: 2026-11-09 04:00", user, StringComparison.Ordinal);
+        Assert.Contains("Root cause: a bad config rollout.", user, StringComparison.Ordinal);
+        Assert.DoesNotContain("Open pull requests on the cube", user, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Without_a_briefing_the_answer_comes_from_the_twin()
+    {
+        var fake = new Fakes();
+
+        await fake.Function().Ask(Request(), DeviceId, TestContext.Current.CancellationToken);
+
+        Assert.Contains("Open pull requests on the cube: 1.", fake.Model.Messages![1].Content, StringComparison.Ordinal);
+    }
+
+    public static TheoryData<string> UnusableBriefings => ["stale", "other-owner", "other-installation", "too-long", "empty", "unreadable"];
+
+    [Theory]
+    [MemberData(nameof(UnusableBriefings))]
+    public async Task An_unusable_briefing_falls_back_to_the_twin(string why)
+    {
+        var fake = new Fakes();
+        var now = fake.Time.GetUtcNow();
+        var record = BriefingRecord.For(fake.Device, BriefingText, now.AddMinutes(-1));
+        switch (why)
+        {
+            case "stale":
+                record.BuiltAt = now - fake.Options.BriefingMaxAge - TimeSpan.FromSeconds(1);
+                break;
+            case "other-owner":
+                record.OwnerId = "previous-owner";
+                break;
+            case "other-installation":
+                record.GitHubInstallationId = 7;
+                break;
+            case "too-long":
+                record.Text = new string('x', VoiceBriefing.MaxChars + 1);
+                break;
+            case "empty":
+                record.Text = string.Empty;
+                break;
+            default:
+                fake.Briefings.Fail = true;
+                break;
+        }
+
+        fake.Briefings.Record = record;
+
+        var result = await fake.Function().Ask(Request(), DeviceId, TestContext.Current.CancellationToken);
+
+        Assert.IsType<FileContentResult>(result);
+        var user = fake.Model.Messages![1].Content;
+        Assert.Contains("Open pull requests on the cube: 1.", user, StringComparison.Ordinal);
+        Assert.DoesNotContain("bad config rollout", user, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_briefing_and_an_unreadable_twin_still_answer_from_the_briefing()
+    {
+        var fake = new Fakes();
+        fake.States.Fail = true;
+        fake.Briefings.Record = BriefingRecord.For(fake.Device, BriefingText, fake.Time.GetUtcNow());
+
+        var result = await fake.Function().Ask(Request(), DeviceId, TestContext.Current.CancellationToken);
+
+        Assert.IsType<FileContentResult>(result);
+        Assert.Contains("bad config rollout", fake.Model.Messages![1].Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Answer_audio_is_capped_at_60_seconds() =>
+        Assert.Equal(TimeSpan.FromSeconds(60), new VoiceOptions().MaxAnswerAudio);
+
     [Fact]
     public async Task Json_variant_returns_text_without_synthesis()
     {
@@ -455,7 +539,11 @@ public sealed class VoiceFunctionTests
 
         public FakeStates States { get; } = new();
 
+        public FakeBriefings Briefings { get; } = new();
+
         public ManualTime Time { get; } = new();
+
+        public DeviceRecord Device { get; } = new() { RowKey = DeviceId, KeyHash = DeviceHello.Hash(Key), HubRegistered = true, OwnerId = "owner", GitHubInstallationId = 42, BlueboxWorkspaceId = "ws-1" };
 
         private VoiceLimiter? limiter;
 
@@ -465,9 +553,18 @@ public sealed class VoiceFunctionTests
         {
             limiter ??= new VoiceLimiter(Time);
             conversations ??= new ConversationMemory(Time);
-            var device = new DeviceRecord { RowKey = DeviceId, KeyHash = DeviceHello.Hash(Key), HubRegistered = true, OwnerId = "owner" };
-            return new VoiceFunction(new FakeDevices(device), States, Stt, Model, Tts, limiter, conversations, Time, Microsoft.Extensions.Options.Options.Create(Options), NullLogger<VoiceFunction>.Instance);
+            return new VoiceFunction(new FakeDevices(Device), States, Briefings, Stt, Model, Tts, limiter, conversations, Time, Microsoft.Extensions.Options.Options.Create(Options), NullLogger<VoiceFunction>.Instance);
         }
+    }
+
+    private sealed class FakeBriefings : IBriefingReader
+    {
+        public BriefingRecord? Record { get; set; }
+
+        public bool Fail { get; set; }
+
+        public Task<BriefingRecord?> GetAsync(string deviceId, CancellationToken ct) =>
+            Fail ? throw new Azure.RequestFailedException(500, "table") : Task.FromResult(Record?.RowKey == deviceId ? Record : null);
     }
 
     private sealed class FakeDevices(DeviceRecord device) : IDeviceRecords

@@ -239,6 +239,7 @@ sequenceDiagram
     participant C as Cube voice task
     participant V as Voice function
     participant A as DeviceKeyAuth + VoiceLimiter
+    participant B as BriefingStore
     participant T as TwinStateReader
     participant STT as Speech fast transcription
     participant M as ConversationMemory
@@ -252,7 +253,8 @@ sequenceDiagram
         V-->>C: 401/403, 429 busy or 503 not_configured
     end
     V->>V: Content-Type, size cap, Wav.Parse
-    par state
+    par briefing and state
+        V->>B: briefing row, pairing check (own deadline)
         V->>T: desired.cube (own deadline)
     and transcription
         V->>STT: WAV, candidate languages pl-PL, en-US
@@ -261,10 +263,10 @@ sequenceDiagram
     alt nothing recognised
         V-->>C: 422 no_speech
     end
-    V->>V: VoiceContext.Build(state, now, time zone)
+    V->>V: briefing (ADR 0011) if fresh and for this pairing,<br/>else VoiceContext.Build(state, now, time zone)
     V->>M: History(device, conversation)
     V->>LLM: system prompt, context, earlier turns, question
-    LLM-->>V: one to three spoken sentences
+    LLM-->>V: one to three spoken sentences, up to six about an outage
     V->>M: Remember(turn), memory only
     V->>TTS: answer, neural voice for the language
     TTS-->>V: raw 16 kHz PCM
@@ -273,6 +275,7 @@ sequenceDiagram
     Note over C: conversation: listen again after the answer,<br/>until put down, 6 s of silence, a tap or an error
 ```
 
+Each refresh, after the twin, stores a briefing for the cube: the state's facts plus the Bluebox reports of up to 3 open investigations, at most 8 000 characters ([`VoiceBriefing.cs`](../../src/Cube.Core/Voice/VoiceBriefing.cs), [`BriefingStore.cs`](../../src/Cube.Functions/Infrastructure/BriefingStore.cs), ADR [0011](../adr/0011-voice-briefing.md)); reports are cached per instance and read again when their investigation changes or after 15 minutes.
 Every upstream step has its own 10 s deadline (`Voice__StepTimeout`) and a failure answers `502 upstream`.
 Audio, transcripts and answers are never stored or logged; with a conversation id the last 6 turns live in one instance's memory for 3 minutes ([`VoiceFunction.cs`](../../src/Cube.Functions/Voice/VoiceFunction.cs), [`ConversationMemory.cs`](../../src/Cube.Functions/Voice/ConversationMemory.cs), [`contracts/voice.md`](../../contracts/voice.md)).
 The Functions authenticate to Speech and the model with the managed identity ([`AzureVoiceClient.cs`](../../src/Cube.Functions/Voice/AzureVoiceClient.cs)).
