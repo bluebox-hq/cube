@@ -96,9 +96,9 @@ extern const theme_ctx_t THEME_CTX_AGENT;
 #define F_32 (&lv_font_montserrat_32)
 #define F_40 (&lv_font_montserrat_40)
 #define F_48 (&lv_font_montserrat_48)
-// Generated (ui/font_clock_96.c): Montserrat Bold 96 px, only "0123456789:-", for the sleep clock.
-LV_FONT_DECLARE(font_clock_96)
-#define F_CLOCK (&font_clock_96)
+// Generated (ui/font_clock_112.c): Montserrat Bold 112 px, only "0123456789:-", for the sleep clock.
+LV_FONT_DECLARE(font_clock_112)
+#define F_CLOCK (&font_clock_112)
 
 // ---- type scale -------------------------------------------------------------------------
 #define T_HERO F_48 // the one number or word of the screen

@@ -1342,9 +1342,9 @@ screen_t screen_waiting(lv_obj_t *parent, const cube_state_t *s)
 #define SLEEP_SHIFT_STEPS (60000 / SLEEP_STEP_MS) // one layout shift a minute
 #define SLEEP_BOX_Y 104 // the box that shifts: SAFE_W wide, from above the day to below the counters
 #define SLEEP_BOX_H 272
-// Baselines on the screen, as in the design (day 32 px at y 114, time 96 px at 150, date 28 px at 260,
+// Baselines on the screen, as in the design (day 32 px at y 114, time 112 px (cap 81) at 155, date 28 px at 260,
 // counters 32 px at 328, each in its CSS line box).
-#define SLEEP_DAY_BASE 146
+#define SLEEP_DAY_BASE 140
 #define SLEEP_TIME_BASE 236
 #define SLEEP_DATE_BASE 288
 #define SLEEP_ROW_Y 328
