@@ -14,9 +14,9 @@
 #define SLEEP_BRIGHTNESS 25
 
 typedef enum {
-    UI_PHASE_BOOT, // X0 logo animation
+    UI_PHASE_BOOT, // start-up greeting and checklist (ui_boot_*)
     UI_PHASE_SETUP_WIFI, // X4 QR to join the cube's network
-    UI_PHASE_CONNECTING, // joining Wi-Fi / provisioning
+    UI_PHASE_CONNECTING, // the same screen: joining Wi-Fi, time, cloud, first twin
     UI_PHASE_CLOUD_CODE, // type the 3-character code from scripts/deploy.sh
     UI_PHASE_PAIRING, // X6 code for the phone
     UI_PHASE_PAIRED, // X7 greeting, waits for the first twin
@@ -78,6 +78,27 @@ void ui_set_setup_info(const char *ap_ssid);
 void ui_set_pairing_info(const char *url, const char *code, int seconds_left);
 void ui_set_status(const char *line); // short status on connecting/paired screens
 void ui_set_identity(const char *wifi_ssid, const char *device_id);
+
+// Start-up greeting (README "Start-up"): "Hi, <name>!" over a checklist of the steps below, each row
+// appearing as its step starts, with a spinner while it runs and a check mark once done. Any task may
+// call these; they do not touch flash. Ignored once ui_boot_finish() ran.
+typedef enum {
+    UI_BOOT_WAKE, // display and hardware
+    UI_BOOT_WIFI,
+    UI_BOOT_TIME, // SNTP
+    UI_BOOT_CLOUD, // cloud hello / pairing, DPS, IoT Hub
+    UI_BOOT_SIGNALS, // waiting for the first twin
+} ui_boot_step_t;
+#define UI_BOOT_FINAL_MS 1500 // "All caught up. Let's build." stays this long before the live screens
+void ui_set_owner_name(const char *name); // UTF-8, "" = "Hi there!"
+// `step` starts: earlier rows tick, later ones disappear (a step that has to be repeated).
+void ui_boot_step(ui_boot_step_t step);
+// `step` is retrying: its row turns amber with a humane `text` ("Azure isn't answering yet - ...").
+void ui_boot_problem(ui_boot_step_t step, const char *text);
+// `step` (and every earlier one) is done; later rows stay as they are.
+void ui_boot_done(ui_boot_step_t step);
+// Every step done: the last line, then whatever ui_set_phase() asked for after UI_BOOT_FINAL_MS.
+void ui_boot_finish(void);
 // Shows the DEMO badge above every screen.
 void ui_set_demo(bool demo);
 void ui_set_state(const cube_state_t *state);

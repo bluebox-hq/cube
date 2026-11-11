@@ -17,9 +17,22 @@ typedef struct {
     lv_obj_t *slots[3]; // cloud code characters
 } screen_t;
 
-screen_t screen_boot(lv_obj_t *parent);
+// Start-up greeting and checklist (boot and connecting phases). One row per step, in order; a row is
+// hidden until its step starts. ui.c owns the model and fills in the texts.
+#define BOOT_ROWS 5
+#define BOOT_TEXT 80
+#define BOOT_NAME 40 // the owner's name, UTF-8 (app_config.h, APP_CFG_NAME)
+typedef enum { BOOT_ROW_HIDDEN, BOOT_ROW_ACTIVE, BOOT_ROW_PROBLEM, BOOT_ROW_DONE } boot_row_state_t;
+typedef struct {
+    char name[BOOT_NAME]; // "" greets "Hi there!"
+    boot_row_state_t state[BOOT_ROWS];
+    char text[BOOT_ROWS][BOOT_TEXT];
+    bool finished; // every step done: the last line, "All caught up. Let's build."
+} boot_view_t;
+screen_t screen_boot(lv_obj_t *parent, const boot_view_t *v);
+// The model changed: new rows fade in, the rest change in place (no rebuild, the spinner keeps turning).
+void screen_boot_update(const boot_view_t *v);
 screen_t screen_setup_wifi(lv_obj_t *parent, const char *ap_ssid, lv_event_cb_t on_demo);
-screen_t screen_connecting(lv_obj_t *parent, const char *status);
 // Three-character cloud code (scripts/deploy.sh prints it). Keys deliver LV_EVENT_VALUE_CHANGED.
 screen_t screen_cloud_code(lv_obj_t *parent, const char *typed, const char *note, lv_event_cb_t on_key);
 screen_t screen_pairing(lv_obj_t *parent, const char *url, const char *code, int seconds_left);

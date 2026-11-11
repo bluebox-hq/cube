@@ -464,10 +464,13 @@ static void net_task(void *arg)
     const app_config_t *cfg = app_config_get();
     xEventGroupWaitBits(s_net_bits, BIT_WIFI_UP, pdFALSE, pdTRUE, portMAX_DELAY);
 
-    ui_set_status("setting the clock...");
+    ui_boot_step(UI_BOOT_TIME);
     while (!wifi_sync_time(15000)) {
+        ESP_LOGW(TAG, "SNTP: no answer in 15 s - retrying");
+        ui_boot_problem(UI_BOOT_TIME, "The time server isn't answering yet - trying again");
         xEventGroupWaitBits(s_net_bits, BIT_WIFI_UP, pdFALSE, pdTRUE, portMAX_DELAY);
     }
+    ui_boot_step(UI_BOOT_CLOUD);
 
     char hub[128];
     strlcpy(hub, cfg->assigned_hub, sizeof(hub));
@@ -484,7 +487,6 @@ static void net_task(void *arg)
                 xEventGroupWaitBits(s_net_bits, BIT_CLOUD_SET, pdTRUE, pdTRUE, portMAX_DELAY);
                 failures = 0;
             }
-            ui_set_status("registering with your cloud...");
             cloud_hello_t r;
             if (cloud_hello(cfg->cloud_url, cfg->registration_id, cfg->device_key, &r)) {
                 if (r.status == CLOUD_APPROVED) {
@@ -500,10 +502,10 @@ static void net_task(void *arg)
                 post(&ev);
                 vTaskDelay(pdMS_TO_TICKS(5000));
             } else {
-                char line[128];
-                snprintf(line, sizeof(line), "%s - retrying", r.error);
-                ui_set_status(line);
                 ESP_LOGW(TAG, "hello failed: %s (HTTP %d)", r.error, r.http_status);
+                ui_boot_problem(UI_BOOT_CLOUD,
+                    r.http_status < 0 ? "Azure isn't answering yet - trying again in 15 s"
+                                      : "Azure answered with an error - trying again in 15 s");
                 // Only a cloud that never answers points at a wrong code. One that answers with an
                 // error (HTTP 4xx/5xx, an unreadable body) exists: keep the code and keep trying,
                 // the status line shows what it said.
@@ -532,7 +534,6 @@ static void net_task(void *arg)
         }
     }
     while (!hub[0]) {
-        ui_set_status("registering with Azure...");
         dps_result_t r;
         char err[96];
         if (dps_register(cfg->dps_id_scope, cfg->registration_id, cfg->device_key, &r, err, sizeof(err))) {
@@ -543,15 +544,13 @@ static void net_task(void *arg)
             strlcpy(hub, r.assigned_hub, sizeof(hub));
         } else {
             ESP_LOGE(TAG, "DPS: %s", err);
-            char line[128];
-            snprintf(line, sizeof(line), "%s - retrying", err);
-            ui_set_status(line);
+            ui_boot_problem(UI_BOOT_CLOUD, "Azure isn't answering yet - trying again in 30 s");
             vTaskDelay(pdMS_TO_TICKS(30000));
             xEventGroupWaitBits(s_net_bits, BIT_WIFI_UP, pdFALSE, pdTRUE, portMAX_DELAY);
+            ui_boot_step(UI_BOOT_CLOUD);
         }
     }
 
-    ui_set_status("connecting to IoT Hub...");
     ui_set_identity(cfg->wifi_ssid, cfg->registration_id);
     const iothub_callbacks_t cb = {
         .on_connected = on_hub_connected, .on_desired = on_desired, .on_message = on_message};
@@ -559,8 +558,9 @@ static void net_task(void *arg)
         ESP_LOGE(TAG, "IoT Hub client did not start: internal free %u, largest block %u",
             (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
-        ui_set_status("IoT Hub client failed - retrying...");
+        ui_boot_problem(UI_BOOT_CLOUD, "I couldn't open the line to Azure - trying again in 10 s");
         vTaskDelay(pdMS_TO_TICKS(10000));
+        ui_boot_step(UI_BOOT_CLOUD);
     }
     // Voice starts once the hub client has its memory (docs/adr/0008); it is useless without the cloud.
     voice_start();
@@ -710,9 +710,16 @@ static void handle(const ev_t *ev)
     switch (ev->type) {
     case EV_WIFI:
         s_wifi_up = ev->flag;
+        if (!s_wifi_up && !s_have_state) {
+            // wifi.c tries again at once; the log has the reason.
+            char line[96];
+            snprintf(line, sizeof(line), "I can't reach Wi-Fi \"%.32s\" yet - retrying",
+                app_config_get()->wifi_ssid);
+            ui_boot_problem(UI_BOOT_WIFI, line);
+        }
         if (s_wifi_up) {
             static bool announced;
-            ui_set_status("connected to Wi-Fi");
+            ui_boot_done(UI_BOOT_WIFI); // "Connected to <SSID>"; net_task goes on with the time
             if (webpanel_start(panel_status) == ESP_OK && !announced) {
                 announced = true; // once per boot: where to find the panel
                 char ip[16];
@@ -726,15 +733,17 @@ static void handle(const ev_t *ev)
         if (s_hub_up) {
             s_offline_s = 0;
             ui_set_offline(false);
-            ui_set_status("waiting for the first state...");
+            ui_boot_step(UI_BOOT_SIGNALS);
             report_properties();
+        } else if (!s_have_state && s_wifi_up) {
+            ui_boot_problem(UI_BOOT_CLOUD, "Azure isn't answering yet - trying again"); // MQTT reconnects
         }
         break;
     case EV_TWIN_EMPTY:
         if (!s_have_state && !app_config_has_identity()) {
             // Self-registered and approved: the cloud writes the first state right after the claim.
             set_phase(UI_PHASE_CONNECTING);
-            ui_set_status("approved - waiting for the first state...");
+            ui_boot_step(UI_BOOT_SIGNALS);
         } else if (!s_have_state) {
             set_phase(UI_PHASE_PAIRING);
             char page[160];
@@ -764,6 +773,7 @@ static void handle(const ev_t *ev)
                 set_phase(UI_PHASE_PAIRED); // greeting, then live after the splash
                 paired_splash_s = PAIRED_SPLASH_MS / 1000;
             } else if (s_phase != UI_PHASE_LIVE) {
+                ui_boot_finish(); // "All caught up. Let's build." for UI_BOOT_FINAL_MS, then live
                 set_phase(UI_PHASE_LIVE);
             }
         }
@@ -936,14 +946,14 @@ static void handle(const ev_t *ev)
         s_cloud_note[0] = '\0';
         ESP_LOGI(TAG, "cloud %s", app_config_get()->cloud_url);
         set_phase(UI_PHASE_CONNECTING);
-        ui_set_status("registering with your cloud...");
+        ui_boot_step(UI_BOOT_CLOUD);
         leds_all(CS_LED_BLUE, CS_PAT_SPIN);
         xEventGroupSetBits(s_net_bits, BIT_CLOUD_SET);
         break;
     case EV_SELF_APPROVED:
         if (!s_have_state) {
             set_phase(UI_PHASE_CONNECTING);
-            ui_set_status("approved - connecting to IoT Hub...");
+            ui_boot_step(UI_BOOT_CLOUD);
         }
         break;
     case EV_DEMO:
@@ -1043,7 +1053,7 @@ void app_main(void)
     apply_screen_brightness();
     sound_init();
     if (sound_boot_wanted()) {
-        sound_play_boot(app_config_get()->sound_level); // runs alongside the logo animation
+        sound_play_boot(app_config_get()->sound_level); // runs alongside the start-up greeting
     }
 
     const ui_handlers_t handlers = {
@@ -1057,7 +1067,8 @@ void app_main(void)
         .on_sleep = ui_sleep_changed,
         .on_voice = voice_event,
     };
-    ui_init(&handlers);
+    ui_init(&handlers); // the start-up greeting, "Waking up"
+    ui_set_owner_name(app_config_get()->owner_name);
     ui_liveness_start(disp); // restarts the cube if the UI ever stops; logs the previous freeze
     ota_start(); // health check of a new image, nightly update check, web panel routes
     leds_set_palette(app_config_get()->led_palette);
@@ -1069,7 +1080,7 @@ void app_main(void)
     xTaskCreate(reset_button_task, "reset", 2048, NULL, 2, NULL);
 
     ESP_ERROR_CHECK(wifi_init(on_wifi));
-    vTaskDelay(pdMS_TO_TICKS(2400)); // let the boot animation finish
+    ui_boot_done(UI_BOOT_WAKE); // no waiting for show: the checklist moves as fast as the cube does
 
     if (!app_config_has_wifi()) {
         ap_name(s_ap_ssid, sizeof(s_ap_ssid));
@@ -1081,11 +1092,9 @@ void app_main(void)
         // The portal restarts the device once the form is saved; "Try demo" works meanwhile.
     } else {
         const app_config_t *cfg = app_config_get();
-        char line[96];
-        snprintf(line, sizeof(line), "joining %s...", cfg->wifi_ssid);
+        ui_set_identity(cfg->wifi_ssid, cfg->registration_id); // before the Wi-Fi row: it names the SSID
         set_phase(UI_PHASE_CONNECTING);
-        ui_set_status(line);
-        ui_set_identity(cfg->wifi_ssid, cfg->registration_id);
+        ui_boot_step(UI_BOOT_WIFI);
         wifi_connect(cfg->wifi_ssid, cfg->wifi_pass);
         xTaskCreate(net_task, "net", 8192, NULL, 5, NULL);
     }

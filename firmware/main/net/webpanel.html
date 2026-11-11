@@ -317,6 +317,9 @@ input[type=range]{min-height:36px;padding:0;border:0;background:none;accent-colo
     <form class="stack" id="setform">
       <div class="card">
         <h2>Screen</h2>
+        <label for="ownername">Your name</label>
+        <input id="ownername" maxlength="16" autocomplete="given-name" placeholder="Hi there!">
+        <p>The cube greets you with it at every start ("Hi, &hellip;!"; empty: "Hi there!"). Up to 16 characters; Polish letters work. Shown from the next start.</p>
         <label for="rotation">Screen rotation (set it while the cube stands upright)</label>
         <select id="rotation">
           <option value="0">0&deg;</option><option value="1">90&deg; (v2 enclosure)</option>
@@ -504,6 +507,7 @@ async function loadStatus() {
     $('sleepmin').value = String(s.settings.sleepMinutes);
     $('wakeev').value = s.settings.wakeOnEvent ? '1' : '0';
     $('talkpu').value = s.settings.talkOnPickup === false ? '0' : '1';
+    if (document.activeElement !== $('ownername')) $('ownername').value = s.settings.ownerName || '';
   }
   $('uprighthint').textContent = (s.uprightLearned ? 'Upright pose learned. ' : 'Upright pose not learned yet: set the rotation while the cube stands. ') +
     'When the cube rests on its left or right side, the picture turns to stay upright. Pick "mirrored" if it turns the wrong way.';
@@ -605,7 +609,7 @@ $('setform').addEventListener('submit', async (ev) => {
   const body = {rotation: Number($('rotation').value), autoRotate: Number($('autorotate').value), sound: Number($('sound').value), ssid: $('ssid').value,
     carousel: $('carousel').value === '1', carouselSeconds: Number($('carouselsec').value),
     sleepMinutes: Number($('sleepmin').value), wakeOnEvent: $('wakeev').value === '1',
-    talkOnPickup: $('talkpu').value === '1'};
+    talkOnPickup: $('talkpu').value === '1', ownerName: $('ownername').value.trim()};
   if ($('cloud').value.trim()) body.cloud = $('cloud').value.trim();
   if ($('open').checked) body.pass = '';
   else if ($('wpass').value) body.pass = $('wpass').value;

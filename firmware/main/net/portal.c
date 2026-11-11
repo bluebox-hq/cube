@@ -117,6 +117,7 @@ static esp_err_t info_get(httpd_req_t *req)
     cJSON_AddStringToObject(o, "ssid", cfg->wifi_ssid);
     cJSON_AddStringToObject(o, "note", s_note);
     cJSON_AddStringToObject(o, "cloud", cfg->cloud_url);
+    cJSON_AddStringToObject(o, "owner", cfg->owner_name);
     char *json = cJSON_PrintUnformatted(o);
     cJSON_Delete(o);
     httpd_resp_set_type(req, "application/json");
@@ -162,6 +163,8 @@ static esp_err_t save_post(httpd_req_t *req)
     form_value(body, "key", key, sizeof(key));
     form_value(body, "pair", pair, sizeof(pair));
     form_value(body, "cloud", cloud, sizeof(cloud));
+    char owner[160]; // URL-encoded: a Polish letter takes 6 characters
+    bool has_owner = form_value(body, "owner", owner, sizeof(owner));
     bool new_identity = scope[0] && regid[0] && key[0];
     if (!ssid[0]) {
         httpd_resp_set_status(req, "400 Bad Request");
@@ -169,6 +172,11 @@ static esp_err_t save_post(httpd_req_t *req)
     }
     app_config_set_wifi(ssid, pass);
     app_config_set_cloud_url(cloud);
+    // Optional; the greeting at start-up. This HTTP task stores it, like the Wi-Fi above.
+    if (has_owner && strcmp(owner, app_config_get()->owner_name) != 0 &&
+        app_config_set_owner_name(owner) != ESP_OK) {
+        ESP_LOGW(TAG, "owner name not saved (up to 16 letters, Polish ones too)");
+    }
     if (new_identity) { // otherwise keep the identity saved earlier
         app_config_set_identity(scope, regid, key);
         app_config_set_pairing_url(pair);
