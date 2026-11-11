@@ -11,6 +11,7 @@
 #include "esp_http_client.h"
 #include "esp_log.h"
 #include "esp_random.h"
+#include "esp_wifi.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/idf_additions.h"
@@ -36,8 +37,6 @@ static const char *TAG = "voice";
 #define DC_POLE 0.995f // high-pass well under speech, removes the ADC offset
 #define MAX_ANSWER_BYTES (30 * BYTES_PER_S) // the cloud sends at most 30 s
 #define PLAY_FRAMES 1024 // 64 ms per codec write
-#define PREBUFFER_BYTES (BYTES_PER_S / 4) // start playing with 250 ms in hand
-#define AHEAD_BYTES (2 * BYTES_PER_S) // read ahead of playback by at most this
 #define HTTP_TIMEOUT_MS 35000 // the cloud allows 10 s per step, three steps
 #define READ_STALL_MS 3000 // once the answer started: longest wait for its next bytes
 #define UPLOAD_CHUNK 4096
@@ -260,8 +259,8 @@ static read_t read_exactly(esp_http_client_handle_t c, uint8_t *buf, int n, uint
     return READ_OK;
 }
 
-// Plays the answer while it downloads: starts with 250 ms in hand, reads ahead of playback by up to 2 s.
-// A read waits at most READ_STALL_MS; a body that ends early is an error, not a shorter answer.
+// Downloads the whole answer, then plays it. A read waits at most READ_STALL_MS; a body that ends early
+// is an error, not a shorter answer.
 static answer_t play(esp_http_client_handle_t c, uint32_t session, bool conversation)
 {
     uint8_t h[WAV_HEADER];
@@ -277,7 +276,10 @@ static answer_t play(esp_http_client_handle_t c, uint32_t session, bool conversa
     }
     uint32_t total = get_le32(h + 40);
     total = (total > MAX_ANSWER_BYTES ? MAX_ANSWER_BYTES : total) & ~1u;
-    uint32_t got = total < PREBUFFER_BYTES ? total : PREBUFFER_BYTES;
+    // The whole answer first, then play: reading and playing in turns made playback stutter whenever the
+    // next bytes took longer than what was queued in the codec (weak Wi-Fi, TLS records). A typical
+    // answer is a few hundred KB and arrives in well under a second; it fits in s_answer (PSRAM).
+    uint32_t got = total;
     rd = read_exactly(c, s_answer, (int)got, session);
     if (rd != READ_OK) {
         if (rd == READ_FAILED) {
@@ -304,15 +306,6 @@ static answer_t play(esp_http_client_handle_t c, uint32_t session, bool conversa
     uint32_t played = 0;
     bool stopped = false, failed = false;
     while (played < total) {
-        if (got < total && got - played < AHEAD_BYTES) {
-            uint32_t want = total - got < UPLOAD_CHUNK ? total - got : UPLOAD_CHUNK;
-            int r = esp_http_client_read(c, (char *)s_answer + got, (int)want);
-            if (r <= 0) {
-                failed = true;
-                break;
-            }
-            got += (uint32_t)r;
-        }
         if (interrupted(session, NULL)) {
             stopped = true;
             break;
@@ -320,7 +313,7 @@ static answer_t play(esp_http_client_handle_t c, uint32_t session, bool conversa
         uint32_t ready = (got - played) & ~1u;
         uint32_t chunk = ready < PLAY_FRAMES * 2 ? ready : PLAY_FRAMES * 2;
         if (chunk == 0) {
-            continue; // waiting for the network
+            break;
         }
         const int16_t *mono = (const int16_t *)(s_answer + played);
         int frames = (int)(chunk / 2);
@@ -345,7 +338,7 @@ static answer_t play(esp_http_client_handle_t c, uint32_t session, bool conversa
     ESP_LOGI(TAG, "answer: %u of %u ms played%s", (unsigned)(played * 1000 / BYTES_PER_S),
         (unsigned)(total * 1000 / BYTES_PER_S),
         stopped      ? " (stopped)"
-            : failed ? " (download failed)"
+            : failed ? " (speaker failed)"
                      : "");
     if (failed) {
         ui_voice_post(session, UI_VOICE_ERROR, UI_VOICE_ERR_UNREACHABLE);
@@ -565,11 +558,18 @@ static void voice_task(void *arg)
         if (xQueueReceive(s_queue, &m, portMAX_DELAY) != pdTRUE) {
             continue;
         }
+        if (m.event != UI_VOICE_PRESS && m.event != UI_VOICE_PICKUP) {
+            continue;
+        }
+        // No Wi-Fi power save while talking: modem sleep adds up to a listen interval (~300 ms) to every
+        // round trip, which slows the upload and the answer's download on a weak signal.
+        esp_wifi_set_ps(WIFI_PS_NONE);
         if (m.event == UI_VOICE_PRESS) {
             session_run(m.session);
-        } else if (m.event == UI_VOICE_PICKUP) {
+        } else {
             conversation_run(m.session);
         }
+        esp_wifi_set_ps(WIFI_PS_MIN_MODEM); // the ESP-IDF default, as before
     }
 }
 
