@@ -19,8 +19,25 @@ static app_config_t s_cfg;
 
 static void normalize_cloud(char *dst, size_t cap, const char *in);
 
+// Saturated, so a state reads as its colour on WS2812B (the earlier mixed values made red look pink).
+// White and neutral hold back green and blue: per mA those dies are far brighter than red, so equal values
+// look cold blue-white on these LEDs, most of all at the low duty cycles used here (cap 30 %, floor 12 %).
+// Starting points; the web panel's picker is there to tune them on the device.
+const uint8_t app_config_led_palette_default[APP_CFG_LED_COLORS][3] = {
+    {0, 40, 255}, // blue
+    {255, 220, 180}, // white
+    {0, 255, 30}, // green
+    {255, 90, 0}, // amber
+    {255, 0, 0}, // red
+    {255, 200, 150}, // grey (fields)
+    {255, 200, 150}, // neutral (side-ring floor)
+};
+
 static void screen_defaults(void)
 {
+    memcpy(s_cfg.led_palette, app_config_led_palette_default, sizeof(s_cfg.led_palette));
+    s_cfg.led_max = APP_CFG_LED_MAX_DEFAULT;
+    s_cfg.screen_brightness = APP_CFG_SCREEN_DEFAULT;
     s_cfg.carousel = APP_CFG_CAROUSEL_DEFAULT;
     s_cfg.carousel_s = APP_CFG_CAROUSEL_S_DEFAULT;
     s_cfg.sleep_min = APP_CFG_SLEEP_MIN_DEFAULT;
@@ -166,6 +183,17 @@ esp_err_t app_config_init(void)
     }
     if (nvs_get_u8(h, "talkpu", &u) == ESP_OK && u <= 1) {
         s_cfg.talk_on_pickup = u;
+    }
+    if (nvs_get_u8(h, "ledmax", &u) == ESP_OK && u >= APP_CFG_LED_MAX_MIN && u <= APP_CFG_LED_MAX_MAX) {
+        s_cfg.led_max = u;
+    }
+    if (nvs_get_u8(h, "scrbri", &u) == ESP_OK && u >= APP_CFG_SCREEN_MIN && u <= APP_CFG_SCREEN_MAX) {
+        s_cfg.screen_brightness = u;
+    }
+    uint8_t pal[APP_CFG_LED_COLORS][3];
+    size_t pal_len = sizeof(pal);
+    if (nvs_get_blob(h, "ledpal", pal, &pal_len) == ESP_OK && pal_len == sizeof(pal)) {
+        memcpy(s_cfg.led_palette, pal, sizeof(pal));
     }
     nvs_close(h);
     if (!s_cfg.cloud_url[0]) {
@@ -407,6 +435,59 @@ esp_err_t app_config_set_talk_on_pickup(int on)
 esp_err_t app_config_set_wake_on_event(int on)
 {
     return on == 0 || on == 1 ? set_u8_field("wakeev", on, &s_cfg.wake_on_event) : ESP_ERR_INVALID_ARG;
+}
+
+esp_err_t app_config_set_led_palette(const uint8_t palette[APP_CFG_LED_COLORS][3])
+{
+    nvs_handle_t h;
+    esp_err_t err = nvs_open(NS, NVS_READWRITE, &h);
+    if (err != ESP_OK) {
+        return err;
+    }
+    err = nvs_set_blob(h, "ledpal", palette, sizeof(s_cfg.led_palette)); // all colours in one write
+    if (err == ESP_OK) {
+        err = nvs_commit(h);
+    }
+    nvs_close(h);
+    if (err == ESP_OK) {
+        memcpy(s_cfg.led_palette, palette, sizeof(s_cfg.led_palette));
+    }
+    return err;
+}
+
+esp_err_t app_config_reset_led_palette(void)
+{
+    nvs_handle_t h;
+    esp_err_t err = nvs_open(NS, NVS_READWRITE, &h);
+    if (err != ESP_OK) {
+        return err;
+    }
+    err = nvs_erase_key(h, "ledpal");
+    if (err == ESP_ERR_NVS_NOT_FOUND) {
+        err = ESP_OK;
+    }
+    if (err == ESP_OK) {
+        err = nvs_commit(h);
+    }
+    nvs_close(h);
+    if (err == ESP_OK) {
+        memcpy(s_cfg.led_palette, app_config_led_palette_default, sizeof(s_cfg.led_palette));
+    }
+    return err;
+}
+
+esp_err_t app_config_set_led_max(int percent)
+{
+    return percent >= APP_CFG_LED_MAX_MIN && percent <= APP_CFG_LED_MAX_MAX
+        ? set_u8_field("ledmax", percent, &s_cfg.led_max)
+        : ESP_ERR_INVALID_ARG;
+}
+
+esp_err_t app_config_set_screen_brightness(int percent)
+{
+    return percent >= APP_CFG_SCREEN_MIN && percent <= APP_CFG_SCREEN_MAX
+        ? set_u8_field("scrbri", percent, &s_cfg.screen_brightness)
+        : ESP_ERR_INVALID_ARG;
 }
 
 esp_err_t app_config_set_panel_password(const char *record)

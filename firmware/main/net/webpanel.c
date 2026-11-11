@@ -16,6 +16,7 @@
 #include "mbedtls/pkcs5.h"
 
 #include "app_config.h"
+#include "hw/leds.h"
 #include "hw/motion.h"
 #include "hw/sound.h"
 #include "ui/rotate.h"
@@ -39,6 +40,7 @@ extern const char PAGE[] asm("_binary_webpanel_html_start");
 
 static httpd_handle_t s_httpd;
 static webpanel_status_fn s_status_fn;
+static webpanel_brightness_fn s_screen_fn;
 
 static struct {
     char token[33];
@@ -398,6 +400,8 @@ static esp_err_t status_get(httpd_req_t *req)
         cJSON_AddNumberToObject(set, "sleepMinutes", cfg->sleep_min); // 0 = never
         cJSON_AddBoolToObject(set, "wakeOnEvent", cfg->wake_on_event != 0);
         cJSON_AddBoolToObject(set, "talkOnPickup", cfg->talk_on_pickup != 0);
+        cJSON_AddNumberToObject(set, "ledBrightness", cfg->led_max);
+        cJSON_AddNumberToObject(set, "screenBrightness", cfg->screen_brightness);
     }
     if (s_status_fn) {
         s_status_fn(o);
@@ -495,6 +499,20 @@ static esp_err_t settings_post(httpd_req_t *req)
         cJSON_Delete(in);
         return send_error(req, "400 Bad Request", "talkOnPickup must be true or false");
     }
+    const cJSON *led = cJSON_GetObjectItemCaseSensitive(in, "ledBrightness");
+    if (led &&
+        (!cJSON_IsNumber(led) || led->valuedouble != (double)led->valueint ||
+            led->valueint < APP_CFG_LED_MAX_MIN || led->valueint > APP_CFG_LED_MAX_MAX)) {
+        cJSON_Delete(in);
+        return send_error(req, "400 Bad Request", "ledBrightness must be 5 to 60");
+    }
+    const cJSON *scr = cJSON_GetObjectItemCaseSensitive(in, "screenBrightness");
+    if (scr &&
+        (!cJSON_IsNumber(scr) || scr->valuedouble != (double)scr->valueint ||
+            scr->valueint < APP_CFG_SCREEN_MIN || scr->valueint > APP_CFG_SCREEN_MAX)) {
+        cJSON_Delete(in);
+        return send_error(req, "400 Bad Request", "screenBrightness must be 10 to 100");
+    }
     // Rotation applies at once, without a restart. Setting it also marks the cube's current pose as
     // upright for auto-rotation (if the screen is standing), so set it while the cube stands.
     // Everything is saved first and the screen asked to turn last: ui_set_rotation() only leaves a
@@ -549,6 +567,27 @@ static esp_err_t settings_post(httpd_req_t *req)
         saved = app_config_set_talk_on_pickup(cJSON_IsTrue(talk) ? 1 : 0); // read at the next pick-up
         pickup_changed = saved == ESP_OK;
     }
+    // Brightness applies at once; saving also ends a value being tried with the preview.
+    bool light_changed = false;
+    if (saved == ESP_OK && led) {
+        if (led->valueint != cfg->led_max) {
+            saved = app_config_set_led_max(led->valueint);
+            light_changed = saved == ESP_OK;
+        }
+        if (saved == ESP_OK) {
+            leds_set_max_brightness(cfg->led_max);
+            leds_preview_max(0);
+        }
+    }
+    if (saved == ESP_OK && scr) {
+        if (scr->valueint != cfg->screen_brightness) {
+            saved = app_config_set_screen_brightness(scr->valueint);
+            light_changed = light_changed || saved == ESP_OK;
+        }
+        if (saved == ESP_OK && s_screen_fn) {
+            s_screen_fn(0); // main applies the saved value
+        }
+    }
     const char *cloud = str(in, "cloud");
     if (saved == ESP_OK && cloud && cloud[0]) {
         saved = app_config_set_cloud_url(cloud);
@@ -576,8 +615,8 @@ static esp_err_t settings_post(httpd_req_t *req)
     cJSON_Delete(in);
     cJSON *o = cJSON_CreateObject();
     cJSON_AddBoolToObject(o, "restart", changed);
-    cJSON_AddBoolToObject(
-        o, "saved", changed || sound_changed || rotation_changed || screen_changed || pickup_changed);
+    cJSON_AddBoolToObject(o, "saved",
+        changed || sound_changed || rotation_changed || screen_changed || pickup_changed || light_changed);
     esp_err_t err = send_json(req, "200 OK", o);
     if (changed) {
         ESP_LOGI(TAG, "settings saved");
@@ -620,6 +659,186 @@ static esp_err_t sound_test_post(httpd_req_t *req)
         return ESP_OK;
     }
     sound_play_boot(app_config_get()->sound_level ? app_config_get()->sound_level : SOUND_LOW);
+    return send_json(req, "200 OK", cJSON_CreateObject());
+}
+
+// ------------------------------------------------------------------ LED colours (hw/leds.c)
+
+// Order of leds_pal_t.
+static const char *const PALETTE_NAMES[LEDS_PALETTE_COUNT] = {
+    "blue", "white", "green", "amber", "red", "grey", "neutral"};
+
+static bool parse_rgb(const char *s, uint8_t out[3])
+{
+    if (!s || s[0] != '#' || strlen(s) != 7) {
+        return false;
+    }
+    for (int i = 1; i < 7; i++) {
+        char c = s[i];
+        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))) {
+            return false;
+        }
+    }
+    unsigned long v = strtoul(s + 1, NULL, 16);
+    out[0] = (uint8_t)(v >> 16);
+    out[1] = (uint8_t)(v >> 8);
+    out[2] = (uint8_t)v;
+    return true;
+}
+
+static void add_palette(cJSON *o, const char *key, const uint8_t pal[LEDS_PALETTE_COUNT][3])
+{
+    cJSON *p = cJSON_AddObjectToObject(o, key);
+    for (int i = 0; p && i < LEDS_PALETTE_COUNT; i++) {
+        char hex[8];
+        snprintf(hex, sizeof(hex), "#%02x%02x%02x", pal[i][0], pal[i][1], pal[i][2]);
+        cJSON_AddStringToObject(p, PALETTE_NAMES[i], hex);
+    }
+}
+
+static esp_err_t send_palette(httpd_req_t *req)
+{
+    cJSON *o = cJSON_CreateObject();
+    add_palette(o, "palette", app_config_get()->led_palette);
+    add_palette(o, "defaults", app_config_led_palette_default);
+    return send_json(req, "200 OK", o);
+}
+
+static esp_err_t palette_get(httpd_req_t *req)
+{
+    if (!guard(req, true)) {
+        return ESP_OK;
+    }
+    return send_palette(req);
+}
+
+// {"palette": {"red": "#ff0000", ...}} stores the colours given (others stay); {"reset": true} goes back to
+// the defaults. Either ends a preview, so the rings show the state in the new colours.
+static esp_err_t palette_put(httpd_req_t *req)
+{
+    if (!guard(req, true)) {
+        return ESP_OK;
+    }
+    cJSON *in = read_json(req);
+    if (!in) {
+        return send_error(req, "400 Bad Request", "expected JSON");
+    }
+    esp_err_t saved;
+    if (cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(in, "reset"))) {
+        saved = app_config_reset_led_palette();
+    } else {
+        const cJSON *p = cJSON_GetObjectItemCaseSensitive(in, "palette");
+        if (!cJSON_IsObject(p)) {
+            cJSON_Delete(in);
+            return send_error(req, "400 Bad Request", "expected palette or reset");
+        }
+        uint8_t pal[LEDS_PALETTE_COUNT][3];
+        memcpy(pal, app_config_get()->led_palette, sizeof(pal));
+        for (int i = 0; i < LEDS_PALETTE_COUNT; i++) {
+            const cJSON *v = cJSON_GetObjectItemCaseSensitive(p, PALETTE_NAMES[i]);
+            if (v && !parse_rgb(cJSON_IsString(v) ? v->valuestring : NULL, pal[i])) {
+                cJSON_Delete(in);
+                return send_error(req, "400 Bad Request", "colours are #rrggbb");
+            }
+        }
+        saved = app_config_set_led_palette(pal);
+    }
+    cJSON_Delete(in);
+    if (saved != ESP_OK) {
+        ESP_LOGE(TAG, "palette not saved: %s", esp_err_to_name(saved));
+        return send_error(req, "500 Internal Server Error", "could not save the colours");
+    }
+    leds_set_palette(app_config_get()->led_palette);
+    leds_preview_stop();
+    ESP_LOGI(TAG, "LED colours saved");
+    return send_palette(req);
+}
+
+static unsigned parse_target(const char *t)
+{
+    static const struct {
+        const char *name;
+        unsigned bits;
+    } TARGETS[] = {{"all", LEDS_T_ALL}, {"rings", LEDS_T_LEFT | LEDS_T_RIGHT | LEDS_T_TOP},
+        {"fields", LEDS_T_OBSERVE | LEDS_T_REPO | LEDS_T_CODING}, {"left", LEDS_T_LEFT},
+        {"right", LEDS_T_RIGHT}, {"top", LEDS_T_TOP}, {"observe", LEDS_T_OBSERVE}, {"repo", LEDS_T_REPO},
+        {"coding", LEDS_T_CODING}};
+    for (size_t i = 0; t && i < sizeof(TARGETS) / sizeof(TARGETS[0]); i++) {
+        if (!strcmp(t, TARGETS[i].name)) {
+            return TARGETS[i].bits;
+        }
+    }
+    return t ? 0 : LEDS_T_ALL;
+}
+
+static bool int_in(const cJSON *v, int lo, int hi)
+{
+    return cJSON_IsNumber(v) && v->valuedouble == (double)v->valueint && v->valueint >= lo &&
+        v->valueint <= hi;
+}
+
+// Tries without saving, each part optional: {"rgb": "#ff0000", "level": 100, "target": "all",
+// "pattern": "solid"} shows a colour, {"ledMax": 40} a brightness cap, {"screen": 60} a screen brightness.
+// Ends on /api/leds/preview/stop or LEDS_PREVIEW_S after the last call.
+static esp_err_t preview_post(httpd_req_t *req)
+{
+    if (!guard(req, true)) {
+        return ESP_OK;
+    }
+    cJSON *in = read_json(req);
+    if (!in) {
+        return send_error(req, "400 Bad Request", "expected JSON");
+    }
+    const char *rgb = str(in, "rgb");
+    const cJSON *level = cJSON_GetObjectItemCaseSensitive(in, "level");
+    const cJSON *max = cJSON_GetObjectItemCaseSensitive(in, "ledMax");
+    const cJSON *scr = cJSON_GetObjectItemCaseSensitive(in, "screen");
+    const char *pattern = str(in, "pattern");
+    unsigned targets = parse_target(str(in, "target"));
+    uint8_t c[3] = {0};
+    int pat = !pattern || !strcmp(pattern, "solid") ? CS_PAT_SOLID
+        : !strcmp(pattern, "breathe")               ? CS_PAT_BREATHE
+        : !strcmp(pattern, "pulse")                 ? CS_PAT_PULSE
+        : !strcmp(pattern, "spin")                  ? CS_PAT_SPIN
+                                                    : -1;
+    const char *bad = NULL;
+    if (rgb && !parse_rgb(rgb, c)) {
+        bad = "rgb is #rrggbb";
+    } else if (level && !int_in(level, 0, 100)) {
+        bad = "level must be 0 to 100";
+    } else if (!targets) {
+        bad = "target must be all, rings, fields, left, right, top, observe, repo or coding";
+    } else if (pat < 0) {
+        bad = "pattern must be solid, breathe, pulse or spin";
+    } else if (max && !int_in(max, APP_CFG_LED_MAX_MIN, APP_CFG_LED_MAX_MAX)) {
+        bad = "ledMax must be 5 to 60";
+    } else if (scr && !int_in(scr, APP_CFG_SCREEN_MIN, APP_CFG_SCREEN_MAX)) {
+        bad = "screen must be 10 to 100";
+    }
+    if (!bad) {
+        if (rgb) {
+            leds_preview(c[0], c[1], c[2], level ? level->valueint : 100, targets, (cs_led_pattern_t)pat);
+        }
+        if (max) {
+            leds_preview_max(max->valueint);
+        }
+        if (scr && s_screen_fn) {
+            s_screen_fn(scr->valueint);
+        }
+    }
+    cJSON_Delete(in);
+    return bad ? send_error(req, "400 Bad Request", bad) : send_json(req, "200 OK", cJSON_CreateObject());
+}
+
+static esp_err_t preview_stop_post(httpd_req_t *req)
+{
+    if (!guard(req, true)) {
+        return ESP_OK;
+    }
+    leds_preview_stop();
+    if (s_screen_fn) {
+        s_screen_fn(0);
+    }
     return send_json(req, "200 OK", cJSON_CreateObject());
 }
 
@@ -666,6 +885,11 @@ cJSON *webpanel_read_json(httpd_req_t *req)
     return read_json(req);
 }
 
+void webpanel_set_screen_brightness_fn(webpanel_brightness_fn fn)
+{
+    s_screen_fn = fn;
+}
+
 esp_err_t webpanel_start(webpanel_status_fn status_fn)
 {
     s_status_fn = status_fn;
@@ -674,7 +898,7 @@ esp_err_t webpanel_start(webpanel_status_fn status_fn)
     }
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.stack_size = 8192; // PBKDF2 and cJSON
-    cfg.max_uri_handlers = 14 + WEBPANEL_EXTRA_ROUTES;
+    cfg.max_uri_handlers = 18 + WEBPANEL_EXTRA_ROUTES;
     cfg.lru_purge_enable = true;
     esp_err_t err = httpd_start(&s_httpd, &cfg);
     if (err != ESP_OK) {
@@ -694,6 +918,10 @@ esp_err_t webpanel_start(webpanel_status_fn status_fn)
         {.uri = "/api/password", .method = HTTP_POST, .handler = password_post},
         {.uri = "/api/restart", .method = HTTP_POST, .handler = restart_post},
         {.uri = "/api/sound/test", .method = HTTP_POST, .handler = sound_test_post},
+        {.uri = "/api/leds/preview", .method = HTTP_POST, .handler = preview_post},
+        {.uri = "/api/leds/preview/stop", .method = HTTP_POST, .handler = preview_stop_post},
+        {.uri = "/api/leds/palette", .method = HTTP_GET, .handler = palette_get},
+        {.uri = "/api/leds/palette", .method = HTTP_PUT, .handler = palette_put},
     };
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++) {
         httpd_register_uri_handler(s_httpd, &uris[i]);

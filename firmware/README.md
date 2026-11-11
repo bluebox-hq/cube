@@ -77,7 +77,7 @@ Swipe left/right within a context, up/down between Bluebox, GitHub and coding ag
 
 ## LEDs
 
-One WS2812B chain on GPIO16, brightness capped at 30 %. The layout lives in one place, `hw/leds.c`; the Kconfig options are under *Bluebox Cube → LEDs*.
+One WS2812B chain on GPIO16, brightness capped at 30 % by default (web panel, below). The layout lives in one place, `hw/leds.c`; the Kconfig options are under *Bluebox Cube → LEDs*.
 
 | Chain index | Enclosure v4.2 (default) | Twin |
 | --- | --- | --- |
@@ -94,6 +94,27 @@ One WS2812B chain on GPIO16, brightness capped at 30 %. The layout lives in one 
 The fields show `leds.fields` (ADR 0010). A field with `alt` alternates its two colours, about 1.2 s each with a smooth fade; `grey` is a dim neutral glow.
 Before the first state, offline, or when the cloud writes no fields, all three glow dim neutral. In an incident they breathe red like the rings; lying on its side the cube holds REPO amber.
 The side rings never go fully dark: with nothing to show they glow the same dim neutral.
+
+### Colours and brightness (web panel, Lights)
+
+The web panel's **Lights** tab tunes the LEDs on the device itself; everything sits behind the panel sign-in.
+
+- **Try a colour**: a colour picker and a level slider. Every change goes to the cube within about 100 ms and shows on all LEDs, the side rings, one ring, the top fields or one field. Nothing is saved; **Stop preview**, leaving the tab, or 60 s without a change brings the normal rendering back.
+- **State colours**: one colour per LED colour of the twin (blue, white, green, amber, red, grey for the fields) plus `neutral`, the side rings' floor glow. **Show** plays a colour with its usual pattern (grey and neutral at the floor level); **Save** stores the palette in NVS, **Reset to defaults** removes it.
+- **Brightness**: the LED cap (5–60 %, default 30 %) and the awake screen (10–100 %, default 80 %). The sliders show at once (a screen asleep wakes) and fall back after 60 s; **Save** keeps them. The sleep screen dims to 25 %, or to the awake level if that is lower.
+
+Colours are picked as a browser shows them and gamma-corrected (2.2) per channel before they are scaled, so mixed colours like amber keep their hue. Pattern levels, the floor and the cap stay linear in PWM, as tuned before (gamma after scaling would push the 12 % floor to black).
+Defaults: blue `#0028ff`, white `#ffdcb4`, green `#00ff1e`, amber `#ff5a00`, red `#ff0000`, grey and neutral `#ffc896`. White and neutral hold back green and blue, which on WS2812B are far brighter per mA than red and make an even mix look cold.
+
+| Endpoint | Body | |
+| --- | --- | --- |
+| `POST /api/leds/preview` | `{"rgb":"#rrggbb","level":0-100,"target":"all\|rings\|fields\|left\|right\|top\|observe\|repo\|coding","pattern":"solid\|breathe\|pulse\|spin"}`, `{"ledMax":5-60}`, `{"screen":10-100}` (any mix) | try, not saved |
+| `POST /api/leds/preview/stop` | `{}` | back to normal |
+| `GET /api/leds/palette` | | `{"palette":{...},"defaults":{...}}` |
+| `PUT /api/leds/palette` | `{"palette":{"red":"#ff0000",...}}` (missing colours stay) or `{"reset":true}` | saves, ends a preview |
+| `POST /api/settings` | `ledBrightness`, `screenBrightness` | saved, applied at once |
+
+NVS keys (namespace `cube`): `ledpal` (blob, 7 × RGB in the order above), `ledmax`, `scrbri` (u8 percent).
 
 ## Sleep
 

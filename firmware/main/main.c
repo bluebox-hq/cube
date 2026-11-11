@@ -68,13 +68,15 @@ typedef enum {
     EV_NEED_CLOUD_CODE, // no cloud address, or it did not answer: s_cloud_note says why
     EV_CLOUD_CODE, // typed on the cube, in ev.text
     EV_TICK,
-    EV_SLEEP // the UI's sleep screen came up (flag true) or went away
+    EV_SLEEP, // the UI's sleep screen came up (flag true) or went away
+    EV_SCREEN_BRIGHTNESS // web panel: try ev.value percent on the awake screen, 0 = back to the saved value
 } ev_type_t;
 
 typedef struct {
     ev_type_t type;
     union {
         bool flag;
+        int value;
         char text[CS_SHORT];
         cs_pr_t pr;
         motion_event_t motion;
@@ -297,6 +299,27 @@ static void ui_sleep_changed(bool asleep)
 {
     ev_t ev = {.type = EV_SLEEP, .flag = asleep};
     post(&ev);
+}
+
+// Web panel (HTTP task): the screen brightness is set from the main task only, like the sleep dimming.
+static void panel_screen_brightness(int percent)
+{
+    ev_t ev = {.type = EV_SCREEN_BRIGHTNESS, .value = percent};
+    post(&ev);
+}
+
+_Static_assert(LEDS_PALETTE_COUNT == APP_CFG_LED_COLORS, "LED palette size");
+_Static_assert(LEDS_MAX_MIN == APP_CFG_LED_MAX_MIN && LEDS_MAX_MAX == APP_CFG_LED_MAX_MAX, "LED cap range");
+
+// Screen brightness: the saved awake level (web panel), or a value being tried there for up to
+// LEDS_PREVIEW_S. Asleep, SLEEP_BRIGHTNESS, never brighter than awake.
+static bool s_asleep;
+static int s_screen_try; // percent, 0 = none
+static int s_screen_try_s; // seconds left
+static void apply_screen_brightness(void)
+{
+    int awake = s_screen_try ? s_screen_try : app_config_get()->screen_brightness;
+    bsp_display_brightness_set(s_asleep ? (awake < SLEEP_BRIGHTNESS ? awake : SLEEP_BRIGHTNESS) : awake);
 }
 
 static void on_motion(const motion_event_t *m)
@@ -837,7 +860,16 @@ static void handle(const ev_t *ev)
         }
         break;
     case EV_SLEEP:
-        bsp_display_brightness_set(ev->flag ? SLEEP_BRIGHTNESS : AWAKE_BRIGHTNESS);
+        s_asleep = ev->flag;
+        apply_screen_brightness();
+        break;
+    case EV_SCREEN_BRIGHTNESS:
+        s_screen_try = ev->value >= APP_CFG_SCREEN_MIN && ev->value <= APP_CFG_SCREEN_MAX ? ev->value : 0;
+        s_screen_try_s = LEDS_PREVIEW_S;
+        if (s_screen_try && s_asleep) {
+            ui_note_motion(motion_is_lifted()); // wakes the screen; EV_SLEEP follows and applies the level
+        }
+        apply_screen_brightness();
         break;
     case EV_MOTION:
         // Any movement stops the carousel and wakes the sleep screen (a nudge is the sensitive one).
@@ -927,6 +959,10 @@ static void handle(const ev_t *ev)
         }
         break;
     case EV_TICK:
+        if (s_screen_try && --s_screen_try_s <= 0) {
+            s_screen_try = 0; // nobody moved the slider for a minute
+            apply_screen_brightness();
+        }
         if (s_demo) {
             if (--s_demo_s <= 0) {
                 s_demo_s = DEMO_ROTATE_S;
@@ -995,7 +1031,7 @@ void app_main(void)
     ESP_ERROR_CHECK(bsp_i2c_init());
     lv_display_t *disp = bsp_display_start();
     ui_rotate_display(disp, app_config_get()->display_rotation);
-    bsp_display_brightness_set(AWAKE_BRIGHTNESS);
+    apply_screen_brightness();
     sound_init();
     if (sound_boot_wanted()) {
         sound_play_boot(app_config_get()->sound_level); // runs alongside the logo animation
@@ -1015,8 +1051,11 @@ void app_main(void)
     ui_init(&handlers);
     ui_liveness_start(disp); // restarts the cube if the UI ever stops; logs the previous freeze
     ota_start(); // health check of a new image, nightly update check, web panel routes
+    leds_set_palette(app_config_get()->led_palette);
+    leds_set_max_brightness(app_config_get()->led_max);
     leds_init();
     leds_all(CS_LED_BLUE, CS_PAT_SPIN);
+    webpanel_set_screen_brightness_fn(panel_screen_brightness);
     motion_init(bsp_i2c_get_handle(), on_motion);
     xTaskCreate(reset_button_task, "reset", 2048, NULL, 2, NULL);
 
