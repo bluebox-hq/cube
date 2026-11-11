@@ -95,6 +95,10 @@ The fields show `leds.fields` (ADR 0010). A field with `alt` alternates its two 
 Before the first state, offline, or when the cloud writes no fields, all three glow dim neutral. In an incident they breathe red like the rings; lying on its side the cube holds REPO amber.
 The side rings never go fully dark: with nothing to show they glow the same dim neutral.
 
+## Sleep
+
+After `sleep_min` minutes (web panel; 15 by default) without news, touch or movement the cube dims to 25 % and shows the sleep clock (`screen_sleep`, design SleepClockA): weekday, HH:MM in local time (`CONFIG_CUBE_UPDATE_TZ`), date ("10 November") and three counters on black: active investigations, open PRs and coding-agent sessions waiting for you (amber; the cell is left out without an agent source). A source that is not ok shows its icon and "-" in grey; before SNTP has set the clock the time reads "--:--" without day and date. The counters follow the twin while asleep. Against burn-in one LVGL timer every 2.5 s moves the digits through the colour wheel (90 s round), lets day and date drift in lightness and the icons breathe, and once a minute shifts the whole layout a few px. The digits use a generated font, `ui/font_clock_96.c` (its header has the command). Touch, a nudge or picking the cube up wakes it; with "Wake on new event" on, news that needs you does too.
+
 ## Talking to the cube
 
 Hold the screen anywhere live (not on the merge screen, where a hold merges) for 0.4 s: "Listening" appears; speak, then let go (at most 15 s). The cube posts the recording to `POST <cloud>/api/devices/<id>/voice` with its device key (`contracts/voice.md`, ADR 0008), shows "Thinking", then plays the answer while "Speaking". Tap to stop or to close an error ("Didn't catch that", "Voice not set up", "Cloud unreachable", "Cloud busy"). Talking wakes the cube and counts as activity; the previous screen comes back afterwards. Start speaking once "Listening" shows: the first 0.4 s of the hold are not recorded.

@@ -78,15 +78,17 @@ extern const theme_ctx_t THEME_CTX_BLUEBOX;
 extern const theme_ctx_t THEME_CTX_GITHUB;
 extern const theme_ctx_t THEME_CTX_AGENT;
 
-// ---- sleep scene ----------------------------------------------------------------------------
+// ---- sleep clock (docs/design SleepClockA) ------------------------------------------------
+// Pure black: the panel draws little power and nothing large and bright sits on it for hours.
 #define C_SLEEP_BG 0x000000
-// Brighter than the first version (#3A4466 at 10 % brightness disappeared on the panel); the
-// scene stays mostly black, so the panel still draws little power while asleep.
-#define C_SLEEP_CLOUD 0x7A88C2
-#define C_SLEEP_Z1 0x8D9AD0
-#define C_SLEEP_Z2 0x6B78AE
-#define C_SLEEP_Z3 0x4E5A8C
-#define C_SLEEP_TEXT 0x8D9AD0
+#define C_SLEEP_SHIMMER_LO 0x7E8494 // day and date drift in lightness between these two greys
+#define C_SLEEP_SHIMMER_HI 0xD2D6E0
+#define C_SLEEP_VALUE 0xEEF0F5 // a counter above zero
+#define C_SLEEP_WAITING 0xF5C451 // coding-agent sessions waiting for the owner, above zero
+#define C_SLEEP_ZERO 0x7A8094 // "0"
+#define C_SLEEP_OFF 0x5B6178 // source not ok: icon and "-"; also "--:--" before the clock is set
+#define C_SLEEP_GITHUB 0xC9CDD6
+#define C_SLEEP_ROBOT 0xE8692A
 
 // ---- fonts (Montserrat, built into LVGL; enabled in sdkconfig.defaults) ----------------
 #define F_24 (&lv_font_montserrat_24)
@@ -94,6 +96,9 @@ extern const theme_ctx_t THEME_CTX_AGENT;
 #define F_32 (&lv_font_montserrat_32)
 #define F_40 (&lv_font_montserrat_40)
 #define F_48 (&lv_font_montserrat_48)
+// Generated (ui/font_clock_96.c): Montserrat Bold 96 px, only "0123456789:-", for the sleep clock.
+LV_FONT_DECLARE(font_clock_96)
+#define F_CLOCK (&font_clock_96)
 
 // ---- type scale -------------------------------------------------------------------------
 #define T_HERO F_48 // the one number or word of the screen

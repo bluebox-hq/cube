@@ -20,6 +20,8 @@ static const pt_t FACET_TOP[] = {{440, 453}, {615, 341}, {790, 410}, {815, 435},
 
 const uint32_t LOGO_BRAND[4] = {C_BLUE_DEEP, C_BLUE_DARK, C_BLUE, C_BLUE_PALE};
 const uint32_t LOGO_AMBER[4] = {0xFF9F1C, 0xB86400, 0xFFB547, 0xFFD48A};
+// Lighter than LOGO_BRAND: its dark facets vanish on black at the sleep brightness.
+const uint32_t LOGO_SLEEP[4] = {0x2E7BFF, 0x1F5FE0, 0x73A8FF, 0xA9C2FF};
 
 int logo_width_for(int height)
 {
