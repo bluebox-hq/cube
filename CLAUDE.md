@@ -1,4 +1,4 @@
-# Bluebox Cube — notes for Claude Code
+# Bluebox Cube â notes for Claude Code
 
 Read `AGENTS.md` first; it applies to every agent. This file adds what is specific to Claude Code.
 
@@ -7,6 +7,18 @@ Read `AGENTS.md` first; it applies to every agent. This file adds what is specif
 - `ci-gate` — run before opening or updating a PR: what must be green and how to fix the usual failures.
 - `pr-review` — how to review a PR here; use it when asked to review.
 - `release` — how a release is cut; never tag or publish on your own.
+
+## Agents in this repo
+
+Subagents in `.claude/agents/`; the roster and how to run them are in `docs/agents/README.md`. None of them merges, tags, releases or force-pushes.
+
+- `firmware-guardian` — reviews `firmware/` changes: internal RAM vs PSRAM, flash-safe stacks, fonts, NVS, build. Read-only.
+- `contract-adr-guardian` — reviews `contracts/`, `docs/adr/` and visible behaviour: owner approval, new ADR, compatibility. Read-only.
+- `design-system-reviewer` — reviews screens, web panel, LED colours and print graphics against `docs/design/system`. Read-only.
+- `cloud-functions-guardian` — reviews `src/` and `infra/`: logic in Core, secrets, privacy ADRs, tests. Read-only.
+- `security-secrets-guardian` — scans for secrets and private identifiers before every commit and push. Read-only.
+- `docs-keeper` — updates Markdown that a change made false.
+- `pr-shepherd` — opens the PR and gets CI green.
 
 ## Working here
 
