@@ -61,6 +61,30 @@
         },
         "right": {
           "$ref": "#/$defs/led"
+        },
+        "fields": {
+          "description": "The three annunciator fields on the top of the cube (enclosure v4.2, ADR 0010), left to right as labelled: OBSERVE, REPO, CODING. Optional: a cloud that does not write it leaves the fields in the firmware's neutral fallback, and a cube without the fields ignores it.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "observe",
+            "repo",
+            "coding"
+          ],
+          "properties": {
+            "observe": {
+              "$ref": "#/$defs/field",
+              "description": "Bluebox and Dynatrace: findings and investigations."
+            },
+            "repo": {
+              "$ref": "#/$defs/field",
+              "description": "GitHub: pull requests, checks, reviews and assigned issues."
+            },
+            "coding": {
+              "$ref": "#/$defs/field",
+              "description": "Coding agents (ADR 0007)."
+            }
+          }
         }
       }
     },
@@ -751,6 +775,47 @@
             "breathe",
             "pulse",
             "spin"
+          ]
+        }
+      }
+    },
+    "field": {
+      "description": "One top field (ADR 0010). `grey` is the dim neutral glow for a source that is unavailable. With `alt` the field has two things to say at once and alternates between `color` and `alt`, about 1.2 s per colour with a smooth fade; `pattern` is then `pulse`.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "color",
+        "pattern"
+      ],
+      "properties": {
+        "color": {
+          "type": "string",
+          "enum": [
+            "blue",
+            "white",
+            "green",
+            "amber",
+            "red",
+            "grey",
+            "off"
+          ]
+        },
+        "pattern": {
+          "type": "string",
+          "enum": [
+            "solid",
+            "breathe",
+            "pulse",
+            "spin"
+          ]
+        },
+        "alt": {
+          "type": "string",
+          "enum": [
+            "white",
+            "green",
+            "amber",
+            "red"
           ]
         }
       }

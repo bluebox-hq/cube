@@ -19,6 +19,20 @@
     "right": {
       "color": "red",
       "pattern": "breathe"
+    },
+    "fields": {
+      "observe": {
+        "color": "red",
+        "pattern": "breathe"
+      },
+      "repo": {
+        "color": "red",
+        "pattern": "breathe"
+      },
+      "coding": {
+        "color": "red",
+        "pattern": "breathe"
+      }
     }
   },
   "sources": {

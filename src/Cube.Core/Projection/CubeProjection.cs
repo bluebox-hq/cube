@@ -38,13 +38,21 @@ public static class CubeProjection
         var gitHub = ProjectGitHub(githubData, inputs.AwaySince);
         var pickup = ProjectPickup(githubData.History, investigations, findings, gitHub, inputs.AwaySince);
         var mode = incident is null ? CubeMode.Normal : CubeMode.Incident;
+        var agents = AgentsProjection.Project(inputs.Agents, inputs.Now);
+        var observe = new FieldsProjection.Observe(
+            CriticalOpen(findings),
+            bluebox is SourceResult<BlueboxSnapshot>.Ok && Investigating(blueboxData),
+            bluebox is SourceResult<BlueboxSnapshot>.Failed || findings is Section<Findings>.NotAvailable);
 
         return new CubeState
         {
             UpdatedAt = inputs.Now,
             Mode = mode,
             AutoMergePaused = inputs.Device.AutoMergePaused,
-            Leds = ProjectLeds(mode, bluebox, investigations, findings, gitHub, inputs.Device.AutoMergePaused),
+            Leds = ProjectLeds(mode, bluebox, investigations, findings, gitHub, inputs.Device.AutoMergePaused) with
+            {
+                Fields = FieldsProjection.Project(mode, inputs.Device.AutoMergePaused, observe, gitHub, github is SourceResult<GitHubSnapshot>.Failed, agents, inputs.Now),
+            },
             Sources = new State.Sources(Status(bluebox), Status(github), dynatrace is null ? new SourceStatus(SourceStatusKind.NotConnected) : Status(dynatrace), inputs.Workspace),
             Pickup = pickup,
             Investigations = investigations,
@@ -54,7 +62,7 @@ public static class CubeProjection
             History = ProjectHistory(githubData.History),
             GitHub = gitHub,
             Incident = incident,
-            Agents = AgentsProjection.Project(inputs.Agents, inputs.Now),
+            Agents = agents,
         };
     }
 
@@ -308,6 +316,9 @@ public static class CubeProjection
         findings is Section<Findings>.Available f &&
         new[] { f.Value.Featured }.Concat(f.Value.Items).Any(x => x is { Severity: Severity.Critical, Status: FindingStatus.Open });
 
+    private static bool Investigating(BlueboxSnapshot? data) =>
+        data?.Investigations.Any(i => i.Status is BlueboxInvestigationStatus.Open or BlueboxInvestigationStatus.Investigating) == true;
+
     // ---- leds ------------------------------------------------------------------------------
 
     private static Leds ProjectLeds(CubeMode mode, SourceResult<BlueboxSnapshot> bluebox, Section<Investigations> investigations, Section<Findings> findings, State.GitHub gitHub, bool paused)
@@ -320,7 +331,7 @@ public static class CubeProjection
 
         // A critical finding that no agent is working on needs a human: the Bluebox lights go red (not the
         // whole cube; that stays for an escalated investigation). While Bluebox investigates, they spin white.
-        var investigating = Current(bluebox)?.Investigations.Any(i => i.Status is BlueboxInvestigationStatus.Open or BlueboxInvestigationStatus.Investigating) == true;
+        var investigating = Investigating(Current(bluebox));
         var front = CriticalOpen(findings) && (!investigating || bluebox is SourceResult<BlueboxSnapshot>.Failed)
             ? new Led(LedColor.Red, LedPattern.Breathe)
             : bluebox is SourceResult<BlueboxSnapshot>.Failed

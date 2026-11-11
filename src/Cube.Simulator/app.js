@@ -277,6 +277,24 @@ function render() {
     const led = state.offline ? { color: 'off', pattern: 'solid' } : t.leds[win.dataset.face];
     win.dataset.color = led.color; win.dataset.pattern = led.pattern;
   }
+  renderFields(t);
+}
+
+// Top fields (ADR 0010), as the firmware lights them: the twin's `leds.fields`, a dim neutral glow when
+// offline or when the twin has none, REPO amber while the cube lies on its side.
+const FIELD_COLORS = { blue: '#0052FF', white: '#dfe6ff', green: '#2fbf74', amber: '#e0a040', red: '#d9453d', grey: '#2c3146', off: '#0b0d1f' };
+function renderFields(t) {
+  const neutral = { color: 'grey', pattern: 'solid' };
+  const fields = state.offline || !t.leds.fields ? { observe: neutral, repo: neutral, coding: neutral } : { ...t.leds.fields };
+  if (state.onSide && !state.offline && t.mode !== 'incident' && t.leds.fields) fields.repo = { color: 'amber', pattern: 'solid' };
+  for (const el of document.querySelectorAll('.field')) {
+    const f = fields[el.dataset.field];
+    el.dataset.color = f.color; el.dataset.pattern = f.pattern;
+    if (f.alt) el.dataset.alt = f.alt; else delete el.dataset.alt;
+    el.style.setProperty('--c1', FIELD_COLORS[f.color]);
+    el.style.setProperty('--c2', FIELD_COLORS[f.alt ?? f.color]);
+    el.title = f.alt ? `${f.color} ⇄ ${f.alt}` : `${f.color} ${f.pattern}`;
+  }
 }
 
 // ---------- events to the cloud --------------------------------------------------------------

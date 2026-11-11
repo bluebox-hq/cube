@@ -4,10 +4,19 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 #include "esp_err.h"
 
 #define APP_CFG_STR 128
+// LED colours: blue, white, green, amber, red, grey, neutral (hw/leds.h, leds_pal_t).
+#define APP_CFG_LED_COLORS 7
+#define APP_CFG_LED_MAX_DEFAULT 30
+#define APP_CFG_LED_MAX_MIN 5
+#define APP_CFG_LED_MAX_MAX 60
+#define APP_CFG_SCREEN_DEFAULT 80
+#define APP_CFG_SCREEN_MIN 10
+#define APP_CFG_SCREEN_MAX 100
 
 typedef struct {
     char wifi_ssid[33];
@@ -31,6 +40,10 @@ typedef struct {
     int wake_on_event; // 1 = something new for the owner wakes the screen (default), 0 = only pickup or touch
     int talk_on_pickup; // 1 = picking the cube up starts a conversation (default, ADR 0009), 0 = hold to talk
                         // only
+    uint8_t led_palette[APP_CFG_LED_COLORS][3]; // {r, g, b} per LED colour, order of leds_pal_t (hw/leds.h)
+    int led_max; // LED brightness cap, percent of full scale: APP_CFG_LED_MAX_MIN..MAX, 30 by default
+    int screen_brightness; // awake screen, percent: APP_CFG_SCREEN_MIN..100, 80 by default; the sleep
+                           // screen uses SLEEP_BRIGHTNESS (ui.h), never more than this
 } app_config_t;
 
 #define APP_CFG_CAROUSEL_DEFAULT 1
@@ -70,6 +83,13 @@ esp_err_t app_config_set_carousel_s(int seconds);
 esp_err_t app_config_set_sleep_min(int minutes);
 esp_err_t app_config_set_wake_on_event(int on);
 esp_err_t app_config_set_talk_on_pickup(int on);
+// LED colours and brightness, screen brightness (web panel). Each only stores; the caller applies it.
+extern const uint8_t app_config_led_palette_default[APP_CFG_LED_COLORS][3];
+esp_err_t app_config_set_led_palette(const uint8_t palette[APP_CFG_LED_COLORS][3]);
+// Back to app_config_led_palette_default (removes the stored palette).
+esp_err_t app_config_reset_led_palette(void);
+esp_err_t app_config_set_led_max(int percent);
+esp_err_t app_config_set_screen_brightness(int percent);
 // Stores the web panel's password record (never the password itself).
 esp_err_t app_config_set_panel_password(const char *record);
 esp_err_t app_config_erase(void);

@@ -20,6 +20,11 @@
 // Adds main's live state (firmware, connections, screen) to /api/status.
 typedef void (*webpanel_status_fn)(cJSON *status);
 
+// Asks main to try `percent` on the awake screen (0 = back to the saved value). Called from the HTTP task;
+// main sets the panel brightness from its own task.
+typedef void (*webpanel_brightness_fn)(int percent);
+void webpanel_set_screen_brightness_fn(webpanel_brightness_fn fn);
+
 // Starts the server on port 80. Call when the station is up; safe to call again.
 esp_err_t webpanel_start(webpanel_status_fn status_fn);
 void webpanel_stop(void);

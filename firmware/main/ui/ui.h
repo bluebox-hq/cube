@@ -8,8 +8,8 @@
 
 #include "cube_state.h"
 
-// Panel brightness in percent (bsp_display_brightness_set).
-#define AWAKE_BRIGHTNESS 80
+// Panel brightness in percent (bsp_display_brightness_set). Awake: the web panel's screen brightness
+// (app_config, 80 % by default). Asleep: this, or the awake level if that is lower.
 // 10 % made the sleep scene invisible on the real panel.
 #define SLEEP_BRIGHTNESS 25
 

@@ -27,13 +27,26 @@ typedef enum {
 // Ordered: compare with >= CS_SEV_HIGH for "high or worse".
 typedef enum { CS_SEV_NONE, CS_SEV_LOW, CS_SEV_MEDIUM, CS_SEV_HIGH, CS_SEV_CRITICAL } cs_severity_t;
 
-typedef enum { CS_LED_OFF, CS_LED_BLUE, CS_LED_WHITE, CS_LED_GREEN, CS_LED_AMBER, CS_LED_RED } cs_led_color_t;
+// CS_LED_GREY (dim neutral, an unavailable source) is used by the top fields only.
+typedef enum {
+    CS_LED_OFF,
+    CS_LED_BLUE,
+    CS_LED_WHITE,
+    CS_LED_GREEN,
+    CS_LED_AMBER,
+    CS_LED_RED,
+    CS_LED_GREY
+} cs_led_color_t;
 typedef enum { CS_PAT_SOLID, CS_PAT_BREATHE, CS_PAT_PULSE, CS_PAT_SPIN } cs_led_pattern_t;
 
 typedef struct {
     cs_led_color_t color;
     cs_led_pattern_t pattern;
+    cs_led_color_t alt; // top fields only: second colour to alternate with, CS_LED_OFF = none
 } cs_led_t;
+
+// `leds.fields`, left to right as labelled on the lid (ADR 0010).
+typedef enum { CS_FIELD_OBSERVE, CS_FIELD_REPO, CS_FIELD_CODING, CS_FIELD_COUNT } cs_field_t;
 
 // `sources.<name>.status`. Anything but "ok" or "not_connected" (an error, an unknown value, or no
 // entry at all although the contract requires one) is CS_SOURCE_ERROR.
@@ -116,6 +129,9 @@ typedef struct {
     bool auto_merge_paused;
 
     cs_led_t leds[4]; // front, back, left, right
+    // false: an older cloud without `leds.fields`; the fields keep their neutral fallback.
+    bool fields_present;
+    cs_led_t fields[CS_FIELD_COUNT];
     struct {
         cs_source_t bluebox, github, dynatrace;
         bool dynatrace_present;

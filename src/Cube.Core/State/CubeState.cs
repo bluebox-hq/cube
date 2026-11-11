@@ -70,7 +70,30 @@ public enum LedPattern
 
 public sealed record Led(LedColor Color, LedPattern Pattern);
 
-public sealed record Leds(Led Front, Led Back, Led Left, Led Right);
+public sealed record Leds(Led Front, Led Back, Led Left, Led Right)
+{
+    /// <summary>The three top fields (ADR 0010); null (omitted) only in twins written before they existed.</summary>
+    public LedFields? Fields { get; init; }
+}
+
+/// <summary>Colours of a top field: the ring colours plus <c>grey</c>, the dim neutral glow of an unavailable source.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<FieldColor>))]
+public enum FieldColor
+{
+    [JsonStringEnumMemberName("blue")] Blue,
+    [JsonStringEnumMemberName("white")] White,
+    [JsonStringEnumMemberName("green")] Green,
+    [JsonStringEnumMemberName("amber")] Amber,
+    [JsonStringEnumMemberName("red")] Red,
+    [JsonStringEnumMemberName("grey")] Grey,
+    [JsonStringEnumMemberName("off")] Off,
+}
+
+/// <summary>One top field. With <paramref name="Alt"/> the field alternates between two colours (pattern <c>pulse</c>).</summary>
+public sealed record Field(FieldColor Color, LedPattern Pattern, FieldColor? Alt = null);
+
+/// <summary>Left to right as labelled on the lid: OBSERVE, REPO, CODING.</summary>
+public sealed record LedFields(Field Observe, Field Repo, Field Coding);
 
 [JsonConverter(typeof(JsonStringEnumConverter<SourceStatusKind>))]
 public enum SourceStatusKind

@@ -102,6 +102,17 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid 
 .msg.err{color:var(--bad)}.msg.ok{color:var(--ok)}
 .savebar{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
 .savebar .msg{margin:20px 0 0}
+input[type=color]{padding:4px;cursor:pointer}
+input[type=range]{min-height:36px;padding:0;border:0;background:none;accent-color:var(--blue);cursor:pointer}
+.rv{float:right;color:var(--muted);font-variant-numeric:tabular-nums}
+
+/* lights */
+.pal{display:grid;grid-template-columns:52px 1fr auto;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.pal:first-of-type{border-top:0;padding-top:0}
+.pal input{min-height:40px;height:40px}
+.pal b{display:block;font-weight:600;text-transform:capitalize}
+.pal span{color:var(--muted);font-size:13px}
+.pal .btn{margin:0;min-height:38px;padding:6px 16px;font-size:14px}
 
 /* firmware */
 .fwver{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:14px}
@@ -177,6 +188,7 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid 
   <nav id="tabs" aria-label="Sections" hidden>
     <button data-tab="status" aria-pressed="true">Status</button>
     <button data-tab="logs" aria-pressed="false">Logs</button>
+    <button data-tab="lights" aria-pressed="false">Lights</button>
     <button data-tab="settings" aria-pressed="false">Settings</button>
     <button id="logout">Sign out</button>
   </nav>
@@ -252,6 +264,52 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid 
   </div>
   <pre id="log" tabindex="0" aria-label="Cube log" aria-live="off"></pre>
   <div class="legend" aria-hidden="true"><span><i style="background:var(--text2)"></i>I info</span><span><i style="background:var(--warn)"></i>W warning</span><span><i style="background:var(--bad)"></i>E error</span></div>
+</section>
+
+<section id="lights" hidden>
+  <div class="grid">
+    <div class="stack">
+      <div class="card">
+        <h2>Try a colour</h2>
+        <label for="tcolor">Colour</label>
+        <input id="tcolor" type="color" value="#ff0000">
+        <label for="tlevel">Level <span class="rv" id="tlevelv">100 %</span></label>
+        <input id="tlevel" type="range" min="0" max="100" value="100">
+        <label for="ttarget">Show on</label>
+        <select id="ttarget">
+          <option value="all">All LEDs</option><option value="rings">Side rings</option><option value="left">Left ring</option><option value="right">Right ring</option>
+          <option value="fields">All top fields</option><option value="observe">OBSERVE field</option><option value="repo">REPO field</option><option value="coding">CODING field</option>
+        </select>
+        <p>Every change shows on the cube at once and is not saved. The LEDs go back to normal on Stop or a minute after the last change.</p>
+        <div class="savebar">
+          <button class="btn ghost" id="tstop" type="button">Stop preview</button>
+          <div class="msg" id="tmsg"></div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Brightness</h2>
+        <label for="ledmax">LED brightness <span class="rv" id="ledmaxv">-</span></label>
+        <input id="ledmax" type="range" min="5" max="60" step="1">
+        <label for="scrbri">Screen brightness <span class="rv" id="scrbriv">-</span></label>
+        <input id="scrbri" type="range" min="10" max="100" step="5">
+        <p>LED brightness caps every pattern (30 % by default). The sleep screen dims to 25 %, or less if the screen is set lower. Sliders show on the cube at once; Save keeps them.</p>
+        <div class="savebar">
+          <button class="btn" id="brisave" type="button">Save</button>
+          <div class="msg" id="brimsg"></div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>State colours</h2>
+      <div id="pal"></div>
+      <p>Show plays a colour with its usual pattern on the LEDs picked under "Show on". Save keeps the colours on the cube.</p>
+      <div class="savebar">
+        <button class="btn" id="palsave" type="button">Save</button>
+        <button class="btn ghost" id="palreset" type="button">Reset to defaults</button>
+        <div class="msg" id="palmsg"></div>
+      </div>
+    </div>
+  </div>
 </section>
 
 <section id="settings" hidden>
@@ -357,13 +415,13 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid 
 
 <script>
 const $ = (id) => document.getElementById(id);
-const views = ['setup', 'login', 'status', 'logs', 'settings'];
+const views = ['setup', 'login', 'status', 'logs', 'lights', 'settings'];
 let tab = 'status', logNext = 0, logPaused = false, timer = null;
 
-async function api(path, body) {
+async function api(path, body, method) {
   const opt = {headers: {'X-Cube': '1'}, credentials: 'same-origin'};
   if (body !== undefined) {
-    opt.method = 'POST';
+    opt.method = method || 'POST';
     opt.headers['Content-Type'] = 'application/json';
     opt.body = JSON.stringify(body);
   }
@@ -379,7 +437,7 @@ function say(id, text, ok) { const m = $(id); m.textContent = text; m.className 
 
 function show(name) {
   views.forEach((v) => { $(v).hidden = v !== name; });
-  $('tabs').hidden = $('hero').hidden = !['status', 'logs', 'settings'].includes(name);
+  $('tabs').hidden = $('hero').hidden = !['status', 'logs', 'lights', 'settings'].includes(name);
   document.querySelectorAll('#tabs [data-tab]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.tab === name));
 }
 
@@ -479,12 +537,18 @@ async function loadLogs() {
 function poll() {
   clearTimeout(timer);
   const run = tab === 'logs' ? () => Promise.all([loadLogs(), loadHero()]) :
-    tab === 'status' ? loadStatus : tab === 'settings' ? loadHero : null;
+    tab === 'status' ? loadStatus : tab === 'settings' || tab === 'lights' ? loadHero : null;
   if (!run) return;
   run().catch(() => {}).finally(() => { timer = setTimeout(poll, tab === 'logs' ? 2000 : 5000); });
 }
 
-function open(name) { tab = name; show(name); if (name === 'settings') { loadStatus().catch(() => {}); loadFirmware().catch(() => {}); } poll(); }
+function open(name) {
+  if (tab === 'lights' && name !== 'lights') stopPreview();
+  tab = name; show(name);
+  if (name === 'settings') { loadStatus().catch(() => {}); loadFirmware().catch(() => {}); }
+  if (name === 'lights') loadLights().catch((e) => say('palmsg', e.message));
+  poll();
+}
 
 async function start() {
   clearTimeout(timer);
@@ -635,6 +699,76 @@ async function saveFirmwareSettings() {
 }
 $('fwauto').addEventListener('change', saveFirmwareSettings);
 $('fwchannel').addEventListener('change', saveFirmwareSettings);
+
+// ---- lights (hw/leds.c): preview without saving, then save the palette and brightness
+const PAL = [['blue', 'Bluebox, boot, pairing', 'breathe'], ['white', 'Wi-Fi setup, waiting for the cloud', 'breathe'],
+  ['green', 'Merged, all good', 'pulse'], ['amber', 'Needs you, paused, cloud code', 'breathe'], ['red', 'Incident', 'breathe'],
+  ['grey', 'Top field: source not available', 'solid', 12], ['neutral', 'Side rings with nothing to show', 'solid', 12]];
+let pvTimer = null, pvBody = {}, previewing = false;
+
+function preview(part) {
+  Object.assign(pvBody, part);
+  clearTimeout(pvTimer);
+  pvTimer = setTimeout(() => {
+    const b = pvBody; pvBody = {}; previewing = true;
+    api('/api/leds/preview', b).then(() => say('tmsg', 'Showing on the cube.', true)).catch((e) => say('tmsg', e.message));
+  }, 100);
+}
+
+function stopPreview() {
+  clearTimeout(pvTimer); pvBody = {};
+  if (!previewing) return Promise.resolve();
+  previewing = false;
+  return api('/api/leds/preview/stop', {}).then(() => { $('tmsg').textContent = ''; }).catch(() => {});
+}
+
+function tryColour() { preview({rgb: $('tcolor').value, level: Number($('tlevel').value), target: $('ttarget').value, pattern: 'solid'}); }
+$('tcolor').addEventListener('input', tryColour);
+$('tlevel').addEventListener('input', () => { $('tlevelv').textContent = $('tlevel').value + ' %'; tryColour(); });
+$('ttarget').addEventListener('change', tryColour);
+$('tstop').addEventListener('click', () => { previewing = true; stopPreview(); });
+
+function briLabels() { $('ledmaxv').textContent = $('ledmax').value + ' %'; $('scrbriv').textContent = $('scrbri').value + ' %'; }
+$('ledmax').addEventListener('input', () => { briLabels(); preview({ledMax: Number($('ledmax').value)}); });
+$('scrbri').addEventListener('input', () => { briLabels(); preview({screen: Number($('scrbri').value)}); });
+$('brisave').addEventListener('click', async () => {
+  try { await api('/api/settings', {ledBrightness: Number($('ledmax').value), screenBrightness: Number($('scrbri').value)}); say('brimsg', 'Saved.', true); }
+  catch (e) { say('brimsg', e.message); }
+});
+
+function renderPalette(pal) {
+  const box = $('pal'); box.textContent = '';
+  PAL.forEach(([name, what, pattern, level]) => {
+    const r = document.createElement('div'); r.className = 'pal';
+    const c = document.createElement('input'); c.type = 'color'; c.id = 'pal-' + name; c.value = pal[name] || '#000000';
+    c.setAttribute('aria-label', name + ' colour');
+    const t = document.createElement('div'); t.innerHTML = '<b></b><span></span>';
+    t.firstChild.textContent = name; t.lastChild.textContent = what;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost'; b.textContent = 'Show';
+    const show = () => preview({rgb: c.value, level: level || 100, target: $('ttarget').value, pattern: pattern});
+    c.addEventListener('input', show); b.addEventListener('click', show);
+    r.append(c, t, b); box.append(r);
+  });
+}
+
+function palBody() { const p = {}; PAL.forEach(([n]) => { p[n] = $('pal-' + n).value; }); return p; }
+
+async function loadLights() {
+  const [p, s] = await Promise.all([api('/api/leds/palette'), api('/api/status')]);
+  renderPalette(p.palette); renderHero(s);
+  if (s.settings) { $('ledmax').value = s.settings.ledBrightness; $('scrbri').value = s.settings.screenBrightness; }
+  briLabels();
+}
+
+$('palsave').addEventListener('click', async () => {
+  try { renderPalette((await api('/api/leds/palette', {palette: palBody()}, 'PUT')).palette); previewing = false; say('palmsg', 'Saved.', true); }
+  catch (e) { say('palmsg', e.message); }
+});
+$('palreset').addEventListener('click', async () => {
+  if (!confirm('Go back to the default colours?')) return;
+  try { renderPalette((await api('/api/leds/palette', {reset: true}, 'PUT')).palette); previewing = false; say('palmsg', 'Default colours restored.', true); }
+  catch (e) { say('palmsg', e.message); }
+});
 
 start();
 </script>
