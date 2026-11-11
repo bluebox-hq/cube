@@ -1,0 +1,188 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="980" viewBox="0 0 1160 980" font-family="Helvetica, Arial, sans-serif">
+<title>Bluebox Cube: LED chain, variants 2a and 2b</title>
+<rect x="0" y="0" width="1160" height="980" fill="#ffffff"/>
+<text x="24" y="36" font-size="22" text-anchor="start" font-weight="bold" fill="#111111">Bluebox Cube: LED chain on IO16</text>
+<text x="24" y="60" font-size="13" text-anchor="start" font-weight="normal" fill="#444444">One WS2812B chain. All LEDs powered from the header 3V3 (AXP2101), not VBUS. No series resistor, capacitor or level shifter fitted.</text>
+<polyline points="24,84 58,84" fill="none" stroke="#c9a000" stroke-width="4"/>
+<text x="66" y="89" font-size="13" text-anchor="start" font-weight="normal" fill="#222222">data (yellow/green)</text>
+<polyline points="284,84 318,84" fill="none" stroke="#e05a00" stroke-width="4"/>
+<text x="326" y="89" font-size="13" text-anchor="start" font-weight="normal" fill="#222222">3V3 → 5V pads (red/orange)</text>
+<polyline points="544,84 578,84" fill="none" stroke="#111111" stroke-width="4"/>
+<text x="586" y="89" font-size="13" text-anchor="start" font-weight="normal" fill="#222222">GND (black/brown)</text>
+<polyline points="804,84 838,84" fill="none" stroke="#d62020" stroke-width="4"/>
+<text x="846" y="89" font-size="13" text-anchor="start" font-weight="normal" fill="#222222">VBUS from J1 (red/orange)</text>
+<rect x="16" y="110" width="1128" height="330" rx="10" fill="#ffffff" stroke="#999999" stroke-width="1.5"/>
+<text x="32" y="138" font-size="16" text-anchor="start" font-weight="bold" fill="#1f3a7a">Variant 2a: current build (three rings, owner 2026-11-11)</text>
+<text x="32" y="158" font-size="12" text-anchor="start" font-weight="normal" fill="#b00000">Firmware: CUBE_LED_TOP_RING=y → LED_COUNT 24 (the default on main is n, see ADR 0010)</text>
+<rect x="40" y="200" width="150" height="130" rx="8" fill="#f2f5fb" stroke="#1f3a7a" stroke-width="1.5"/>
+<text x="115" y="222" font-size="14" text-anchor="middle" font-weight="bold" fill="#1f3a7a">U1 header</text>
+<text x="52" y="250" font-size="13" text-anchor="start" font-weight="bold" fill="#222222">3 IO16</text>
+<text x="52" y="280" font-size="13" text-anchor="start" font-weight="bold" fill="#222222">6 3V3</text>
+<text x="52" y="310" font-size="13" text-anchor="start" font-weight="bold" fill="#222222">7 GND</text>
+<rect x="270" y="200" width="190" height="130" rx="8" fill="#eefaf1" stroke="#1d7a3a" stroke-width="1.5"/>
+<text x="365" y="220" font-size="13" text-anchor="middle" font-weight="bold" fill="#222222">RL left ring</text>
+<text x="365" y="238" font-size="11" text-anchor="middle" font-weight="normal" fill="#555555">WCMCU-2812B-8</text>
+<circle cx="365.0" cy="256.0" r="5" fill="#ffffff" stroke="#1d7a3a"/>
+<circle cx="383.4" cy="263.6" r="5" fill="#ffffff" stroke="#1d7a3a"/>
+<circle cx="391.0" cy="282.0" r="5" fill="#ffffff" stroke="#1d7a3a"/>
+<circle cx="383.4" cy="300.4" r="5" fill="#ffffff" stroke="#1d7a3a"/>
+<circle cx="365.0" cy="308.0" r="5" fill="#ffffff" stroke="#1d7a3a"/>
+<circle cx="346.6" cy="300.4" r="5" fill="#ffffff" stroke="#1d7a3a"/>
+<circle cx="339.0" cy="282.0" r="5" fill="#ffffff" stroke="#1d7a3a"/>
+<circle cx="346.6" cy="263.6" r="5" fill="#ffffff" stroke="#1d7a3a"/>
+<text x="365" y="287" font-size="12" text-anchor="middle" font-weight="bold" fill="#1d7a3a">0–7</text>
+<text x="276" y="250" font-size="11" text-anchor="start" font-weight="normal" fill="#555555">DI</text>
+<text x="276" y="280" font-size="11" text-anchor="start" font-weight="normal" fill="#555555">5V</text>
+<text x="276" y="310" font-size="11" text-anchor="start" font-weight="normal" fill="#555555">GND</text>
+<text x="454" y="250" font-size="11" text-anchor="end" font-weight="normal" fill="#555555">DO</text>
+<rect x="560" y="200" width="190" height="130" rx="8" fill="#eefaf1" stroke="#1d7a3a" stroke-width="1.5"/>
+<text x="655" y="220" font-size="13" text-anchor="middle" font-weight="bold" fill="#222222">RT top ring</text>
+<text x="655" y="238" font-size="11" text-anchor="middle" font-weight="normal" fill="#555555">WCMCU-2812B-8</text>
+<circle cx="655.0" cy="256.0" r="5" fill="#ffffff" stroke="#1d7a3a"/>
+<circle cx="673.4" cy="263.6" r="5" fill="#ffffff" stroke="#1d7a3a"/>
+<circle cx="681.0" cy="282.0" r="5" fill="#ffffff" stroke="#1d7a3a"/>
+<circle cx="673.4" cy="300.4" r="5" fill="#ffffff" stroke="#1d7a3a"/>
+<circle cx="655.0" cy="308.0" r="5" fill="#ffffff" stroke="#1d7a3a"/>
+<circle cx="636.6" cy="300.4" r="5" fill="#ffffff" stroke="#1d7a3a"/>
+<circle cx="629.0" cy="282.0" r="5" fill="#ffffff" stroke="#1d7a3a"/>
+<circle cx="636.6" cy="263.6" r="5" fill="#ffffff" stroke="#1d7a3a"/>
+<text x="655" y="287" font-size="12" text-anchor="middle" font-weight="bold" fill="#1d7a3a">8–15</text>
+<text x="566" y="250" font-size="11" text-anchor="start" font-weight="normal" fill="#555555">DI</text>
+<text x="566" y="280" font-size="11" text-anchor="start" font-weight="normal" fill="#555555">5V</text>
+<text x="566" y="310" font-size="11" text-anchor="start" font-weight="normal" fill="#555555">GND</text>
+<text x="744" y="250" font-size="11" text-anchor="end" font-weight="normal" fill="#555555">DO</text>
+<rect x="850" y="200" width="190" height="130" rx="8" fill="#eefaf1" stroke="#1d7a3a" stroke-width="1.5"/>
+<text x="945" y="220" font-size="13" text-anchor="middle" font-weight="bold" fill="#222222">RR right ring</text>
+<text x="945" y="238" font-size="11" text-anchor="middle" font-weight="normal" fill="#555555">WCMCU-2812B-8</text>
+<circle cx="945.0" cy="256.0" r="5" fill="#ffffff" stroke="#1d7a3a"/>
+<circle cx="963.4" cy="263.6" r="5" fill="#ffffff" stroke="#1d7a3a"/>
+<circle cx="971.0" cy="282.0" r="5" fill="#ffffff" stroke="#1d7a3a"/>
+<circle cx="963.4" cy="300.4" r="5" fill="#ffffff" stroke="#1d7a3a"/>
+<circle cx="945.0" cy="308.0" r="5" fill="#ffffff" stroke="#1d7a3a"/>
+<circle cx="926.6" cy="300.4" r="5" fill="#ffffff" stroke="#1d7a3a"/>
+<circle cx="919.0" cy="282.0" r="5" fill="#ffffff" stroke="#1d7a3a"/>
+<circle cx="926.6" cy="263.6" r="5" fill="#ffffff" stroke="#1d7a3a"/>
+<text x="945" y="287" font-size="12" text-anchor="middle" font-weight="bold" fill="#1d7a3a">16–23</text>
+<text x="856" y="250" font-size="11" text-anchor="start" font-weight="normal" fill="#555555">DI</text>
+<text x="856" y="280" font-size="11" text-anchor="start" font-weight="normal" fill="#555555">5V</text>
+<text x="856" y="310" font-size="11" text-anchor="start" font-weight="normal" fill="#555555">GND</text>
+<text x="1034" y="250" font-size="11" text-anchor="end" font-weight="normal" fill="#555555">DO</text>
+<polyline points="190,246 230.0,246 230.0,246 270,246" fill="none" stroke="#c9a000" stroke-width="3"/>
+<polyline points="190,276 230.0,276 230.0,276 270,276" fill="none" stroke="#e05a00" stroke-width="3"/>
+<polyline points="190,306 230.0,306 230.0,306 270,306" fill="none" stroke="#111111" stroke-width="3"/>
+<polyline points="460,246 510.0,246 510.0,246 560,246" fill="none" stroke="#c9a000" stroke-width="3"/>
+<polyline points="460,276 510.0,276 510.0,276 560,276" fill="none" stroke="#e05a00" stroke-width="3"/>
+<polyline points="460,306 510.0,306 510.0,306 560,306" fill="none" stroke="#111111" stroke-width="3"/>
+<polyline points="750,246 800.0,246 800.0,246 850,246" fill="none" stroke="#c9a000" stroke-width="3"/>
+<polyline points="750,276 800.0,276 800.0,276 850,276" fill="none" stroke="#e05a00" stroke-width="3"/>
+<polyline points="750,306 800.0,306 800.0,306 850,306" fill="none" stroke="#111111" stroke-width="3"/>
+<text x="470" y="350" font-size="11" text-anchor="middle" font-weight="normal" fill="#555555">soldered, ~12 cm;</text>
+<text x="470" y="364" font-size="11" text-anchor="middle" font-weight="normal" fill="#555555">two wires on one 5V/GND joint</text>
+<text x="755" y="350" font-size="11" text-anchor="middle" font-weight="normal" fill="#555555">F-M Dupont pair</text>
+<text x="755" y="364" font-size="11" text-anchor="middle" font-weight="normal" fill="#555555">(the A ⇄ B joint in v3)</text>
+<text x="1094" y="250" font-size="11" text-anchor="middle" font-weight="normal" fill="#555555">DO: not</text>
+<text x="1094" y="264" font-size="11" text-anchor="middle" font-weight="normal" fill="#555555">connected</text>
+<text x="1094" y="300" font-size="11" text-anchor="middle" font-weight="normal" fill="#555555">RR.GND also</text>
+<text x="1094" y="314" font-size="11" text-anchor="middle" font-weight="normal" fill="#555555">takes J1 −</text>
+<text x="32" y="420" font-size="12" text-anchor="start" font-weight="normal" fill="#333333">Data flows RL → RT → RR. Ring positions in the v4.2 print: left wall, loose in the top, right wall.</text>
+<rect x="16" y="460" width="1128" height="500" rx="10" fill="#ffffff" stroke="#999999" stroke-width="1.5"/>
+<text x="32" y="488" font-size="16" text-anchor="start" font-weight="bold" fill="#1f3a7a">Variant 2b: v4.2 target (two side rings + 9-LED top strip), designed 2026-11-09/10, NOT wired yet</text>
+<text x="32" y="508" font-size="12" text-anchor="start" font-weight="normal" fill="#1d7a3a">Firmware default on main since PR #61 (ADR 0010): CUBE_LED_TOP_RING=n, fields offset 16, DIN at CODING → LED_COUNT 25</text>
+<rect x="40" y="550" width="150" height="130" rx="8" fill="#f2f5fb" stroke="#1f3a7a" stroke-width="1.5"/>
+<text x="115" y="572" font-size="14" text-anchor="middle" font-weight="bold" fill="#1f3a7a">U1 header</text>
+<text x="52" y="600" font-size="13" text-anchor="start" font-weight="bold" fill="#222222">3 IO16</text>
+<text x="52" y="630" font-size="13" text-anchor="start" font-weight="bold" fill="#222222">6 3V3</text>
+<text x="52" y="660" font-size="13" text-anchor="start" font-weight="bold" fill="#222222">7 GND</text>
+<rect x="270" y="550" width="190" height="130" rx="8" fill="#eefaf1" stroke="#1d7a3a" stroke-width="1.5"/>
+<text x="365" y="570" font-size="13" text-anchor="middle" font-weight="bold" fill="#222222">RL left ring</text>
+<text x="365" y="588" font-size="11" text-anchor="middle" font-weight="normal" fill="#555555">WCMCU-2812B-8</text>
+<circle cx="365.0" cy="606.0" r="5" fill="#ffffff" stroke="#1d7a3a"/>
+<circle cx="383.4" cy="613.6" r="5" fill="#ffffff" stroke="#1d7a3a"/>
+<circle cx="391.0" cy="632.0" r="5" fill="#ffffff" stroke="#1d7a3a"/>
+<circle cx="383.4" cy="650.4" r="5" fill="#ffffff" stroke="#1d7a3a"/>
+<circle cx="365.0" cy="658.0" r="5" fill="#ffffff" stroke="#1d7a3a"/>
+<circle cx="346.6" cy="650.4" r="5" fill="#ffffff" stroke="#1d7a3a"/>
+<circle cx="339.0" cy="632.0" r="5" fill="#ffffff" stroke="#1d7a3a"/>
+<circle cx="346.6" cy="613.6" r="5" fill="#ffffff" stroke="#1d7a3a"/>
+<text x="365" y="637" font-size="12" text-anchor="middle" font-weight="bold" fill="#1d7a3a">0–7</text>
+<text x="276" y="600" font-size="11" text-anchor="start" font-weight="normal" fill="#555555">DI</text>
+<text x="276" y="630" font-size="11" text-anchor="start" font-weight="normal" fill="#555555">5V</text>
+<text x="276" y="660" font-size="11" text-anchor="start" font-weight="normal" fill="#555555">GND</text>
+<text x="454" y="600" font-size="11" text-anchor="end" font-weight="normal" fill="#555555">DO</text>
+<rect x="560" y="550" width="190" height="130" rx="8" fill="#eefaf1" stroke="#1d7a3a" stroke-width="1.5"/>
+<text x="655" y="570" font-size="13" text-anchor="middle" font-weight="bold" fill="#222222">RR right ring</text>
+<text x="655" y="588" font-size="11" text-anchor="middle" font-weight="normal" fill="#555555">WCMCU-2812B-8</text>
+<circle cx="655.0" cy="606.0" r="5" fill="#ffffff" stroke="#1d7a3a"/>
+<circle cx="673.4" cy="613.6" r="5" fill="#ffffff" stroke="#1d7a3a"/>
+<circle cx="681.0" cy="632.0" r="5" fill="#ffffff" stroke="#1d7a3a"/>
+<circle cx="673.4" cy="650.4" r="5" fill="#ffffff" stroke="#1d7a3a"/>
+<circle cx="655.0" cy="658.0" r="5" fill="#ffffff" stroke="#1d7a3a"/>
+<circle cx="636.6" cy="650.4" r="5" fill="#ffffff" stroke="#1d7a3a"/>
+<circle cx="629.0" cy="632.0" r="5" fill="#ffffff" stroke="#1d7a3a"/>
+<circle cx="636.6" cy="613.6" r="5" fill="#ffffff" stroke="#1d7a3a"/>
+<text x="655" y="637" font-size="12" text-anchor="middle" font-weight="bold" fill="#1d7a3a">8–15</text>
+<text x="566" y="600" font-size="11" text-anchor="start" font-weight="normal" fill="#555555">DI</text>
+<text x="566" y="630" font-size="11" text-anchor="start" font-weight="normal" fill="#555555">5V</text>
+<text x="566" y="660" font-size="11" text-anchor="start" font-weight="normal" fill="#555555">GND</text>
+<text x="744" y="600" font-size="11" text-anchor="end" font-weight="normal" fill="#555555">DO</text>
+<polyline points="190,596 230.0,596 230.0,596 270,596" fill="none" stroke="#c9a000" stroke-width="3"/>
+<polyline points="190,626 230.0,626 230.0,626 270,626" fill="none" stroke="#e05a00" stroke-width="3"/>
+<polyline points="190,656 230.0,656 230.0,656 270,656" fill="none" stroke="#111111" stroke-width="3"/>
+<polyline points="460,596 510.0,596 510.0,596 560,596" fill="none" stroke="#c9a000" stroke-width="3"/>
+<polyline points="460,626 510.0,626 510.0,626 560,626" fill="none" stroke="#e05a00" stroke-width="3"/>
+<polyline points="460,656 510.0,656 510.0,656 560,656" fill="none" stroke="#111111" stroke-width="3"/>
+<text x="465" y="700" font-size="11" text-anchor="middle" font-weight="normal" fill="#555555">was RL → RT → RR:</text>
+<text x="465" y="714" font-size="11" text-anchor="middle" font-weight="normal" fill="#555555">top ring removed, 3 joints</text>
+<rect x="840" y="560" width="110" height="110" rx="4" fill="#f7f7f7" stroke="#555555" stroke-width="1.5"/>
+<text x="895" y="580" font-size="12" text-anchor="middle" font-weight="bold" fill="#222222">Duponts</text>
+<text x="850" y="602" font-size="11" text-anchor="start" font-weight="normal" fill="#222222">D1 data</text>
+<text x="850" y="622" font-size="11" text-anchor="start" font-weight="normal" fill="#222222">D2 3V3</text>
+<text x="850" y="642" font-size="11" text-anchor="start" font-weight="normal" fill="#222222">D3 GND</text>
+<text x="850" y="662" font-size="11" text-anchor="start" font-weight="normal" fill="#222222">D4 VBUS</text>
+<polyline points="750,596 810,596 810,596 840,596" fill="none" stroke="#c9a000" stroke-width="3"/>
+<polyline points="750,626 810,626 810,626 840,626" fill="none" stroke="#e05a00" stroke-width="3"/>
+<polyline points="750,656 810,656 810,656 840,656" fill="none" stroke="#111111" stroke-width="3"/>
+<rect x="260" y="790" width="740" height="60" rx="4" fill="#f4fff6" stroke="#1d7a3a" stroke-width="1.5"/>
+<rect x="946.0" y="806" width="28" height="28" fill="#ffffff" stroke="#1d7a3a"/>
+<text x="960.0" y="825" font-size="12" text-anchor="middle" font-weight="bold" fill="#1d7a3a">16</text>
+<rect x="863.5" y="806" width="28" height="28" fill="#ffffff" stroke="#1d7a3a"/>
+<text x="877.5" y="825" font-size="12" text-anchor="middle" font-weight="bold" fill="#1d7a3a">17</text>
+<rect x="781.0" y="806" width="28" height="28" fill="#ffffff" stroke="#1d7a3a"/>
+<text x="795.0" y="825" font-size="12" text-anchor="middle" font-weight="bold" fill="#1d7a3a">18</text>
+<rect x="698.5" y="806" width="28" height="28" fill="#ffffff" stroke="#1d7a3a"/>
+<text x="712.5" y="825" font-size="12" text-anchor="middle" font-weight="bold" fill="#1d7a3a">19</text>
+<rect x="616.0" y="806" width="28" height="28" fill="#ffffff" stroke="#1d7a3a"/>
+<text x="630.0" y="825" font-size="12" text-anchor="middle" font-weight="bold" fill="#1d7a3a">20</text>
+<rect x="533.5" y="806" width="28" height="28" fill="#ffffff" stroke="#1d7a3a"/>
+<text x="547.5" y="825" font-size="12" text-anchor="middle" font-weight="bold" fill="#1d7a3a">21</text>
+<rect x="451.0" y="806" width="28" height="28" fill="#ffffff" stroke="#1d7a3a"/>
+<text x="465.0" y="825" font-size="12" text-anchor="middle" font-weight="bold" fill="#1d7a3a">22</text>
+<rect x="368.5" y="806" width="28" height="28" fill="#ffffff" stroke="#1d7a3a"/>
+<text x="382.5" y="825" font-size="12" text-anchor="middle" font-weight="bold" fill="#1d7a3a">23</text>
+<rect x="286.0" y="806" width="28" height="28" fill="#ffffff" stroke="#1d7a3a"/>
+<text x="300.0" y="825" font-size="12" text-anchor="middle" font-weight="bold" fill="#1d7a3a">24</text>
+<rect x="775.0" y="774" width="205.0" height="12" fill="none" stroke="#1d7a3a"/>
+<text x="877.5" y="874" font-size="13" text-anchor="middle" font-weight="bold" fill="#1d7a3a">CODING 16–18</text>
+<rect x="527.5" y="774" width="205.0" height="12" fill="none" stroke="#1d7a3a"/>
+<text x="630.0" y="874" font-size="13" text-anchor="middle" font-weight="bold" fill="#1d7a3a">REPO 19–21</text>
+<rect x="280.0" y="774" width="205.0" height="12" fill="none" stroke="#1d7a3a"/>
+<text x="382.5" y="874" font-size="13" text-anchor="middle" font-weight="bold" fill="#1d7a3a">OBSERVE 22–24</text>
+<text x="260" y="764" font-size="13" text-anchor="start" font-weight="bold" fill="#222222">ST: WS2812B 144 LED/m, 9 LEDs uncut, ~62.5 mm, pads +5V · DIN · GND</text>
+<defs><marker id="a" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L10,4 L0,8 z" fill="#1d7a3a"/></marker></defs>
+<line x1="940" y1="890" x2="320" y2="890" stroke="#1d7a3a" stroke-width="2" marker-end="url(#a)"/>
+<text x="630.0" y="908" font-size="12" text-anchor="middle" font-weight="normal" fill="#1d7a3a">data runs right → left; DIN end at +x (right, under CODING)</text>
+<polyline points="950,596 1040,596 1040,810 1000,810" fill="none" stroke="#c9a000" stroke-width="3"/>
+<polyline points="950,626 1054,626 1054,820 1000,820" fill="none" stroke="#e05a00" stroke-width="3"/>
+<polyline points="950,656 1068,656 1068,830 1000,830" fill="none" stroke="#111111" stroke-width="3"/>
+<text x="1095" y="720" font-size="11" text-anchor="middle" font-weight="normal" fill="#555555">DIN</text>
+<text x="1095" y="734" font-size="11" text-anchor="middle" font-weight="normal" fill="#555555">+5V</text>
+<text x="1095" y="748" font-size="11" text-anchor="middle" font-weight="normal" fill="#555555">GND</text>
+<rect x="40" y="740" width="180" height="64" rx="8" fill="#fff0f0" stroke="#b00000" stroke-width="1.5"/>
+<text x="130" y="764" font-size="12" text-anchor="middle" font-weight="bold" fill="#222222">J1 USB-C panel socket</text>
+<text x="130" y="782" font-size="11" text-anchor="middle" font-weight="normal" fill="#555555">in part C's back wall</text>
+<text x="130" y="798" font-size="10" text-anchor="middle" font-weight="normal" fill="#555555">− spliced into strip GND (C side)</text>
+<polyline points="220,756 250,756 250,735 895,735 895,670" fill="none" stroke="#d62020" stroke-width="3"/>
+<text x="600" y="729" font-size="11" text-anchor="start" font-weight="normal" fill="#d62020">J1 + → D4 → header 8 VBUS</text>
+<text x="32" y="930" font-size="11" text-anchor="start" font-weight="normal" fill="#b00000">WS2813 (4 pads, BIN): conflicting advice (bridge BIN to GND vs leave it insulated) - check the strip's datasheet before soldering; never BIN to 3V3. WS2813 is 12 mm wide vs the 10.6 mm channel.</text>
+<text x="32" y="948" font-size="11" text-anchor="start" font-weight="normal" fill="#5a4500">Optional if the strip flickers (not fitted): 330 Ω in series with DIN, 100 µF / 6.3 V across +5V/GND. Drawn from the build notes; verify against the board before soldering.</text>
+</svg>
