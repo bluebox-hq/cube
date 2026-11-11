@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Sen</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#5B6178}a:hover{color:#8B90A0}
+@keyframes cloud-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+@keyframes z-rise{0%{opacity:0;transform:translate(0,14px) scale(.85)}20%{opacity:1}75%{opacity:1}100%{opacity:0;transform:translate(14px,-22px) scale(1.05)}}
+@keyframes breathe{0%,100%{opacity:.55}50%{opacity:1}}
+.cloud{animation:cloud-bob 6s ease-in-out infinite}
+.z{opacity:0;animation:z-rise 4.5s ease-in-out infinite}
+.z1{animation-delay:0s}.z2{animation-delay:1.5s}.z3{animation-delay:3s}
+.quiet{animation:breathe 6s ease-in-out infinite}
+@media (prefers-reduced-motion: reduce){.cloud,.z,.quiet{animation:none;opacity:1}}
+</style>
+</helmet>
+<div style="width: 466px; height: 466px; border-radius: 50%; background: #000000; position: relative; overflow: hidden; font-family: Montserrat, sans-serif">
+  <div style="position: absolute; left: {{dx}}px; top: {{dy}}px; width: 466px; height: 466px">
+    <svg class="cloud" width="200" height="130" viewBox="0 0 200 130" aria-hidden="true" style="position: absolute; left: 118px; top: 170px"><path d="M52 112h104a38 38 0 0 0 4-75.8A52 52 0 0 0 60 30 41 41 0 0 0 52 112z" fill="none" stroke="#3A4466" stroke-width="5" stroke-linejoin="round"></path></svg>
+    <div class="z z1" style="position: absolute; left: 262px; top: 96px; font-size: 48px; font-weight: 700; color: #4A5578">Z</div>
+    <div class="z z2" style="position: absolute; left: 302px; top: 70px; font-size: 32px; font-weight: 700; color: #3A4466">z</div>
+    <div class="z z3" style="position: absolute; left: 330px; top: 50px; font-size: 24px; font-weight: 700; color: #2A3350">z</div>
+    <div class="quiet" style="position: absolute; left: 0; right: 0; top: 320px; text-align: center; font-size: 24px; color: #4A5578">all quiet</div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"shift":{"editor":"int","default":0,"min":-20,"max":20},"$preview":{"width":466,"height":466}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const s = this.props.shift ?? 0;
+    return { dx: s, dy: Math.round(s / 2) };
+  }
+}
+</script>
+</body>
+</html>

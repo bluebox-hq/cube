@@ -2,6 +2,8 @@
 
 The source of truth is the design project (Claude Design, private). Exports here are what agents and contributors build against.
 
+**Current design system** (contexts by colour, all screens, web panel, sleep clock, enclosure top): [`system/`](system/README.md). The files below are the earlier v2 exports.
+
 | File | What |
 | --- | --- |
 | `screens-v2.png` | All cube screens at 466×466: boot, Bluebox carousel, GitHub, global states, first boot (Wi-Fi → pairing → optional Dynatrace) |
