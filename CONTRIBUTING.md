@@ -23,7 +23,7 @@ Breaking changes to the state contract use `feat(contracts)!:` and need an ADR.
 
 ## Releases
 
-Automated with release-please from commit messages. Maintainers merge the release PR; the tag triggers the release workflow. See `.claude/skills/release`.
+The release manager workflow (`.github/workflows/release-manager.yml`) decides after each green CI run on `main` and calls `release.yml`; maintainers can also run `release.yml` by hand. See `.claude/skills/release`.
 
 ## Code of conduct
 
