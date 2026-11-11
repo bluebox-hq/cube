@@ -8,6 +8,7 @@
 #include "esp_log.h"
 #include "esp_system.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/idf_additions.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 
@@ -163,7 +164,8 @@ static void play_task(void *arg)
     int16_t *mono = heap_caps_malloc(TOTAL * sizeof(int16_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     float *ring =
         heap_caps_calloc((size_t)(ECHO_S * RATE), sizeof(float), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-    int16_t *stereo = heap_caps_malloc(CHUNK * 2 * sizeof(int16_t), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    // PSRAM too: the codec write copies it into its own DMA buffers, and internal RAM is short.
+    int16_t *stereo = heap_caps_malloc(CHUNK * 2 * sizeof(int16_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (!mono || !ring || !stereo) {
         ESP_LOGW(TAG, "no memory; sound skipped");
     } else {
@@ -186,7 +188,7 @@ static void play_task(void *arg)
     heap_caps_free(ring);
     heap_caps_free(stereo);
     xSemaphoreGive(s_busy);
-    vTaskDelete(NULL);
+    vTaskDeleteWithCaps(NULL); // created WithCaps (PSRAM stack)
 }
 
 void sound_play_boot(sound_level_t level)
@@ -204,8 +206,10 @@ void sound_play_boot(sound_level_t level)
     if (xSemaphoreTake(s_busy, 0) != pdTRUE) {
         return; // already playing
     }
-    if (xTaskCreatePinnedToCore(play_task, "sound", 4096, (void *)(intptr_t)VOLUME[level], TASK_PRIORITY,
-            NULL, TASK_CORE) != pdPASS) {
+    // Stack in PSRAM: the task only renders and writes to the codec, never touches flash.
+    if (xTaskCreatePinnedToCoreWithCaps(play_task, "sound", 4096, (void *)(intptr_t)VOLUME[level],
+            TASK_PRIORITY, NULL, TASK_CORE, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS) {
+        ESP_LOGW(TAG, "no memory for the sound task; sound skipped");
         xSemaphoreGive(s_busy);
     }
 }

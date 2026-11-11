@@ -1029,7 +1029,16 @@ void app_main(void)
     ESP_ERROR_CHECK(app_config_init());
     ota_boot_check(); // before anything that could crash a new image: counts its boots, may roll back
     ESP_ERROR_CHECK(bsp_i2c_init());
-    lv_display_t *disp = bsp_display_start();
+    // bsp_display_start() with one change: the LVGL task's 8 KB stack goes to PSRAM. Internal RAM is
+    // short (the IoT Hub client's task needs an internal stack), and the LVGL task never touches flash.
+    bsp_display_cfg_t disp_cfg = {
+        .lv_adapter_cfg = ESP_LV_ADAPTER_DEFAULT_CONFIG(),
+        .rotation = ESP_LV_ADAPTER_ROTATE_0,
+        .tear_avoid_mode = ESP_LV_ADAPTER_TEAR_AVOID_MODE_NONE,
+        .touch_flags = {.swap_xy = 0, .mirror_x = 1, .mirror_y = 1},
+    };
+    disp_cfg.lv_adapter_cfg.stack_in_psram = true;
+    lv_display_t *disp = bsp_display_start_with_config(&disp_cfg);
     ui_rotate_display(disp, app_config_get()->display_rotation);
     apply_screen_brightness();
     sound_init();
