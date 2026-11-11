@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Tryby i przejścia</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F4FD6}a:hover{color:#0033C8}
+</style>
+</helmet>
+<div style="width: 2104px; height: 560px; box-sizing: border-box; padding: 56px 64px; background: #F4F5F8; font-family: Inter, sans-serif; color: #141413; display: flex; flex-direction: column; gap: 40px">
+  <div style="display: flex; align-items: stretch; gap: 0">
+    <div style="flex: 1; background: #FFFFFF; border: 2px solid #141413; border-radius: 14px; padding: 24px; display: flex; flex-direction: column; gap: 10px">
+      <div style="font-size: 26px; font-weight: 700">W ręce</div>
+      <div style="font-size: 17px; color: #4A4D57; line-height: 1.5">Przesuwasz palcem. Kolor tła mówi, w którym kontekście jesteś. Ekrany bez danych są pominięte.</div>
+    </div>
+    <div style="width: 220px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 6px; padding: 0 12px">
+      <div style="font-size: 15px; font-weight: 600; text-align: center">odłożona, nieruchoma 10 s</div>
+      <div style="width: 100%; height: 3px; background: #141413; position: relative"><div style="position: absolute; right: -2px; top: -7px; width: 0; height: 0; border-left: 14px solid #141413; border-top: 8px solid transparent; border-bottom: 8px solid transparent"></div></div>
+      <div style="font-size: 15px; color: #4A4D57; text-align: center">karuzela włączona w panelu</div>
+    </div>
+    <div style="flex: 1; background: #FFFFFF; border: 2px solid #2E7BFF; border-radius: 14px; padding: 24px; display: flex; flex-direction: column; gap: 10px">
+      <div style="font-size: 26px; font-weight: 700">Karuzela</div>
+      <div style="font-size: 17px; color: #4A4D57; line-height: 1.5">Co 8 s następny ekran, animowane przejście. Łuk na krawędzi odlicza czas. „Claude czeka na Ciebie” wskakuje od razu na początek kolejki.</div>
+    </div>
+    <div style="width: 220px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 6px; padding: 0 12px">
+      <div style="font-size: 15px; font-weight: 600; text-align: center">15 min bez zmian w danych</div>
+      <div style="width: 100%; height: 3px; background: #141413; position: relative"><div style="position: absolute; right: -2px; top: -7px; width: 0; height: 0; border-left: 14px solid #141413; border-top: 8px solid transparent; border-bottom: 8px solid transparent"></div></div>
+      <div style="font-size: 15px; color: #4A4D57; text-align: center">liczone od ostatniej zmiany twina</div>
+    </div>
+    <div style="flex: 1; background: #141413; color: #F4F5F8; border-radius: 14px; padding: 24px; display: flex; flex-direction: column; gap: 10px">
+      <div style="font-size: 26px; font-weight: 700">Sen</div>
+      <div style="font-size: 17px; color: #C9CDD6; line-height: 1.5">Czarne tło, chmurka i zzz, jasność około 10 %. Grafika przesuwa się o kilka pikseli co minutę, żeby AMOLED się nie wypalał.</div>
+    </div>
+  </div>
+  <div style="display: flex; gap: 24px">
+    <div style="flex: 1; border: 2px dashed #9A9DA6; border-radius: 14px; padding: 20px 24px; display: flex; flex-direction: column; gap: 8px">
+      <div style="font-size: 18px; font-weight: 700">Wybudzenie → prosto na właściwy ekran</div>
+      <div style="font-size: 16px; color: #4A4D57; line-height: 1.5">Podniesienie (akcelerometr) → ekran startowy, tryb „w ręce”. Nowe zdarzenie (Claude czeka, review do zrobienia, nowe dochodzenie, incydent) → ekran tego zdarzenia, potem karuzela.</div>
+    </div>
+    <div style="flex: 1; border: 2px dashed #9A9DA6; border-radius: 14px; padding: 20px 24px; display: flex; flex-direction: column; gap: 8px">
+      <div style="font-size: 18px; font-weight: 700">Co liczy się jako „coś się dzieje”</div>
+      <div style="font-size: 16px; color: #4A4D57; line-height: 1.5">Zmiana liczby rzeczy, które czekają na Ciebie, albo nowy element na liście. Zwykłe odświeżenie liczników (req/min, wykres 30 dni) kostki nie budzi.</div>
+    </div>
+    <div style="flex: 1; border: 2px dashed #9A9DA6; border-radius: 14px; padding: 20px 24px; display: flex; flex-direction: column; gap: 8px">
+      <div style="font-size: 18px; font-weight: 700">Karuzela wyłączona</div>
+      <div style="font-size: 16px; color: #4A4D57; line-height: 1.5">Odłożona kostka zostaje na ostatnim ekranie; sen po 15 min działa tak samo.</div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":2104,"height":560}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

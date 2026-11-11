@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Nothing yet — waiting for signals</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#8FB0FF}a:hover{color:#BFD2FF}
+@keyframes ping{0%{transform:scale(.15);opacity:.9}70%{opacity:.25}100%{transform:scale(1);opacity:0}}
+@keyframes core{0%,100%{transform:scale(1)}50%{transform:scale(1.18)}}
+@keyframes dot{0%,20%{opacity:.2}40%{opacity:1}100%{opacity:.2}}
+@keyframes src{0%,100%{opacity:.35}50%{opacity:1}}
+.wave{position:absolute;left:133px;top:58px;width:200px;height:200px;border-radius:50%;border:3px solid #2E7BFF;box-sizing:border-box;opacity:0;animation:ping 3s cubic-bezier(.2,.6,.3,1) infinite}
+.w2{animation-delay:1s}.w3{animation-delay:2s}
+.core{animation:core 3s ease-in-out infinite;transform-origin:50% 50%}
+.d{animation:dot 1.5s ease-in-out infinite}.d2{animation-delay:.25s}.d3{animation-delay:.5s}
+.s{animation:src 3s ease-in-out infinite}.s2{animation-delay:1s}.s3{animation-delay:2s}
+@media (prefers-reduced-motion: reduce){.wave,.core,.d,.s{animation:none;opacity:1}}
+</style>
+</helmet>
+<div style="width: 466px; height: 466px; border-radius: 50%; background: #000020; position: relative; overflow: hidden; font-family: Montserrat, sans-serif; color: #EEF0F5">
+  <div class="wave"></div>
+  <div class="wave w2"></div>
+  <div class="wave w3"></div>
+  <svg class="core" width="44" height="44" viewBox="0 0 44 44" aria-hidden="true" style="position: absolute; left: 211px; top: 136px"><rect x="8" y="8" width="28" height="28" rx="6" fill="#0B1440" stroke="#73A8FF" stroke-width="3"></rect><circle cx="22" cy="22" r="4" fill="#73A8FF"></circle></svg>
+  <div style="position: absolute; left: 0; right: 0; top: 274px; text-align: center; font-size: 32px; font-weight: 700">Nothing yet</div>
+  <div style="position: absolute; left: 0; right: 0; top: 318px; text-align: center; font-size: 24px; color: #AEB3C2">Waiting for signals<span class="d">.</span><span class="d d2">.</span><span class="d d3">.</span></div>
+  <div style="position: absolute; left: 0; right: 0; top: 372px; display: flex; justify-content: center; gap: 22px; font-size: 24px; color: #AEB3C2">
+    <span class="s" style="display: inline-flex; align-items: center; gap: 8px"><span style="width: 12px; height: 12px; border-radius: 6px; background: #2E7BFF"></span>BB</span>
+    <span class="s s2" style="display: inline-flex; align-items: center; gap: 8px"><span style="width: 12px; height: 12px; border-radius: 6px; background: #C9CDD6"></span>GH</span>
+    <span class="s s3" style="display: inline-flex; align-items: center; gap: 8px"><span style="width: 12px; height: 12px; border-radius: 6px; background: #E8692A"></span>AI</span>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":466,"height":466}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

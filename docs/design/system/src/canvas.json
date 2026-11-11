@@ -1,0 +1,248 @@
+{
+  "v": 3,
+  "attachments": {},
+  "boards": {
+    "Carousel.dc.html": {
+      "h": 466,
+      "radius": 233,
+      "title": "Karuzela — kostka odłożona",
+      "w": 466,
+      "x": 1092,
+      "y": 900
+    },
+    "ClaudeDeep.dc.html": {
+      "h": 466,
+      "radius": 233,
+      "title": "Claude — B: ciemny pomarańcz (rekomendacja)",
+      "w": 466,
+      "x": 1638,
+      "y": 0
+    },
+    "ClaudeFull.dc.html": {
+      "h": 466,
+      "radius": 233,
+      "title": "Claude — A: pełny pomarańcz",
+      "w": 466,
+      "x": 1092,
+      "y": 0
+    },
+    "Flow.dc.html": {
+      "h": 560,
+      "title": "Tryby i przejścia",
+      "w": 2104,
+      "x": 0,
+      "y": 1880
+    },
+    "GitHub.dc.html": {
+      "h": 466,
+      "radius": 233,
+      "title": "GitHub — czerń",
+      "w": 466,
+      "x": 546,
+      "y": 0
+    },
+    "Main.dc.html": {
+      "h": 466,
+      "radius": 233,
+      "title": "Bluebox — granat",
+      "w": 466,
+      "x": 0,
+      "y": 0
+    },
+    "Panel.dc.html": {
+      "h": 640,
+      "title": "Panel web — ustawienia",
+      "w": 520,
+      "x": 2184,
+      "y": 900
+    },
+    "Sleep.dc.html": {
+      "h": 466,
+      "radius": 233,
+      "title": "Sen — po 15 min ciszy",
+      "w": 466,
+      "x": 1638,
+      "y": 900
+    },
+    "Swipe.dc.html": {
+      "h": 466,
+      "title": "Przewijanie między kontekstami",
+      "w": 1012,
+      "x": 0,
+      "y": 900
+    },
+    "GitHubIssues.dc.html": {
+      "x": 2184,
+      "y": 0,
+      "w": 466,
+      "h": 466,
+      "radius": 233,
+      "title": "GitHub — issues: bugi i zadania"
+    },
+    "Waiting.dc.html": {
+      "x": 2784,
+      "y": 900,
+      "w": 466,
+      "h": 466,
+      "radius": 233,
+      "title": "Nothing yet — czekamy na sygnały"
+    },
+    "PanelStatus.dc.html": {
+      "x": 0,
+      "y": 2960,
+      "w": 1280,
+      "h": 860,
+      "title": "Panel — Status",
+      "expand": "fill"
+    },
+    "PanelSettings.dc.html": {
+      "x": 1360,
+      "y": 2960,
+      "w": 1280,
+      "h": 1640,
+      "title": "Panel — Settings + Firmware",
+      "expand": "fill"
+    },
+    "PanelLogs.dc.html": {
+      "x": 2720,
+      "y": 2960,
+      "w": 1280,
+      "h": 1000,
+      "title": "Panel — Logs",
+      "expand": "fill"
+    },
+    "PanelSignIn.dc.html": {
+      "x": 4080,
+      "y": 2960,
+      "w": 1280,
+      "h": 820,
+      "title": "Panel — Sign in",
+      "expand": "fill"
+    },
+    "PanelPhone.dc.html": {
+      "x": 5440,
+      "y": 2960,
+      "w": 390,
+      "h": 844,
+      "title": "Panel — Status on phone"
+    },
+    "SleepClockA.dc.html": {
+      "x": 3330,
+      "y": 900,
+      "w": 466,
+      "h": 466,
+      "radius": 233,
+      "title": "Sen v2 — A: zegar, tęcza na cyfrach (rekomendacja)"
+    },
+    "SleepClockB.dc.html": {
+      "x": 3876,
+      "y": 900,
+      "w": 466,
+      "h": 466,
+      "radius": 233,
+      "title": "Sen v2 — B: zegar, tęczowy pierścień"
+    }
+  },
+  "createdOnFiles": {
+    "at": "2026-11-09T20:00:00Z",
+    "v": 1
+  },
+  "designSystems": [],
+  "launch": {
+    "view": "canvas"
+  },
+  "noteOrder": [
+    "t1",
+    "t2",
+    "t3",
+    "s1",
+    "s2",
+    "t4",
+    "s3",
+    "s4"
+  ],
+  "notes": {
+    "s1": {
+      "fill": "orange",
+      "text": "A vs B: pełny pomarańcz to ~3:1 kontrastu z białym tekstem, gasi bursztynowy stan „needs you” i świeci całą matrycą AMOLED (prąd, ciepło, wypalanie). B trzyma tło ciemne, a kolor niesie pierścień na krawędzi i nagłówek.",
+      "w": 360,
+      "x": 2730,
+      "y": 0
+    },
+    "s2": {
+      "fill": "gray",
+      "text": "GitHub na czystej czerni wygląda jak wygaszony ekran. Dlatego każdy kontekst ma cienki pierścień na krawędzi: niebieski, szary, pomarańczowy.",
+      "w": 360,
+      "x": 2730,
+      "y": 300
+    },
+    "t1": {
+      "kind": "title1",
+      "maxW": 2650,
+      "text": "Kolor tła = kontekst",
+      "w": 240,
+      "x": 0,
+      "y": -300
+    },
+    "t2": {
+      "kind": "title1",
+      "maxW": 5000,
+      "text": "Karuzela i sen",
+      "w": 240,
+      "x": 0,
+      "y": 640
+    },
+    "t3": {
+      "kind": "title1",
+      "maxW": 2104,
+      "text": "Tryby i przejścia",
+      "w": 240,
+      "x": 0,
+      "y": 1620
+    },
+    "t4": {
+      "kind": "title1",
+      "maxW": 5830,
+      "text": "Panel www",
+      "w": 240,
+      "x": 0,
+      "y": 2700
+    },
+    "s3": {
+      "x": 4422,
+      "y": 900,
+      "w": 440,
+      "fill": "blue",
+      "text": "Sen v2 — zegar ambientowy (spec)\nUkład (466 px, wszystko w SAFE_W 360): dzień tygodnia po angielsku 32 px Medium #C9CDD6 (y 114) · godzina HH:MM 24 h, 96 px Montserrat Bold, własny font tylko z „0-9:-” (y 150) · data „10 November” 28 px #A4AABB (y 260) · wiersz liczników 32 px na y 328: logo Bluebox / znak GitHub / robot, ikony 32 px, odstęp 36.\nData: „10 November” — kolejność dzień-miesiąc jak u nas, pełna nazwa bez skrótów, najdłuższa („30 September”) ma ~210 px.\nLiczniki: Bluebox = investigations.total, GitHub = history.prsOpen (gdy brak: liczba prs), agenci = agents.waiting. >0: #EEF0F5 (waiting >0 bursztyn #F5C451), 0: „0” w #7A8094. Źródło z błędem / niepodłączone: ikona i „-” w #5B6178. Agenci bez źródła (sekcja MISSING): pozycja znika, dwie pozostałe się centrują. Brak czasu z SNTP: „--:--” szare, bez dnia i daty.\nAnimacja: odcień cyfr (A) albo pierścienia 5 px (B) krąży po kole barw w 90 s, stała jasność OKLCH L 0.80 C 0.10 (pierścień L 0.62 C 0.12), więc niebieski nie gaśnie. Firmware: tabela 36 kolorów, krok co 2,5 s, przekolorowanie jednej etykiety.\nWypalanie: cały układ przesuwa się o kilka px raz na minutę (8 pozycji w zakresie ±6 px, pętla 8 min), razem z odświeżeniem minuty. Tło czyste #000, brak dużych jasnych pól.\nPodgląd: tweak „dim” symuluje jasność 25 %, „demo” przyspiesza animację ×10, „scenario” pokazuje zera, brak źródła i brak czasu."
+    },
+    "s4": {
+      "x": 4422,
+      "y": 1500,
+      "w": 440,
+      "fill": "gray",
+      "text": "A vs B: w A kolor niesie godzina, która i tak zmienia się co minutę, a pierścień nie świeci na krawędzi godzinami. W B pierścień stoi na tych samych pikselach (przesunięcie układu go nie rusza, bo zostałby ucięty), więc wypala się szybciej i odwraca uwagę od godziny. Rekomendacja: A."
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "GitHub.dc.html",
+    "GitHubIssues.dc.html",
+    "ClaudeFull.dc.html",
+    "ClaudeDeep.dc.html",
+    "Swipe.dc.html",
+    "Carousel.dc.html",
+    "Sleep.dc.html",
+    "Panel.dc.html",
+    "Waiting.dc.html",
+    "Flow.dc.html",
+    "PanelStatus.dc.html",
+    "PanelSettings.dc.html",
+    "PanelLogs.dc.html",
+    "PanelSignIn.dc.html",
+    "PanelPhone.dc.html",
+    "SleepClockA.dc.html",
+    "SleepClockB.dc.html"
+  ],
+  "pages": [],
+  "title": "Kostka — konteksty kolorem, karuzela, sen"
+}
