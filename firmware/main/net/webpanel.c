@@ -20,6 +20,7 @@
 #include "hw/motion.h"
 #include "hw/sound.h"
 #include "ui/rotate.h"
+#include "net/cloud.h"
 #include "net/logbuf.h"
 #include "net/wifi.h"
 #include "ui/ui.h"
@@ -389,6 +390,12 @@ static esp_err_t status_get(httpd_req_t *req)
     cJSON_AddStringToObject(o, "deviceId", cfg->registration_id);
     cJSON_AddStringToObject(o, "hub", cfg->assigned_hub);
     cJSON_AddStringToObject(o, "cloud", cfg->cloud_url);
+    char base[160];
+    if (cloud_base_url(base, sizeof(base)) && strlen(base) + sizeof("/api/pair") <= sizeof(base)) {
+        // The cloud's pairing page (behind the owner's sign-in): Claude Code token, pairing, Bluebox setup.
+        strcat(base, "/api/pair");
+        cJSON_AddStringToObject(o, "pairingPage", base);
+    }
     cJSON_AddNumberToObject(o, "rotation", cfg->display_rotation);
     cJSON_AddNumberToObject(o, "autoRotate", cfg->auto_rotate);
     cJSON_AddBoolToObject(o, "uprightLearned", cfg->rotation_ref >= 0);
