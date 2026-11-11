@@ -26,7 +26,7 @@ idf_component_register(
         "ui/rotate.c"
         "ui/liveness.c"
         "ui/voice_screen.c"
-        "ui/font_clock_96.c"
+        "ui/font_clock_112.c"
         "ui/ui.c"
     INCLUDE_DIRS "."
     EMBED_TXTFILES
@@ -53,4 +53,4 @@ idf_component_register(
         driver)
 
 # Generated font (see its header): it includes "lvgl.h" the simple way only with this definition.
-set_source_files_properties("ui/font_clock_96.c" PROPERTIES COMPILE_DEFINITIONS LV_LVGL_H_INCLUDE_SIMPLE)
+set_source_files_properties("ui/font_clock_112.c" PROPERTIES COMPILE_DEFINITIONS LV_LVGL_H_INCLUDE_SIMPLE)
