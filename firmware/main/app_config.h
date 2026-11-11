@@ -17,6 +17,10 @@
 #define APP_CFG_SCREEN_DEFAULT 80
 #define APP_CFG_SCREEN_MIN 10
 #define APP_CFG_SCREEN_MAX 100
+// The owner's name for the start-up greeting: up to 16 characters of printable ASCII and Polish letters
+// (what the greeting font has), UTF-8.
+#define APP_CFG_NAME_CHARS 16
+#define APP_CFG_NAME 40
 
 typedef struct {
     char wifi_ssid[33];
@@ -44,6 +48,7 @@ typedef struct {
     int led_max; // LED brightness cap, percent of full scale: APP_CFG_LED_MAX_MIN..MAX, 30 by default
     int screen_brightness; // awake screen, percent: APP_CFG_SCREEN_MIN..100, 80 by default; the sleep
                            // screen uses SLEEP_BRIGHTNESS (ui.h), never more than this
+    char owner_name[APP_CFG_NAME]; // "Hi, <name>!" at start-up; "" = "Hi there!"
 } app_config_t;
 
 #define APP_CFG_CAROUSEL_DEFAULT 1
@@ -53,6 +58,9 @@ typedef struct {
 #define APP_CFG_TALK_ON_PICKUP_DEFAULT 1
 bool app_config_valid_carousel_s(int seconds);
 bool app_config_valid_sleep_min(int minutes);
+// Trims `name` (leading and trailing spaces) into `out` and checks it: at most APP_CFG_NAME_CHARS
+// characters, each printable ASCII or a Polish letter. "" is valid (no name).
+bool app_config_clean_owner_name(const char *name, char out[APP_CFG_NAME]);
 
 esp_err_t app_config_init(void);
 const app_config_t *app_config_get(void);
@@ -83,6 +91,9 @@ esp_err_t app_config_set_carousel_s(int seconds);
 esp_err_t app_config_set_sleep_min(int minutes);
 esp_err_t app_config_set_wake_on_event(int on);
 esp_err_t app_config_set_talk_on_pickup(int on);
+// Stores the owner's name (app_config_clean_owner_name first; ESP_ERR_INVALID_ARG if it fails).
+// Flash write: call it from the web panel or setup page task, never from the LVGL task.
+esp_err_t app_config_set_owner_name(const char *name);
 // LED colours and brightness, screen brightness (web panel). Each only stores; the caller applies it.
 extern const uint8_t app_config_led_palette_default[APP_CFG_LED_COLORS][3];
 esp_err_t app_config_set_led_palette(const uint8_t palette[APP_CFG_LED_COLORS][3]);

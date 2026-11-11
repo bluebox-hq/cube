@@ -55,6 +55,51 @@ bool app_config_valid_sleep_min(int minutes)
     return minutes == 0 || minutes == 5 || minutes == 15 || minutes == 30;
 }
 
+// The Polish letters the greeting font adds to the built-in Montserrat (ui/font_greet_48.c), as UTF-8.
+static const char *const NAME_EXTRA[] = {"\xC4\x84", "\xC4\x85", "\xC4\x86", "\xC4\x87", "\xC4\x98",
+    "\xC4\x99", "\xC5\x81", "\xC5\x82", "\xC5\x83", "\xC5\x84", "\xC3\x93", "\xC3\xB3", "\xC5\x9A",
+    "\xC5\x9B", "\xC5\xB9", "\xC5\xBA", "\xC5\xBB", "\xC5\xBC"};
+
+bool app_config_clean_owner_name(const char *name, char out[APP_CFG_NAME])
+{
+    out[0] = '\0';
+    if (!name) {
+        return true;
+    }
+    while (*name == ' ') {
+        name++;
+    }
+    size_t len = strlen(name);
+    while (len && name[len - 1] == ' ') {
+        len--;
+    }
+    if (len >= APP_CFG_NAME) {
+        return false;
+    }
+    int chars = 0;
+    for (size_t i = 0; i < len; chars++) {
+        unsigned char c = (unsigned char)name[i];
+        if (c >= 0x20 && c < 0x7F) {
+            i++;
+            continue;
+        }
+        bool known = false;
+        for (size_t k = 0; k < sizeof(NAME_EXTRA) / sizeof(NAME_EXTRA[0]) && !known; k++) {
+            known = i + 1 < len && !strncmp(name + i, NAME_EXTRA[k], 2);
+        }
+        if (!known) {
+            return false;
+        }
+        i += 2;
+    }
+    if (chars > APP_CFG_NAME_CHARS) {
+        return false;
+    }
+    memcpy(out, name, len);
+    out[len] = '\0';
+    return true;
+}
+
 static void load_str(nvs_handle_t h, const char *key, char *dst, size_t cap)
 {
     size_t len = cap;
@@ -152,6 +197,7 @@ esp_err_t app_config_init(void)
     load_str(h, "pair", s_cfg.pairing_url, sizeof(s_cfg.pairing_url));
     load_str(h, "cloud", s_cfg.cloud_url, sizeof(s_cfg.cloud_url));
     load_str(h, "panelpw", s_cfg.panel_pw, sizeof(s_cfg.panel_pw));
+    load_str(h, "ownername", s_cfg.owner_name, sizeof(s_cfg.owner_name));
     uint8_t rot;
     if (nvs_get_u8(h, "rot", &rot) == ESP_OK && rot <= 3) {
         s_cfg.display_rotation = rot;
@@ -519,5 +565,18 @@ esp_err_t app_config_erase(void)
     s_cfg.auto_rotate = 1;
     s_cfg.rotation_ref = -1;
     screen_defaults();
+    return err;
+}
+
+esp_err_t app_config_set_owner_name(const char *name)
+{
+    char clean[APP_CFG_NAME];
+    if (!app_config_clean_owner_name(name, clean)) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    esp_err_t err = save_str("ownername", clean);
+    if (err == ESP_OK) {
+        memcpy(s_cfg.owner_name, clean, sizeof(clean));
+    }
     return err;
 }

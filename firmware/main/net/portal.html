@@ -31,6 +31,9 @@ details{margin-top:18px;color:#8B90A0;font-size:14px}summary{cursor:pointer;padd
   <input id="other" placeholder="Network name" maxlength="32" style="display:none;margin-top:8px" autocomplete="off">
   <label for="pass">Wi-Fi password</label>
   <input id="pass" name="pass" type="password" maxlength="64" autocomplete="current-password">
+  <label for="owner">Your name (optional)</label>
+  <input id="owner" name="owner" maxlength="16" autocomplete="given-name" placeholder="Hi there!">
+  <p>The cube says hi with it at every start. Up to 16 characters; Polish letters work.</p>
 
   <div class="card" id="idcard"></div>
   <details id="manual">
@@ -75,6 +78,7 @@ function idState() {
 idState();
 fetch('/info').then(r => r.json()).then(i => {
   saved = i; idState();
+  if (i.owner && !$('owner').value) $('owner').value = i.owner;
   if (i.note) $('note').textContent = i.note;
 }).catch(() => {});
 ['scope','regid','key','cloud'].forEach(i => $(i).addEventListener('input', idState));

@@ -61,7 +61,7 @@ Managed components are resolved from the ESP Component Registry (`main/idf_compo
 
 ## First boot
 
-1. No Wi-Fi saved → the cube opens `Bluebox-Cube-XXXX` and shows a QR code to join it. The setup page (`net/portal.html`, `http://192.168.4.1/`) lists the networks the cube scanned; pick one and type its password. Nothing else. If the cube cannot join within 45 s it reopens the setup page and says why.
+1. No Wi-Fi saved → the cube opens `Bluebox-Cube-XXXX` and shows a QR code to join it. The setup page (`net/portal.html`, `http://192.168.4.1/`) lists the networks the cube scanned; pick one and type its password, and optionally **Your name** for the greeting (below). Nothing else. If the cube cannot join within 45 s it reopens the setup page and says why.
 2. Wi-Fi → SNTP → if the cube has no cloud address, it shows a keyboard for the **cloud code**: three characters that `scripts/deploy.sh` printed, meaning `https://bbcube-<code>.azurewebsites.net`. If that cloud does not answer three times the cube forgets the code and asks again.
 3. **Self-registration**: the cube makes its own id (`cube-<mac>`) and a random 32-byte key, kept in NVS, and calls `POST <cloud>/api/devices/hello` (`net/cloud.c`). The cloud keeps the key in Key Vault and answers with a pairing code.
 4. The screen shows the pairing code and a QR to `<cloud>/api/pair?code=…`. On the phone (normal internet) sign in, enter the Bluebox token and the GitHub installation, Pair. The cloud creates the device in IoT Hub with the cube's key; the next hello returns the hub and the cube connects over MQTT.
@@ -70,6 +70,22 @@ Managed components are resolved from the ESP Component Registry (`main/idf_compo
 `<cloud>` is `CONFIG_CUBE_CLOUD_URL` (release builds take the repository variable `CUBE_CLOUD_URL`), the code typed on the cube, or the "Cloud code" field under Advanced on the setup page. All three accept the code, a host name or a full URL. A manual DPS identity (Advanced, or the QR from `scripts/cube-setup-qr.sh`) still works and skips self-registration.
 
 Holding BOOT for 5 s erases Wi-Fi and identity.
+
+## Start-up
+
+Every start (power-on, restart, after an update) shows a greeting and a short checklist on the navy Bluebox background (`screen_boot`, driven by `ui_boot_*` from `main.c`): **"Hi, <name>!"**, or "Hi there!" without a name, and one row per step, appearing as the step starts, with a small spinner while it runs and a green check mark once done:
+
+| Step | Running | Done |
+| --- | --- | --- |
+| display and hardware | Waking up | Awake |
+| Wi-Fi | Connecting to Wi-Fi | Connected to `<SSID>` |
+| SNTP | Checking the time | Time checked |
+| cloud hello / DPS / IoT Hub | Reaching the control plane in Azure | Connected to Azure |
+| first twin | Catching up on your signals | Got your signals |
+
+Then "All caught up. Let's build." for 1.5 s (`UI_BOOT_FINAL_MS`) and the live screens. Nothing else waits: a fast start goes through the list as fast as the cube does. A step that has to retry turns amber with a plain line, e.g. "I can't reach Wi-Fi "x" yet - retrying", "The time server isn't answering yet - trying again", "Azure isn't answering yet - trying again in 10 s"; the technical reason goes to the log. The setup QR, the cloud-code keyboard and the pairing screens are unchanged; after them the checklist comes back where it was. The "Admin panel" address still shows at the bottom once Wi-Fi is up.
+
+The name is set under **Your name** on the setup page or in the web panel (**Settings → Screen**; NVS key `ownername`, from the next start). Up to 16 characters: printable ASCII and the Polish letters. The built-in Montserrat has ASCII only, so the greeting uses `ui/font_greet_48.c` and `ui/font_greet_32.c` (generated, the 18 Polish letters only, about 15 KB of flash together, falling back to the built-in sizes for the rest; their headers have the command). A name too wide for 48 px at the top of the circle is shown at 32 px.
 
 ## Navigation
 

@@ -99,12 +99,19 @@ extern const theme_ctx_t THEME_CTX_AGENT;
 // Generated (ui/font_clock_112.c): Montserrat Bold 112 px, only "0123456789:-", for the sleep clock.
 LV_FONT_DECLARE(font_clock_112)
 #define F_CLOCK (&font_clock_112)
+// Generated (ui/font_greet_48.c, ui/font_greet_32.c): only the Polish letters (Ą Ć Ę Ł Ń Ó Ś Ź Ż and lower
+// case) in Montserrat Medium, falling back to the built-in 48 and 32 px for everything else. For the
+// owner's name in the start-up greeting.
+LV_FONT_DECLARE(font_greet_48)
+LV_FONT_DECLARE(font_greet_32)
 
 // ---- type scale -------------------------------------------------------------------------
 #define T_HERO F_48 // the one number or word of the screen
 #define T_TITLE F_32 // a single headline (detail screens)
 #define T_PRIMARY F_28 // the item the screen is about
 #define T_BODY F_24 // everything else; the floor
+#define T_HERO_PL (&font_greet_48) // T_HERO and T_TITLE with Polish letters (the owner's name)
+#define T_TITLE_PL (&font_greet_32)
 
 // ---- layout grid (y of the top edge) -----------------------------------------------------
 // Content stays inside the middle band: about 80 % of the diameter at mid height and less near

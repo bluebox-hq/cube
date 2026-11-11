@@ -80,6 +80,16 @@ static int s_pair_seconds;
 static char s_status[96];
 static char s_cloud_code[4];
 
+// Start-up checklist (screen_boot). The boot screen stays up for UI_BOOT_FINAL_MS after the last line
+// even when the phase is already LIVE (s_boot_hold).
+static boot_view_t s_boot = {.state = {BOOT_ROW_ACTIVE}, .text = {"Waking up"}};
+static bool s_boot_built; // the screen on display is the boot screen
+static bool s_boot_hold;
+static const char *const BOOT_ACTIVE_TEXT[BOOT_ROWS] = {"Waking up", "Connecting to Wi-Fi",
+    "Checking the time", "Reaching the control plane in Azure", "Catching up on your signals"};
+static const char *const BOOT_DONE_TEXT[BOOT_ROWS] = {
+    "Awake", NULL, "Time checked", "Connected to Azure", "Got your signals"};
+
 static screen_t s_scr; // current content screen
 static lv_obj_t *s_overlay; // offline / paused overlay above the content
 static char s_screen_id[24] = "boot";
@@ -529,22 +539,30 @@ static void on_gesture(lv_event_t *e)
 
 // ------------------------------------------------------------------ rendering
 
+// The start-up greeting covers booting, connecting, a live phase before the first twin, and the last
+// line's moment after it.
+static bool boot_on_screen(void)
+{
+    return s_boot_hold || s_phase == UI_PHASE_BOOT || s_phase == UI_PHASE_CONNECTING ||
+        (s_phase == UI_PHASE_LIVE && !s_have_state);
+}
+
 static screen_t build_content(lv_obj_t *parent)
 {
     time_t now = time(NULL);
+    s_boot_built = false;
+    if (boot_on_screen()) {
+        set_screen_id(s_phase == UI_PHASE_BOOT ? "boot" : "connecting");
+        s_boot_built = true;
+        return screen_boot(parent, &s_boot);
+    }
     switch (s_phase) {
-    case UI_PHASE_BOOT:
-        set_screen_id("boot");
-        return screen_boot(parent);
     case UI_PHASE_SETUP_WIFI:
         set_screen_id("setup_wifi");
         return screen_setup_wifi(parent, s_ap_ssid, on_demo_button);
     case UI_PHASE_CLOUD_CODE:
         set_screen_id("cloud_code");
         return screen_cloud_code(parent, s_cloud_code, s_status, on_code_key);
-    case UI_PHASE_CONNECTING:
-        set_screen_id("connecting");
-        return screen_connecting(parent, s_status);
     case UI_PHASE_PAIRING:
         set_screen_id("pairing");
         return screen_pairing(parent, s_pair_url, s_pair_code, s_pair_seconds);
@@ -553,10 +571,6 @@ static screen_t build_content(lv_obj_t *parent)
         return screen_paired(parent, s_have_state ? &s_state : NULL, s_wifi_ssid, s_device_id);
     default:
         break;
-    }
-    if (!s_have_state) {
-        set_screen_id("connecting");
-        return screen_connecting(parent, "waiting for the first state...");
     }
     if (s_asleep) {
         set_screen_id("sleep");
@@ -699,6 +713,10 @@ static void render(int slide)
     if (s_progress) {
         lv_anim_delete(s_progress, NULL); // it goes with its screen; its callback must not fire later
         s_progress = NULL;
+    }
+    if (s_boot_built && boot_on_screen()) {
+        screen_boot_update(&s_boot); // the same screen: no rebuild, the spinner keeps turning
+        return;
     }
     lv_obj_t *old = s_scr.root;
     s_holding = false;
@@ -1276,8 +1294,13 @@ void ui_set_phase(ui_phase_t phase)
         if (phase == UI_PHASE_LIVE) {
             s_detail = DETAIL_NONE;
         }
-        render(phase == UI_PHASE_BOOT ? 0 : 1);
-        render_overlay();
+        if (s_boot_built && boot_on_screen()) {
+            // Booting -> connecting, or live before the first twin: the same screen goes on.
+            set_screen_id(phase == UI_PHASE_BOOT ? "boot" : "connecting");
+        } else {
+            render(phase == UI_PHASE_BOOT ? 0 : 1);
+            render_overlay();
+        }
     }
     unlock();
 }
@@ -1654,5 +1677,121 @@ void ui_set_identity(const char *wifi_ssid, const char *device_id)
     lock();
     strlcpy(s_wifi_ssid, wifi_ssid ? wifi_ssid : "", sizeof(s_wifi_ssid));
     strlcpy(s_device_id, device_id ? device_id : "", sizeof(s_device_id));
+    unlock();
+}
+
+// ------------------------------------------------------------------ start-up checklist
+
+static void boot_set(int i, boot_row_state_t st, const char *text)
+{
+    s_boot.state[i] = st;
+    if (!text && st == BOOT_ROW_DONE && i == UI_BOOT_WIFI) {
+        if (s_wifi_ssid[0]) {
+            snprintf(s_boot.text[i], sizeof(s_boot.text[i]), "Connected to %s", s_wifi_ssid);
+        } else {
+            strlcpy(s_boot.text[i], "Connected to Wi-Fi", sizeof(s_boot.text[i]));
+        }
+        return;
+    }
+    if (!text) {
+        text = st == BOOT_ROW_DONE ? BOOT_DONE_TEXT[i] : BOOT_ACTIVE_TEXT[i];
+    }
+    strlcpy(s_boot.text[i], text, sizeof(s_boot.text[i]));
+}
+
+static void boot_show(void)
+{
+    if (s_boot_built) {
+        screen_boot_update(&s_boot);
+    }
+}
+
+// Earlier steps done, `step` running (or retrying with `problem`), later ones not started.
+static void boot_at(ui_boot_step_t step, const char *problem)
+{
+    if ((int)step < 0 || (int)step >= BOOT_ROWS) {
+        return;
+    }
+    lock();
+    if (!s_boot.finished) {
+        for (int i = 0; i < BOOT_ROWS; i++) {
+            if (i < (int)step) {
+                if (s_boot.state[i] != BOOT_ROW_DONE) {
+                    boot_set(i, BOOT_ROW_DONE, NULL);
+                }
+            } else if (i == (int)step) {
+                boot_set(i, problem ? BOOT_ROW_PROBLEM : BOOT_ROW_ACTIVE, problem);
+            } else {
+                s_boot.state[i] = BOOT_ROW_HIDDEN;
+            }
+        }
+        boot_show();
+    }
+    unlock();
+}
+
+void ui_set_owner_name(const char *name)
+{
+    lock();
+    strlcpy(s_boot.name, name ? name : "", sizeof(s_boot.name));
+    boot_show();
+    unlock();
+}
+
+void ui_boot_step(ui_boot_step_t step)
+{
+    boot_at(step, NULL);
+}
+
+void ui_boot_problem(ui_boot_step_t step, const char *text)
+{
+    boot_at(step,
+        text && text[0] ? text : BOOT_ACTIVE_TEXT[(int)step < 0 || (int)step >= BOOT_ROWS ? 0 : (int)step]);
+}
+
+void ui_boot_done(ui_boot_step_t step)
+{
+    if ((int)step < 0 || (int)step >= BOOT_ROWS) {
+        return;
+    }
+    lock();
+    if (!s_boot.finished) {
+        for (int i = 0; i <= (int)step; i++) {
+            if (s_boot.state[i] != BOOT_ROW_DONE) {
+                boot_set(i, BOOT_ROW_DONE, NULL);
+            }
+        }
+        boot_show();
+    }
+    unlock();
+}
+
+static void boot_hold_over(lv_timer_t *t)
+{
+    (void)t; // a one-shot timer: LVGL deletes it after this call
+    s_boot_hold = false;
+    if (s_boot_built && !boot_on_screen()) {
+        render(1);
+        render_overlay();
+    }
+}
+
+void ui_boot_finish(void)
+{
+    lock();
+    if (!s_boot.finished) {
+        for (int i = 0; i < BOOT_ROWS; i++) {
+            if (s_boot.state[i] != BOOT_ROW_DONE) {
+                boot_set(i, BOOT_ROW_DONE, NULL);
+            }
+        }
+        s_boot.finished = true;
+        if (s_boot_built) {
+            screen_boot_update(&s_boot);
+            s_boot_hold = true; // the next phase waits for the timer
+            lv_timer_t *t = lv_timer_create(boot_hold_over, UI_BOOT_FINAL_MS, NULL);
+            lv_timer_set_repeat_count(t, 1);
+        }
+    }
     unlock();
 }

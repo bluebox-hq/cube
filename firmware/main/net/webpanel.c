@@ -402,6 +402,7 @@ static esp_err_t status_get(httpd_req_t *req)
         cJSON_AddBoolToObject(set, "talkOnPickup", cfg->talk_on_pickup != 0);
         cJSON_AddNumberToObject(set, "ledBrightness", cfg->led_max);
         cJSON_AddNumberToObject(set, "screenBrightness", cfg->screen_brightness);
+        cJSON_AddStringToObject(set, "ownerName", cfg->owner_name);
     }
     if (s_status_fn) {
         s_status_fn(o);
@@ -513,6 +514,14 @@ static esp_err_t settings_post(httpd_req_t *req)
         cJSON_Delete(in);
         return send_error(req, "400 Bad Request", "screenBrightness must be 10 to 100");
     }
+    // The owner's name greets at the next start-up ("Hi, <name>!"); "" = "Hi there!".
+    const cJSON *owner = cJSON_GetObjectItemCaseSensitive(in, "ownerName");
+    char owner_name[APP_CFG_NAME];
+    if (owner && (!cJSON_IsString(owner) || !app_config_clean_owner_name(owner->valuestring, owner_name))) {
+        cJSON_Delete(in);
+        return send_error(req, "400 Bad Request",
+            "ownerName: up to 16 letters (Polish ones too), digits, spaces or punctuation");
+    }
     // Rotation applies at once, without a restart. Setting it also marks the cube's current pose as
     // upright for auto-rotation (if the screen is standing), so set it while the cube stands.
     // Everything is saved first and the screen asked to turn last: ui_set_rotation() only leaves a
@@ -567,6 +576,11 @@ static esp_err_t settings_post(httpd_req_t *req)
         saved = app_config_set_talk_on_pickup(cJSON_IsTrue(talk) ? 1 : 0); // read at the next pick-up
         pickup_changed = saved == ESP_OK;
     }
+    bool name_changed = false;
+    if (saved == ESP_OK && owner && strcmp(owner_name, cfg->owner_name) != 0) {
+        saved = app_config_set_owner_name(owner_name); // this HTTP task, never the LVGL task (flash)
+        name_changed = saved == ESP_OK;
+    }
     // Brightness applies at once; saving also ends a value being tried with the preview.
     bool light_changed = false;
     if (saved == ESP_OK && led) {
@@ -616,7 +630,8 @@ static esp_err_t settings_post(httpd_req_t *req)
     cJSON *o = cJSON_CreateObject();
     cJSON_AddBoolToObject(o, "restart", changed);
     cJSON_AddBoolToObject(o, "saved",
-        changed || sound_changed || rotation_changed || screen_changed || pickup_changed || light_changed);
+        changed || sound_changed || rotation_changed || screen_changed || pickup_changed || light_changed ||
+            name_changed);
     esp_err_t err = send_json(req, "200 OK", o);
     if (changed) {
         ESP_LOGI(TAG, "settings saved");

@@ -129,38 +129,184 @@ static void step_header(lv_obj_t *root, const char *text)
 
 // ---------------------------------------------------------------- phase screens
 
-static void boot_scale(void *var, int32_t v)
+// Start-up greeting and checklist (README "Start-up"): "Hi, <name>!" and one row per step, each
+// appearing as its step starts: a small spinner while it runs (amber with a humane line while it
+// retries), a check mark once done. The rows are updated in place by screen_boot_update(); only the
+// row that changes is touched, so the one spinner is all that moves.
+#define BOOT_GREET_Y 62
+#define BOOT_GREET_W 300 // the circle is about 316 px wide at the top of the greeting
+#define BOOT_LIST_Y 140
+#define BOOT_ROW_GAP 7
+#define BOOT_ICON 18 // spinner and check mark; small so the longest step line still fits in SAFE_W
+#define BOOT_ICON_GAP 4
+#define BOOT_TEXT_W (SAFE_W - BOOT_ICON - BOOT_ICON_GAP)
+#define BOOT_FADE_MS 300
+
+static struct {
+    lv_obj_t *root;
+    lv_obj_t *greet;
+    lv_obj_t *list;
+    lv_obj_t *row[BOOT_ROWS];
+    lv_obj_t *slot[BOOT_ROWS]; // holds the spinner or the check mark
+    lv_obj_t *label[BOOT_ROWS];
+    lv_obj_t *final;
+    boot_row_state_t shown[BOOT_ROWS];
+    bool building; // screen_boot: what is already there appears at once
+} s_boot;
+
+static void boot_deleted(lv_event_t *e)
 {
-    lv_obj_set_style_transform_scale(var, v, 0);
+    (void)e;
+    memset(&s_boot, 0, sizeof(s_boot));
 }
 
-screen_t screen_boot(lv_obj_t *parent)
+static void boot_greeting(const char *name)
+{
+    char text[BOOT_NAME + 8];
+    if (name && name[0]) {
+        snprintf(text, sizeof(text), "Hi, %s!", name);
+    } else {
+        strlcpy(text, "Hi there!", sizeof(text));
+    }
+    // T_HERO when it fits the top of the circle, else T_TITLE (a long name), cut with "..." past that.
+    const lv_font_t *font = T_HERO_PL;
+    lv_point_t size;
+    lv_text_get_size(&size, text, font, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    if (size.x > BOOT_GREET_W) {
+        font = T_TITLE_PL;
+    }
+    lv_obj_set_style_text_font(s_boot.greet, font, 0);
+    lv_label_set_text(s_boot.greet, text);
+    int y = BOOT_GREET_Y;
+    if (font != T_HERO_PL) {
+        y += (lv_font_get_line_height(T_HERO_PL) - lv_font_get_line_height(font)) / 2;
+    }
+    lv_obj_set_y(s_boot.greet, y);
+}
+
+static const lv_point_precise_t BOOT_CHECK[] = {{2, 9}, {7, 14}, {16, 4}};
+
+static void boot_icon(int i, boot_row_state_t st)
+{
+    lv_obj_clean(s_boot.slot[i]);
+    if (st == BOOT_ROW_DONE) {
+        lv_obj_t *ok = lv_line_create(s_boot.slot[i]);
+        lv_line_set_points(ok, BOOT_CHECK, 3);
+        lv_obj_set_style_line_width(ok, 3, 0);
+        lv_obj_set_style_line_rounded(ok, true, 0);
+        lv_obj_set_style_line_color(ok, C(C_GREEN), 0);
+        lv_obj_center(ok);
+    } else {
+        lv_obj_t *sp = widget_spinner(s_boot.slot[i], BOOT_ICON, st == BOOT_ROW_PROBLEM ? C_AMBER : C_BLUE);
+        lv_obj_center(sp);
+    }
+}
+
+// A done row is one line ("..." if longer); the running one may take two (a retry line is long).
+static void boot_text(int i, boot_row_state_t st, const char *text)
+{
+    lv_obj_t *l = s_boot.label[i];
+    lv_label_set_text(l, text);
+    lv_obj_set_style_text_color(l,
+        C(st == BOOT_ROW_DONE            ? C_MUTED
+                : st == BOOT_ROW_PROBLEM ? C_AMBER
+                                         : C_TEXT),
+        0);
+    int lh = lv_font_get_line_height(T_BODY);
+    lv_point_t size;
+    lv_text_get_size(&size, text, T_BODY, 0, 0, BOOT_TEXT_W, LV_TEXT_FLAG_NONE);
+    int lines = st == BOOT_ROW_DONE ? 1 : 2;
+    lv_obj_set_width(l, size.x < BOOT_TEXT_W ? size.x + 1 : BOOT_TEXT_W);
+    lv_obj_set_height(l, size.y > lines * lh ? lines * lh : size.y);
+}
+
+static void boot_row(int i, const boot_view_t *v)
+{
+    boot_row_state_t st = v->state[i];
+    if (st == BOOT_ROW_HIDDEN) {
+        if (s_boot.row[i]) {
+            lv_obj_delete(s_boot.row[i]); // back to an earlier step (Wi-Fi dropped)
+            s_boot.row[i] = NULL;
+        }
+        s_boot.shown[i] = BOOT_ROW_HIDDEN;
+        return;
+    }
+    bool fresh = !s_boot.row[i];
+    if (fresh) {
+        lv_obj_t *r = lv_obj_create(s_boot.list);
+        lv_obj_remove_style_all(r);
+        lv_obj_remove_flag(r, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_size(r, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+        lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW);
+        lv_obj_set_flex_align(r, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+        lv_obj_set_style_pad_column(r, BOOT_ICON_GAP, 0);
+        s_boot.slot[i] = theme_box(r, 0, 0, BOOT_ICON, lv_font_get_line_height(T_BODY));
+        s_boot.label[i] = theme_label(r, "", T_BODY, C_TEXT);
+        lv_label_set_long_mode(s_boot.label[i], LV_LABEL_LONG_MODE_DOTS);
+        s_boot.row[i] = r;
+        if (s_boot.final) {
+            lv_obj_move_to_index(s_boot.final, -1);
+        }
+    }
+    if (fresh || st != s_boot.shown[i]) {
+        // A spinner keeps spinning through a retry; only its colour changes.
+        if (fresh || st == BOOT_ROW_DONE || s_boot.shown[i] == BOOT_ROW_DONE) {
+            boot_icon(i, st);
+        } else {
+            lv_obj_t *sp = lv_obj_get_child(s_boot.slot[i], 0);
+            if (sp) {
+                lv_obj_set_style_arc_color(
+                    sp, C(st == BOOT_ROW_PROBLEM ? C_AMBER : C_BLUE), LV_PART_INDICATOR);
+            }
+        }
+    }
+    if (fresh || st != s_boot.shown[i] || strcmp(lv_label_get_text(s_boot.label[i]), v->text[i]) != 0) {
+        boot_text(i, st, v->text[i]);
+    }
+    s_boot.shown[i] = st;
+    if (fresh && !s_boot.building) {
+        widget_fade_in(s_boot.row[i], BOOT_FADE_MS, 0);
+    }
+}
+
+void screen_boot_update(const boot_view_t *v)
+{
+    if (!s_boot.root) {
+        return;
+    }
+    boot_greeting(v->name);
+    for (int i = 0; i < BOOT_ROWS; i++) {
+        boot_row(i, v);
+    }
+    if (v->finished && !s_boot.final) {
+        s_boot.final = theme_label(s_boot.list, "All caught up. Let's build.", T_PRIMARY, C_TEXT);
+        lv_obj_set_style_margin_top(s_boot.final, 4, 0);
+        if (!s_boot.building) {
+            widget_fade_in(s_boot.final, BOOT_FADE_MS, 0);
+        }
+    }
+}
+
+screen_t screen_boot(lv_obj_t *parent, const boot_view_t *v)
 {
     screen_t s = base(parent);
-    lv_obj_t *logo = logo_create(s.root, 150, NULL);
-    if (logo) {
-        lv_obj_align(logo, LV_ALIGN_CENTER, 0, -50);
-        lv_obj_set_style_transform_pivot_x(logo, logo_width_for(150) / 2, 0);
-        lv_obj_set_style_transform_pivot_y(logo, 75, 0);
-        lv_anim_t a;
-        lv_anim_init(&a);
-        lv_anim_set_var(&a, logo);
-        lv_anim_set_exec_cb(&a, boot_scale);
-        lv_anim_set_values(&a, 160, LV_SCALE_NONE);
-        lv_anim_set_duration(&a, 900);
-        lv_anim_set_path_cb(&a, lv_anim_path_overshoot);
-        lv_anim_start(&a);
-        widget_fade_in(logo, 700, 0);
-    }
-    lv_obj_t *word = theme_center(s.root, "bluebox", T_TITLE, C_TEXT, 286);
-    widget_fade_in(word, 600, 700);
-    lv_obj_t *tag = theme_center(s.root, "Your observability Agent.", T_BODY, C_MUTED, 330);
-    widget_fade_in(tag, 600, 1100);
-    lv_obj_t *ring = widget_spinner(s.root, SCREEN_W - 12, C_BLUE);
-    lv_obj_center(ring);
-    lv_obj_set_style_arc_opa(ring, LV_OPA_TRANSP, LV_PART_MAIN);
-    lv_obj_set_style_arc_width(ring, 4, LV_PART_INDICATOR);
-    s.status = theme_center(s.root, "", T_BODY, C_MUTED, 370);
+    memset(&s_boot, 0, sizeof(s_boot));
+    s_boot.root = s.root;
+    lv_obj_add_event_cb(s.root, boot_deleted, LV_EVENT_DELETE, NULL);
+    s_boot.greet = theme_label(s.root, "", T_HERO_PL, C_TEXT);
+    lv_label_set_long_mode(s_boot.greet, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_set_width(s_boot.greet, BOOT_GREET_W);
+    lv_obj_set_style_text_align(s_boot.greet, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_x(s_boot.greet, (SCREEN_W - BOOT_GREET_W) / 2);
+    s_boot.list = theme_box(s.root, SAFE_X, BOOT_LIST_Y, SAFE_W, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(s_boot.list, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(s_boot.list, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_row(s_boot.list, BOOT_ROW_GAP, 0);
+    // Built again (after the pairing or cloud-code screen): what is already there appears at once.
+    s_boot.building = true;
+    screen_boot_update(v);
+    s_boot.building = false;
+    widget_fade_in(s_boot.greet, BOOT_FADE_MS * 2, 0);
     return s;
 }
 
@@ -192,19 +338,6 @@ screen_t screen_setup_wifi(lv_obj_t *parent, const char *ap_ssid, lv_event_cb_t 
     if (on_demo) {
         lv_obj_add_event_cb(demo, on_demo, LV_EVENT_CLICKED, NULL);
     }
-    return s;
-}
-
-screen_t screen_connecting(lv_obj_t *parent, const char *status)
-{
-    screen_t s = base(parent);
-    lv_obj_t *lg = logo_create(s.root, 96, NULL);
-    if (lg) {
-        lv_obj_align(lg, LV_ALIGN_CENTER, 0, -70);
-    }
-    lv_obj_t *sp = widget_spinner(s.root, 40, C_BLUE);
-    lv_obj_align(sp, LV_ALIGN_CENTER, 0, 50);
-    s.status = theme_center(s.root, status, T_BODY, C_MUTED, 312);
     return s;
 }
 
