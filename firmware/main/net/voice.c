@@ -259,6 +259,27 @@ static read_t read_exactly(esp_http_client_handle_t c, uint8_t *buf, int n, uint
     return READ_OK;
 }
 
+// Text-to-speech comes well below full scale; the small speaker needs every bit of it. Scales the whole
+// answer so its peak reaches about -1 dBFS, by at most 4x (+12 dB) so a near-silent answer stays quiet.
+static void louder(int16_t *pcm, int n)
+{
+    int peak = 1;
+    for (int i = 0; i < n; i++) {
+        int a = pcm[i] < 0 ? -pcm[i] : pcm[i];
+        peak = a > peak ? a : peak;
+    }
+    float gain = 29200.f / (float)peak;
+    gain = gain > 4.f ? 4.f : gain;
+    if (gain <= 1.05f) {
+        return;
+    }
+    for (int i = 0; i < n; i++) {
+        float v = pcm[i] * gain;
+        pcm[i] = (int16_t)(v > 32767.f ? 32767.f : v < -32768.f ? -32768.f : v);
+    }
+    ESP_LOGI(TAG, "answer gain x%.1f (peak %d)", (double)gain, peak);
+}
+
 // Downloads the whole answer, then plays it. A read waits at most READ_STALL_MS; a body that ends early
 // is an error, not a shorter answer.
 static answer_t play(esp_http_client_handle_t c, uint32_t session, bool conversation)
@@ -288,6 +309,7 @@ static answer_t play(esp_http_client_handle_t c, uint32_t session, bool conversa
         }
         return ANSWER_STOPPED;
     }
+    louder((int16_t *)s_answer, (int)(total / 2));
     if (!sound_audio_take(AUDIO_WAIT_MS)) {
         ui_voice_post(session, UI_VOICE_ERROR, UI_VOICE_ERR_UNREACHABLE);
         return ANSWER_FAILED;
@@ -300,8 +322,8 @@ static answer_t play(esp_http_client_handle_t c, uint32_t session, bool conversa
         ui_voice_post(session, UI_VOICE_ERROR, UI_VOICE_ERR_UNREACHABLE);
         return ANSWER_FAILED;
     }
-    // Louder than the boot sound's low setting: an answer was asked for.
-    esp_codec_dev_set_out_vol(spk, app_config_get()->sound_level >= 2 ? 95 : 85);
+    // Full codec volume: the small speaker is quiet, and the level is set by the gain below.
+    esp_codec_dev_set_out_vol(spk, 100);
     ui_voice_post(session, UI_VOICE_SPEAKING, UI_VOICE_ERR_NONE);
     uint32_t played = 0;
     bool stopped = false, failed = false;
