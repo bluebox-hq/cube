@@ -142,7 +142,7 @@ public static class CubeProjection
             var problems = dynatrace.OpenProblems
                 .OrderByDescending(p => p.Severity)
                 .ThenByDescending(p => p.StartedAt)
-                .Select(p => new Finding(p.Id, p.Title, MapSeverity(p.Severity), p.StartedAt, p.EntityName, p.Category, p.Open ? FindingStatus.Open : FindingStatus.Resolved))
+                .Select(p => new Finding(p.Id, p.Title, MapSeverity(p.Severity), p.StartedAt, p.EntityName, Category(p.Category), p.Open ? FindingStatus.Open : FindingStatus.Resolved))
                 .ToList();
 
             return Section.Ok(new Findings(
@@ -180,6 +180,26 @@ public static class CubeProjection
             open.Skip(1).Take(MaxFindings).ToList(),
             open.FirstOrDefault(),
             AutoInvestigations: true));
+    }
+
+    /// <summary>
+    /// Dynatrace problem categories (AVAILABILITY, ERROR, SLOWDOWN, RESOURCE_CONTENTION, CUSTOM_ALERT, …) and
+    /// free text from older sources, folded into the five badges of the design (ADR 0019). Anything else that
+    /// is not empty is <see cref="FindingCategory.Custom"/>; nothing is no badge.
+    /// </summary>
+    public static FindingCategory? Category(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        var c = raw.ToUpperInvariant();
+        return c.Contains("AVAILAB", StringComparison.Ordinal) || c.Contains("UNAVAILABLE", StringComparison.Ordinal) ? FindingCategory.Availability
+            : c.Contains("ERROR", StringComparison.Ordinal) || c.Contains("FAILURE", StringComparison.Ordinal) ? FindingCategory.Error
+            : c.Contains("SLOW", StringComparison.Ordinal) || c.Contains("LATENCY", StringComparison.Ordinal) || c.Contains("RESPONSE TIME", StringComparison.Ordinal) ? FindingCategory.Slowdown
+            : c.Contains("RESOURCE", StringComparison.Ordinal) || c.Contains("SATURATION", StringComparison.Ordinal) ? FindingCategory.Resource
+            : FindingCategory.Custom;
     }
 
     // ---- environment -----------------------------------------------------------------------

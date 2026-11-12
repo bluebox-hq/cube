@@ -232,4 +232,27 @@ public sealed class CubeProjectionTests
         Assert.Equal(json, CubeStateJson.Serialize(back));
         Assert.InRange(json.Length, 1, 8 * 1024);
     }
+
+    [Theory]
+    [InlineData("AVAILABILITY", FindingCategory.Availability)]
+    [InlineData("MONITORING_UNAVAILABLE", FindingCategory.Availability)]
+    [InlineData("ERROR", FindingCategory.Error)]
+    [InlineData("Error rate anomaly", FindingCategory.Error)]
+    [InlineData("SLOWDOWN", FindingCategory.Slowdown)]
+    [InlineData("RESOURCE_CONTENTION", FindingCategory.Resource)]
+    [InlineData("CUSTOM_ALERT", FindingCategory.Custom)]
+    [InlineData("INFO", FindingCategory.Custom)]
+    [InlineData(null, null)]
+    [InlineData(" ", null)]
+    public void Finding_categories_fold_into_the_five_badges(string? raw, FindingCategory? expected) =>
+        Assert.Equal(expected, CubeProjection.Category(raw));
+
+    [Fact]
+    public void Dynatrace_findings_carry_their_badge_category()
+    {
+        var state = CubeProjection.Project(Fixtures.Inputs(dynatrace: SourceResult.Ok(Fixtures.Dynatrace(), Fixtures.Now)));
+
+        var findings = Assert.IsType<Section<Findings>.Available>(state.Findings).Value;
+        Assert.Equal(FindingCategory.Error, (findings.Featured ?? findings.Items[0]).Category);
+    }
 }

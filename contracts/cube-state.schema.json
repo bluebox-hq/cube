@@ -887,7 +887,14 @@
         },
         "category": {
           "type": "string",
-          "maxLength": 40
+          "enum": [
+            "availability",
+            "error",
+            "slowdown",
+            "resource",
+            "custom"
+          ],
+          "description": "The finding's badge (ADR 0019). The cloud folds Dynatrace problem categories into these five; anything else is `custom`. Absent: no badge."
         },
         "severity": {
           "$ref": "#/$defs/severity"

@@ -12,6 +12,11 @@ typedef struct {
     uint32_t sub_color; // 0 = C_MUTED
     bool is_new;
     bool spin; // animated spinner instead of `icon`
+    bool no_icon; // no state icon: the text starts at the row's left edge
+    // Fills the supporting line instead of `sub`: called with a flex row container (left to right,
+    // vertically centred) at the line's place.
+    void (*meta)(lv_obj_t *line, const void *ctx);
+    const void *meta_ctx;
 } widget_row_t;
 
 // Rows a list screen shows: the top item and one more, at legible size. The rest is a count.
