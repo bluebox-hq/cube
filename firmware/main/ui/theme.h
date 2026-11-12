@@ -118,6 +118,7 @@ LV_FONT_DECLARE(font_greet_32)
 // the top and bottom, where the circle narrows.
 #define SAFE_X 53
 #define SAFE_W 360
+#define Y_CONTEXT 20 // context tag above the header ("BLUEBOX", "REPO")
 #define Y_HEADER 54 // context header ("PULL REQUESTS")
 #define Y_HERO 88 // hero line
 #define Y_ROW1 166 // first large row
@@ -154,6 +155,8 @@ lv_obj_t *theme_paragraph(
     lv_obj_t *parent, const char *text, const lv_font_t *font, uint32_t color, int y, int w, int lines);
 // Context header: T_BODY, uppercase, letter-spaced, centered at Y_HEADER.
 lv_obj_t *theme_header(lv_obj_t *parent, const char *text, uint32_t color);
+// The header of a context screen: the context tag (BLUEBOX, REPO) at Y_CONTEXT, the label at Y_HEADER.
+lv_obj_t *theme_context_header(lv_obj_t *parent, const char *text);
 // Hero line: a big number or word with an optional T_PRIMARY suffix, centered at y.
 void theme_hero(lv_obj_t *parent, const char *value, uint32_t value_color, const char *suffix,
     uint32_t suffix_color, int y);

@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Row badges — finding category, issue type</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&amp;family=Inter:wght@400;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1F4FD6}a:hover{color:#0033C8}
+</style>
+</helmet>
+<div style="width: 1012px; height: 480px; background: #F4F5F8; box-sizing: border-box; padding: 40px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px; font-family: Inter, sans-serif; color: #141413">
+  <div style="display: flex; flex-direction: column; gap: 16px; min-width: 0">
+    <div style="font-size: 22px; font-weight: 700">Finding category (Bluebox · Findings)</div>
+    <div style="background: #000020; border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 12px; font-family: Montserrat, sans-serif; font-size: 24px; color: #AEB3C2">
+      <div style="display: flex; align-items: center; gap: 10px"><span style="font-weight: 600; letter-spacing: 1px; line-height: 30px; padding: 0 8px; border-radius: 6px; background: #3A1820; color: #FF7A7A">AVAILABILITY</span>2d</div>
+      <div style="display: flex; align-items: center; gap: 10px"><span style="font-weight: 600; letter-spacing: 1px; line-height: 30px; padding: 0 8px; border-radius: 6px; background: #3A2E0A; color: #F5C451">ERROR</span>40 min</div>
+      <div style="display: flex; align-items: center; gap: 10px"><span style="font-weight: 600; letter-spacing: 1px; line-height: 30px; padding: 0 8px; border-radius: 6px; background: #1E2236; color: #C9CDD6">SLOWDOWN</span>3 h</div>
+      <div style="display: flex; align-items: center; gap: 10px"><span style="font-weight: 600; letter-spacing: 1px; line-height: 30px; padding: 0 8px; border-radius: 6px; background: #1E2236; color: #C9CDD6">RESOURCE</span>1d</div>
+      <div style="display: flex; align-items: center; gap: 10px"><span style="font-weight: 600; letter-spacing: 1px; line-height: 30px; padding: 0 8px; border-radius: 6px; background: #1E2236; color: #C9CDD6">CUSTOM</span>5 min</div>
+    </div>
+    <div style="font-size: 15px; color: #4A4D57; line-height: 1.5">Montserrat 24 px SemiBold caps, 1 px tracking, 30 px tall, radius 6. Colour only where users are hit: availability red, error amber; the rest neutral. Other categories (monitoring unavailable, info) show as CUSTOM. No category: no badge.</div>
+  </div>
+  <div style="display: flex; flex-direction: column; gap: 16px; min-width: 0">
+    <div style="font-size: 22px; font-weight: 700">Issue type (Repo · For you)</div>
+    <div style="background: #000000; border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 12px; font-family: Montserrat, sans-serif; font-size: 24px; color: #AEB3C2">
+      <div style="display: flex; align-items: center; gap: 10px; color: #F5C451">review · docs #31</div>
+      <div style="display: flex; align-items: center; gap: 10px"><span style="font-weight: 600; letter-spacing: 1px; line-height: 30px; padding: 0 8px; border-radius: 6px; background: #3A1820; color: #FF7A7A">BUG</span>hai #212</div>
+      <div style="display: flex; align-items: center; gap: 10px"><span style="font-weight: 600; letter-spacing: 1px; line-height: 30px; padding: 0 8px; border-radius: 6px; background: #172E6E; color: #A9C2FF">FEATURE</span>shop-web #88</div>
+      <div style="display: flex; align-items: center; gap: 10px"><span style="font-weight: 600; letter-spacing: 1px; line-height: 30px; padding: 0 8px; border-radius: 6px; background: #2E3038; color: #C9CDD6">TASK</span>docs #40</div>
+      <div style="display: flex; align-items: center; gap: 10px">issue · agent #198</div>
+    </div>
+    <div style="font-size: 15px; color: #4A4D57; line-height: 1.5">Review requests keep the amber "review" meta and come first. Bug red, feature blue, task and custom types neutral (name in caps, cut at 10 characters). No type and no matching label: no badge, the plain word "issue" — never a "?". The hero does not split by type.</div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1012,"height":480}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

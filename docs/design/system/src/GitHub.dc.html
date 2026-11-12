@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="pl">
+<html lang="en">
 <head>
 <meta charset="utf-8">
-<title>GitHub — Pull requests</title>
+<title>Repo — Pull requests</title>
 <script src="./support.js"></script>
 </head>
 <body>
@@ -16,32 +16,39 @@ a{color:#C9CDD6}a:hover{color:#FFFFFF}
 @keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 @keyframes pop{0%{opacity:0;transform:scale(.9)}100%{opacity:1;transform:none}}
 @keyframes draw{from{stroke-dashoffset:30}to{stroke-dashoffset:0}}
-@keyframes look{0%,80%,100%{transform:scaleY(1)}88%{transform:scaleY(.15)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes ticker{0%,10%{transform:translateX(0)}100%{transform:translateX(-50%)}}
 .hero{animation:pop .5s ease-out both}
 .rows .row{animation:rise .5s ease-out both}
 .rows .row:nth-child(1){animation-delay:.15s}.rows .row:nth-child(2){animation-delay:.3s}
 .check{stroke-dasharray:30;animation:draw .6s ease-out .5s both}
-.eye{animation:look 4s ease-in-out infinite;transform-origin:50% 50%}
+.spin{animation:spin 2.4s linear infinite;transform-origin:50% 50%}
 .foot{animation:rise .5s ease-out .45s both}
-@media (prefers-reduced-motion: reduce){.hero,.rows .row,.check,.eye,.foot{animation:none}}
+.run{animation:ticker 11.7s linear 1.5s infinite}
+@media (prefers-reduced-motion: reduce){.hero,.rows .row,.check,.spin,.foot,.run{animation:none}}
 </style>
 </helmet>
 <div style="width: 466px; height: 466px; border-radius: 50%; background: #000000; position: relative; overflow: hidden; font-family: Montserrat, sans-serif; color: #EEF0F5; box-sizing: border-box; border: 6px solid {{ring}}">
-  <div style="position: absolute; left: 0; right: 0; top: 48px; text-align: center; font-size: 24px; font-weight: 500; letter-spacing: 3px; color: #C9CDD6">PULL REQUESTS</div>
+  <div style="position: absolute; left: 0; right: 0; top: 14px; text-align: center; font-size: 24px; font-weight: 700; letter-spacing: 4px; color: #C9CDD6">REPO</div>
+  <div style="position: absolute; left: 0; right: 0; top: 48px; text-align: center; font-size: 24px; font-weight: 500; letter-spacing: 3px; color: #EEF0F5">PULL REQUESTS</div>
   <div class="hero" style="position: absolute; left: 0; right: 0; top: 82px; text-align: center; font-size: 48px; font-weight: 700">6 <span style="font-size: 28px; font-weight: 500; color: #AEB3C2">open</span></div>
   <div class="rows" style="position: absolute; left: 47px; width: 360px; top: 160px; display: flex; flex-direction: column; gap: 16px">
-    <div class="row" style="display: flex; gap: 12px; align-items: flex-start">
-      <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true" style="flex: none; margin-top: 2px"><path class="check" d="M6 14.5l5 5L22 8" fill="none" stroke="#5EE39A" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"></path></svg>
-      <div style="min-width: 0">
-        <div style="font-size: 28px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Guard missing discountCode</div>
-        <div style="font-size: 24px; color: #6EE7A0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">ready to merge · shop-web</div>
+    <div class="row" style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
+      <div style="font-size: 28px; font-weight: 600; white-space: nowrap; overflow: hidden"><span class="run" style="display: inline-block">Explorer: treat vehicle entities as noise<span style="display: inline-block; width: 48px; text-align: center; color: #5B6178">•</span>Explorer: treat vehicle entities as noise<span style="display: inline-block; width: 48px; text-align: center; color: #5B6178">•</span></span></div>
+      <div style="display: flex; align-items: center; gap: 8px; font-size: 24px; color: #AEB3C2; white-space: nowrap">
+        <svg width="26" height="26" viewBox="0 0 28 28" role="img" aria-label="checks passed" style="flex: none"><path class="check" d="M6 14.5l5 5L22 8" fill="none" stroke="#5EE39A" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+        <span style="color: #6EE7A0">4/4</span>
+        <svg width="26" height="26" viewBox="0 0 28 28" role="img" aria-label="comments" style="flex: none; margin-left: 10px"><path d="M5 7.5A2.5 2.5 0 0 1 7.5 5h13A2.5 2.5 0 0 1 23 7.5v9a2.5 2.5 0 0 1-2.5 2.5H12l-5 4.5V19h0.5A2.5 2.5 0 0 1 5 16.5z" fill="none" stroke="#C9CDD6" stroke-width="2.5" stroke-linejoin="round"></path></svg>
+        <span style="color: #C9CDD6">2</span>
+        <span style="margin-left: 4px; overflow: hidden; text-overflow: ellipsis">· agent #212</span>
       </div>
     </div>
-    <div class="row" style="display: flex; gap: 12px; align-items: flex-start">
-      <svg class="eye" width="28" height="28" viewBox="0 0 28 28" aria-hidden="true" style="flex: none; margin-top: 2px"><ellipse cx="14" cy="14" rx="11" ry="7" fill="none" stroke="#F5C451" stroke-width="3"></ellipse><circle cx="14" cy="14" r="3" fill="#F5C451"></circle></svg>
-      <div style="min-width: 0">
-        <div style="font-size: 28px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Retry on HTTP 429</div>
-        <div style="font-size: 24px; color: #AEB3C2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">awaiting review · payments</div>
+    <div class="row" style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
+      <div style="font-size: 28px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Iteration 2 docs: ADR register and decision log</div>
+      <div style="display: flex; align-items: center; gap: 8px; font-size: 24px; color: #AEB3C2; white-space: nowrap">
+        <svg class="spin" width="26" height="26" viewBox="0 0 28 28" role="img" aria-label="checks running" style="flex: none"><circle cx="14" cy="14" r="9.5" fill="none" stroke="#F5C451" stroke-width="3" stroke-dasharray="40 20" stroke-linecap="round"></circle></svg>
+        <span style="color: #F5C451">2/4</span>
+        <span style="margin-left: 4px; overflow: hidden; text-overflow: ellipsis">· docs #31</span>
       </div>
     </div>
   </div>
@@ -49,8 +56,7 @@ a{color:#C9CDD6}a:hover{color:#FFFFFF}
   <div style="position: absolute; left: 0; right: 0; top: 366px; text-align: center; font-size: 24px; color: #AEB3C2">tap, then hold to merge</div>
   <div style="position: absolute; left: 0; right: 0; top: 414px; display: flex; justify-content: center; gap: 8px">
     <div style="width: 24px; height: 10px; border-radius: 5px; background: #C9CDD6"></div>
-    <div style="width: 10px; height: 10px; border-radius: 5px; background: #2A2A2A"></div>
-    <div style="width: 10px; height: 10px; border-radius: 5px; background: #2A2A2A"></div>
+    <div style="width: 10px; height: 10px; border-radius: 5px; background: #2E3038"></div>
   </div>
 </div>
 </x-dc>

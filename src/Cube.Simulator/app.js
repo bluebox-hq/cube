@@ -6,7 +6,8 @@ const EXAMPLES = ['tier-mcp-only', 'tier-mcp-dynatrace', 'incident', 'paused', '
 const EXAMPLES_PATH = '../../contracts/examples/';
 const HOLD_MS = 1500;
 
-const BLUEBOX = ['pickup', 'investigations', 'routines', 'findings', 'environment', 'history'];
+// Screen set v2 (docs/design/system): Environment only while Dynatrace is connected, so Findings leads otherwise.
+const BLUEBOX = ['environment', 'findings', 'investigations'];
 const GITHUB = ['prs', 'issues'];
 const AGENTS = ['agents']; // ADR 0007; only while the twin has sessions
 
@@ -46,11 +47,14 @@ const WARN = (c = 'var(--amber)') => `<svg width="22" height="20" viewBox="0 0 2
 const DOC = (c = 'var(--blue)') => `<svg width="20" height="22" viewBox="0 0 20 22" aria-hidden="true"><rect x="3" y="2" width="14" height="18" rx="3" fill="none" stroke="${c}" stroke-width="2.2"/><path d="M7 8h6M7 12h6M7 16h4" stroke="${c}" stroke-width="2" stroke-linecap="round"/></svg>`;
 const RING = `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="6.5" fill="none" stroke="var(--grey)" stroke-width="2.4" stroke-dasharray="3 3"/></svg>`;
 const SPIN = '<span class="spin"></span>';
-const LOGO = (size = 24) => `<svg width="${Math.round(size * 740 / 840)}" height="${size}" viewBox="170 120 740 840" aria-hidden="true"><path d="M262 272 L439 162 L439 652 L266 755 Q262 748 262 735 Z" fill="#0052FF"/><path d="M439 652 L640 737 L640 860 Q640 905 605 912 L287 778 Q271 770 266 755 Z" fill="#0033C8"/><path d="M640 542 L815 435 Q818 442 818 452 L818 745 Q816 782 795 797 L630 907 Q640 890 640 860 Z" fill="#2E7BFF"/><path d="M440 453 L615 341 L790 410 Q808 418 815 435 L640 542 Q636 530 610 520 Z" fill="#73A8FF"/></svg>`;
 
 const pill = (text, cls) => `<span class="pill ${cls}">${esc(text)}</span>`;
 const dots = (n, on) => `<div class="dots">${Array.from({ length: n }, (_, i) => `<span class="dot${i === on ? ' on' : ''}"></span>`).join('')}</div>`;
 const hdr = (title, extra = '') => `<div class="hdr">${title}${extra}</div>`;
+// Context screens name their context above the label: BLUEBOX or REPO (coding agents keep one header).
+const ctxHdr = (tag, title, extra = '') => `<div class="ctxtag ${tag === 'REPO' ? 'repo' : ''}">${tag}</div>${hdr(title, extra)}`;
+const bbHdr = (title, extra = '') => ctxHdr('BLUEBOX', title, extra);
+const repoHdr = (title, extra = '') => ctxHdr('REPO', title, extra);
 const foot = (text) => `<div class="foot">${text}</div>`;
 
 function row(icon, title, sub, right = '', opts = {}) {
@@ -59,15 +63,20 @@ function row(icon, title, sub, right = '', opts = {}) {
   return `<div class="${cls}" data-i="${opts.i ?? ''}">${icon === null ? '' : `<span class="ic">${icon}</span>`}<span class="ttl">${esc(title)}<span class="sub">${subHtml}</span></span>${right}</div>`;
 }
 
-function unavailable(reason, asOf) {
-  const text = {
-    not_supported_by_source: 'Bluebox doesn’t expose this yet.<br>Everything else keeps working.',
-    dynatrace_not_connected: 'Connect your own Dynatrace<br>to see this. Optional.',
-    source_error: `Couldn’t reach the source.${asOf ? `<br>Last good read ${esc(age(asOf))} ago.` : ''}`,
-  }[reason] ?? esc(reason);
-  const title = { not_supported_by_source: 'Not available yet', dynatrace_not_connected: 'Needs Dynatrace', source_error: 'Source error' }[reason] ?? 'Unavailable';
-  return `<div class="center" style="gap:10px;padding-top:40px"><svg width="48" height="48" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5" fill="none" stroke="var(--grey)" stroke-width="1.6"/><path d="M10 6v4l3 2" fill="none" stroke="var(--grey)" stroke-width="1.6" stroke-linecap="round"/></svg><div style="font-size:20px;font-weight:600" class="muted">${title}</div><div class="unavail" style="font-size:15px;width:300px;line-height:1.4">${text}</div></div>`;
+// The source could not deliver: "–", never "0" (ADR 0005), the reason, and how old the last data is.
+function unavailable(reason, asOf, source = 'the source') {
+  const title = { dynatrace_not_connected: 'Needs Dynatrace', source_error: `Can’t reach ${esc(source)}` }[reason] ?? 'Not available';
+  const why = { dynatrace_not_connected: 'Connect Dynatrace to see this.', source_error: 'Source error, the cloud keeps trying' }[reason] ?? 'Not available from the connected sources.';
+  return `<div class="empty"><div class="big muted">–</div><div class="line">${title}</div><div class="counts">${why}</div>${asOf ? `<div class="fresh">last data ${esc(fresh(asOf))}</div>` : ''}</div>`;
 }
+
+// The source answered and there is nothing: "0", a short line, what is counted, how fresh the answer is.
+function emptyState(line, counts, okAt) {
+  return `<div class="empty"><div class="big">0</div><div class="line">${esc(line)}</div><div class="counts">${esc(counts)}</div>${okAt ? `<div class="fresh">updated ${esc(fresh(okAt))}</div>` : ''}</div>`;
+}
+
+const fresh = (iso) => { const a = age(iso); return a === 'now' ? 'just now' : `${a} ago`; };
+const dtConnected = (t) => (t.sources?.dynatrace?.status ?? 'not_connected') !== 'not_connected';
 
 function arc(r, frac, color, width = 14, dash = true) {
   const c = 2 * Math.PI * r;
@@ -80,59 +89,35 @@ function sparkline(points, color) {
   return `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true"><path d="${d} L${w} ${h} L0 ${h}Z" fill="#172E6E"/><path d="${d}" fill="none" stroke="${color}" stroke-width="2"/></svg>`;
 }
 
-function bars(vals, h, color, highlightLast = false) {
-  const m = Math.max(...vals, 1); const w = 8; const gap = 2;
-  return `<svg viewBox="0 0 300 ${h}" width="300" height="${h}" aria-hidden="true">${vals.map((v, i) => { const bh = Math.max(2, Math.round(h * v / m)); return `<rect x="${i * (w + gap)}" y="${h - bh}" width="${w}" height="${bh}" rx="2" fill="${color}"/>`; }).join('')}${highlightLast ? `<rect x="${(vals.length - 1) * (w + gap) - 1}" y="0" width="${w + 2}" height="${h}" fill="none" stroke="var(--text)" stroke-width="1.5" rx="2"/>` : ''}</svg>`;
-}
-
 const sevPill = (s) => s === 'high' || s === 'critical' ? pill(s.toUpperCase(), 'amber') : s === 'medium' ? pill('WARN', 'amber') : '';
 
 // ---------- screens --------------------------------------------------------------------------
 
 const screens = {
-  pickup(t) {
-    const p = t.pickup; const esc_ = p.total ? p.reverted / p.total : 0;
-    return `<svg class="ring" viewBox="0 0 466 466" aria-hidden="true">
-      <circle cx="233" cy="233" r="214" fill="none" stroke="#1E2236" stroke-width="14"/>
-      ${arc(214, p.autonomy, 'var(--blue)')}${arc(194, esc_, 'var(--red)', 5)}</svg>
-      <div class="hdr" style="top:58px;letter-spacing:0;font-weight:500">${LOGO(24)}<span>${esc(t.sources.workspace ?? 'bluebox')}</span></div>
-      <div style="position:absolute;top:118px;left:0;right:0;text-align:center">
-        <div class="big">${Math.round(p.autonomy * 100)}<span style="font-size:40px;color:var(--muted)">%</span></div>
-        <div style="font-size:17px;color:var(--muted);margin-top:6px">PRs with no human · 30 days</div>
-        <div class="mono" style="font-size:16px;margin-top:6px">${p.merged} / ${p.total} · <span style="color:var(--red)">${p.reverted} reverted</span></div>
-      </div>
-      ${p.away ? `<div class="card" style="top:290px;width:300px;left:83px;padding:10px 14px"><div class="label">WHILE YOU WERE AWAY · ${esc(age(p.away.since))}</div>
-        <div style="display:flex;justify-content:space-between;margin-top:6px;font-size:16px"><span><b>${p.away.findings}</b> findings</span><span style="color:var(--blue-light)"><b>${p.away.reports}</b> reports</span><span style="color:var(--amber)"><b>${p.away.prs}</b> PR</span></div></div>` : ''}
-      ${dots(BLUEBOX.length, 0)}`;
-  },
-
   investigations(t) {
     const s = t.investigations;
-    if (s.state !== 'ok') return hdr('INVESTIGATIONS') + unavailable(s.reason, s.asOf) + dots(BLUEBOX.length, 1);
+    const d = bbDots(t, 'investigations');
+    if (s.state !== 'ok') return bbHdr('INVESTIGATIONS') + unavailable(s.reason, s.asOf ?? t.sources.bluebox.lastOkAt, 'Bluebox') + d;
+    if (!s.items.length) return bbHdr('INVESTIGATIONS') + emptyState('No investigations', 'Counts Bluebox investigations of the last 30 days', t.sources.bluebox.lastOkAt) + d;
     const icon = (st) => st === 'investigating' ? SPIN : st === 'needs_you' ? WARN('var(--red)') : CHECK();
     const stPill = (st) => st === 'investigating' ? pill('Investigating', 'blue') : st === 'needs_you' ? pill('Needs you', 'red') : pill('Resolved', 'green');
-    return hdr('INVESTIGATIONS', `<span class="cnt">${s.total} total</span>${s.new ? pill(`${s.new} new`, 'blue') : ''}`)
+    return bbHdr('INVESTIGATIONS', `<span class="cnt">${s.total} total</span>${s.new ? pill(`${s.new} new`, 'blue') : ''}`)
       + `<div class="list" style="top:104px">${s.items.map((i, k) => row(icon(i.status), i.title, `${i.entity ?? ''} · ${age(i.updatedAt)}`, stPill(i.status), { isNew: i.isNew, sel: k === state.sel, i: k })).join('')}</div>`
-      + foot('tap → report · hold → ask') + dots(BLUEBOX.length, 1);
-  },
-
-  routines(t) {
-    const s = t.routines;
-    if (s.state !== 'ok') return hdr('ROUTINES') + unavailable(s.reason, s.asOf) + foot('<span class="unavail">tracked as issue L1</span>') + dots(BLUEBOX.length, 2);
-    const icon = (st) => st === 'ok' ? CHECK() : st === 'running' ? SPIN : st === 'failed' ? CROSS : RING;
-    return hdr('ROUTINES') + `<div style="position:absolute;top:72px;left:0;right:0;text-align:center"><span style="font-size:40px;font-weight:700">${s.runs24h}</span><span style="font-size:16px;color:var(--muted)"> runs in 24 h</span></div>`
-      + `<div class="list" style="top:130px">${s.items.map((r) => row(icon(r.lastStatus), r.name, r.lastAt ? `last ${age(r.lastAt)} ago · ${r.lastStatus}` : r.lastStatus, `<span class="mono" style="font-size:18px;font-weight:700">${r.runs24h}</span>`)).join('')}</div>` + dots(BLUEBOX.length, 2);
+      + foot('tap → report · hold → ask') + d;
   },
 
   findings(t) {
     const s = t.findings;
-    if (s.state !== 'ok') return hdr('FINDINGS') + unavailable(s.reason, s.asOf) + dots(BLUEBOX.length, 3);
+    const d = bbDots(t, 'findings');
+    const src = dtConnected(t) ? ['Dynatrace', t.sources.dynatrace] : ['Bluebox', t.sources.bluebox];
+    if (s.state !== 'ok') return bbHdr('FINDINGS') + unavailable(s.reason, s.asOf ?? src[1].lastOkAt, src[0]) + d;
+    if (!s.total) return bbHdr('FINDINGS') + emptyState('No findings', dtConnected(t) ? 'Counts open Dynatrace problems' : 'Counts open Bluebox investigations by severity', src[1].lastOkAt) + d;
     const f = s.featured;
     const basis = s.basis === 'investigations_by_severity' ? '<div class="foot" style="bottom:78px;color:var(--grey);font-size:12px">from open investigations · connect Dynatrace for findings</div>' : '';
-    return hdr('FINDINGS', `<span class="cnt">${s.total}</span>${s.new ? pill(`${s.new} new`, 'blue') : ''}`)
+    return bbHdr('FINDINGS', `<span class="cnt">${s.total}</span>${s.new ? pill(`${s.new} new`, 'blue') : ''}`)
       + (f ? `<div class="card" style="top:84px"><div style="display:flex;justify-content:space-between;align-items:center"><span class="label">FINDING</span>${sevPill(f.severity)}</div><div style="font-size:17px;font-weight:600;line-height:1.3;margin-top:6px">${esc(f.title)}</div><div style="display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-top:6px"><span>${esc(f.category ?? f.entity ?? '')}</span><span>${age(f.startedAt)} ago</span></div></div>` : '')
       + `<div class="list" style="top:${f ? 246 : 100}px">${s.items.slice(0, 2).map((i) => row(i.severity === 'high' || i.severity === 'critical' ? WARN('var(--red)') : WARN(), i.title, `${i.entity ?? ''} · ${age(i.startedAt)}`, i.status === 'resolved' ? pill('Resolved', 'green') : sevPill(i.severity))).join('')}</div>`
-      + basis + (s.autoInvestigations ? `<div class="foot" style="bottom:56px;color:var(--green)">auto investigations: on</div>` : '') + dots(BLUEBOX.length, 3);
+      + basis + (s.autoInvestigations ? `<div class="foot" style="bottom:56px;color:var(--green)">auto investigations: on</div>` : '') + d;
   },
 
   environment(t) {
@@ -140,7 +125,9 @@ const screens = {
     const kv = (k, v, c = 'var(--text)') => `<div style="display:flex;justify-content:space-between;font-size:15px;height:26px;align-items:center"><span class="muted">${k}</span><span style="color:${c}">${v}</span></div>`;
     const att = e.attention.state === 'ok' ? e.attention : null;
     const need = att ? (att.entities?.n ?? att.services.n) : 0;
-    let html = hdr('ENVIRONMENT', need ? pill(`${need} need attention`, 'amber') : '');
+    const d = bbDots(t, 'environment');
+    if (e.traffic.state !== 'ok' && !att) return bbHdr('ENVIRONMENT') + unavailable(e.traffic.reason, e.traffic.asOf ?? t.sources.dynatrace?.lastOkAt, 'Dynatrace') + d;
+    let html = bbHdr('ENVIRONMENT', need ? pill(`${need} need attention`, 'amber') : '');
     html += e.traffic.state === 'ok'
       ? `<div style="position:absolute;top:80px;left:0;right:0;text-align:center"><span style="font-size:50px;font-weight:700;letter-spacing:-.02em">${(e.traffic.requestsPerMin / 1000).toFixed(1)}k</span><span style="font-size:16px;color:var(--muted)"> req/min · last hour</span></div>`
       : `<div style="position:absolute;top:84px;left:0;right:0;text-align:center" class="unavail"><span style="font-size:30px;font-weight:600">—</span><div style="font-size:14px">req/min needs Dynatrace</div></div>`;
@@ -154,15 +141,7 @@ const screens = {
     html += e.telemetry.state === 'ok'
       ? `<div style="position:absolute;top:244px;left:83px;width:300px"><div style="display:flex;justify-content:space-between;align-items:baseline"><span class="label">TELEMETRY</span><span><b style="font-size:22px">${e.telemetry.eventsPerMin.toLocaleString('en')}</b> <span style="font-size:13px;color:var(--muted)">events/min</span></span></div>${sparkline(e.telemetry.sparkline, 'var(--blue)')}${e.telemetry.sources ? `<div style="display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-top:2px"><span>last event: ${e.telemetry.lastEventAt ? age(e.telemetry.lastEventAt) : '—'}</span><span>sources ${e.telemetry.sources.n} / ${e.telemetry.sources.of}</span></div>` : ''}</div>`
       : `<div style="position:absolute;top:262px;left:83px;width:300px;text-align:center" class="unavail"><span class="label" style="color:var(--grey)">TELEMETRY</span><div style="font-size:14px;margin-top:6px">${e.telemetry.reason === 'dynatrace_not_connected' ? 'connect your own Dynatrace' : esc(e.telemetry.reason)}</div></div>`;
-    return html + dots(BLUEBOX.length, 4);
-  },
-
-  history(t) {
-    const h = t.history;
-    return hdr(`LAST ${h.days} DAYS`)
-      + `<div style="position:absolute;top:82px;left:83px;width:300px"><div style="display:flex;justify-content:space-between;align-items:baseline"><span class="muted" style="font-size:15px">Issues by Bluebox</span><span><b style="font-size:26px">${h.issuesOpened}</b> <span style="font-size:13px;color:var(--green)">${h.issuesClosed} closed</span></span></div>${bars(h.issuesPerDay, 60, 'var(--blue)')}</div>`
-      + `<div style="position:absolute;top:196px;left:83px;width:300px"><div style="display:flex;justify-content:space-between;align-items:baseline"><span class="muted" style="font-size:15px">PRs merged</span><span><b style="font-size:26px">${h.prsMerged}</b> <span style="font-size:13px;color:var(--muted)">${h.prsOpen} open</span></span></div>${bars(h.prsPerDay, 50, 'var(--green)', true)}</div>`
-      + `<div style="position:absolute;top:296px;left:0;right:0;text-align:center"><div class="mono" style="font-size:15px">today · ${h.issuesPerDay.at(-1)} issues · ${h.prsPerDay.at(-1)} PR</div><div style="font-size:14px;color:var(--muted);margin-top:4px">tilt → scrub days</div></div>` + dots(BLUEBOX.length, 5);
+    return html + d;
   },
 
   prs(t) {
@@ -179,7 +158,8 @@ const screens = {
     const meta = (p) => `${checks(p)}${p.comments ? `<span style="color:var(--muted)">${BUBBLE} ${p.comments}</span> ` : ''}${esc(p.repo.split('/')[1])} #${p.number}`;
     const right = (p) => p.status === 'ready' ? pill('ready', 'green') : p.status === 'review' ? pill('review', 'amber') : '';
     const sub = (p) => `${p.repo.split('/')[1]} #${p.number} · ${p.status === 'running' && p.checks ? `CI ${p.checks.n}/${p.checks.of}` : p.status === 'ready' && p.approvals ? `${p.approvals.n}/${p.approvals.of} · ${p.checks.n}/${p.checks.of}` : p.status.replace('_', ' ')}`;
-    return hdr('PULL REQUESTS', `<span class="cnt">${prs.length}</span>`)
+    if (!prs.length) return repoHdr('PULL REQUESTS') + (t.sources.github.status === 'ok' ? emptyState('No open pull requests', 'Counts open pull requests in your repositories', t.sources.github.lastOkAt) : unavailable('source_error', t.sources.github.lastOkAt, 'GitHub')) + dots(GITHUB.length, 0);
+    return repoHdr('PULL REQUESTS', `<span class="cnt">${prs.length}</span>`)
       + `<div class="list">${prs.map((p, k) => row(null, p.title, sub(p), right(p), { isNew: p.isNew, sel: k === state.sel, i: k, subHtml: meta(p) })).join('')}</div>`
       + foot(t.autoMergePaused ? '<span style="color:var(--amber)">auto-merge paused · stand the cube up</span>' : 'green → hold to merge') + dots(GITHUB.length, 0);
   },
@@ -206,7 +186,8 @@ const screens = {
 
   issues(t) {
     const is = t.github.issues;
-    return hdr('ASSIGNED TO ME', `<span class="cnt">${is.length}</span>`)
+    if (!is.length) return repoHdr('ASSIGNED TO ME') + (t.sources.github.status === 'ok' ? emptyState('Nothing for you', 'Counts issues and review requests assigned to you', t.sources.github.lastOkAt) : unavailable('source_error', t.sources.github.lastOkAt, 'GitHub')) + dots(GITHUB.length, 1);
+    return repoHdr('ASSIGNED TO ME', `<span class="cnt">${is.length}</span>`)
       + `<div class="list">${is.map((i, k) => row(i.severity === 'high' || i.severity === 'critical' ? WARN('var(--red)') : DOC(i.kind === 'review_requested' ? 'var(--amber)' : 'var(--muted)'), i.title, `${i.repo.split('/')[1]} #${i.number} · ${i.kind === 'review_requested' ? 'review' : i.byBluebox ? 'by Bluebox' : 'assigned'} · ${age(i.updatedAt)}`, i.severity ? sevPill(i.severity) : '', { isNew: i.isNew, sel: k === state.sel, i: k })).join('')}</div>`
       + foot('tap → read · hold → reply') + dots(GITHUB.length, 1);
   },
@@ -257,14 +238,16 @@ const ambientScreen = () => `<div class="center"><div style="font-size:64px;font
 // ---------- render ---------------------------------------------------------------------------
 
 const hasAgents = (t) => t.agents?.state === 'ok' && t.agents.total > 0;
-const contextScreens = (c) => c === 'github' ? GITHUB : c === 'agents' ? AGENTS : BLUEBOX;
+const blueboxScreens = (t) => BLUEBOX.filter((k) => k !== 'environment' || dtConnected(t));
+const contextScreens = (c, t = state.twin) => c === 'github' ? GITHUB : c === 'agents' ? AGENTS : blueboxScreens(t);
+const bbDots = (t, k) => { const l = blueboxScreens(t); return l.length > 1 ? dots(l.length, l.indexOf(k)) : ''; };
 const nextContext = (t, c) => c === 'bluebox' ? 'github' : c === 'github' && hasAgents(t) ? 'agents' : 'bluebox';
 
 function currentList() {
   const t = state.twin;
   if (state.context === 'agents') return [];
   if (state.context === 'github') return GITHUB[state.index] === 'prs' ? t.github.prs : t.github.issues;
-  return BLUEBOX[state.index] === 'investigations' && t.investigations.state === 'ok' ? t.investigations.items : [];
+  return contextScreens('bluebox')[state.index] === 'investigations' && t.investigations.state === 'ok' ? t.investigations.items : [];
 }
 
 function render() {
@@ -279,7 +262,9 @@ function render() {
   else if (state.detail?.kind === 'report') html = reportScreen(state.detail.inv);
   else {
     if (state.context === 'agents' && !hasAgents(t)) { state.context = 'bluebox'; state.index = 0; }
-    html = screens[contextScreens(state.context)[state.index]](t);
+    const list = contextScreens(state.context, t);
+    if (state.index >= list.length) state.index = 0;
+    html = screens[list[state.index]](t);
   }
   screen.innerHTML = `<div class="scr${state.context === 'agents' && !state.detail ? ' agents' : ''}">${html}</div>`;
 
@@ -330,7 +315,7 @@ function tap() {
   if (!item || state.detail) return;
   if (state.context === 'github' && GITHUB[state.index] === 'prs') {
     if (item.status === 'ready') { state.detail = { kind: 'merge', pr: item, progress: 0 }; }
-  } else if (BLUEBOX[state.index] === 'investigations') {
+  } else if (contextScreens('bluebox')[state.index] === 'investigations') {
     state.detail = { kind: 'report', inv: item };
     emit({ type: 'get_report', requestId: crypto.randomUUID(), investigationId: item.id });
   }
