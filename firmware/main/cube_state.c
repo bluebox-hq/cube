@@ -404,11 +404,42 @@ bool cube_state_parse_obj(const cJSON *root, cube_state_t *out)
                 te, "sources", &out->environment.telemetry.sources_n, &out->environment.telemetry.sources_of);
             spark(te, "sparkline", out->environment.telemetry.spark, CS_SPARK);
         }
+        const cJSON *sv = cJSON_GetObjectItemCaseSensitive(env, "services");
+        out->environment.services.state = section(sv, &out->environment.services.reason);
+        if (out->environment.services.state == CS_SECTION_OK) {
+            out->environment.services.healthy = num(sv, "healthy", 0);
+            const cJSON *it;
+            int n = 0;
+            cJSON_ArrayForEach(it, cJSON_GetObjectItemCaseSensitive(sv, "items"))
+            {
+                if (n >= CS_MAX_SERVICES) {
+                    break;
+                }
+                typeof(out->environment.services.items[0]) *d = &out->environment.services.items[n++];
+                str(it, "name", d->name, sizeof(d->name));
+                char st[CS_SHORT];
+                str(it, "status", st, sizeof(st));
+                d->status = !strcmp(st, "failing") ? CS_SERVICE_FAILING
+                    : !strcmp(st, "slow")          ? CS_SERVICE_SLOW
+                                                   : CS_SERVICE_OK;
+                d->requests_per_min = num(it, "requestsPerMin", 0);
+                d->error_rate = numf(it, "errorRate", 0);
+                d->p95_ms = num(it, "p95Ms", -1);
+                float f[CS_SPARK];
+                spark(it, "sparkline", f, CS_SPARK);
+                for (int i = 0; i < CS_SPARK; i++) {
+                    float v = f[i] < 0 ? 0 : f[i] > 1 ? 1 : f[i];
+                    d->spark[i] = (uint8_t)(v * 255.0f + 0.5f);
+                }
+            }
+            out->environment.services.count = n;
+        }
     } else {
         out->environment.attention_services.state = CS_SECTION_MISSING;
         out->environment.attention_entities.state = CS_SECTION_MISSING;
         out->environment.traffic.state = CS_SECTION_MISSING;
         out->environment.telemetry.state = CS_SECTION_MISSING;
+        out->environment.services.state = CS_SECTION_MISSING;
     }
 
     const cJSON *hist = cJSON_GetObjectItemCaseSensitive(root, "history");

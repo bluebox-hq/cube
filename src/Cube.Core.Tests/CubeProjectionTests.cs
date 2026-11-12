@@ -250,5 +250,37 @@ public sealed class CubeProjectionTests
         Assert.Null(issues[0].Type);
         Assert.Equal("Bug", issues[1].Type);
     }
+
+    private static DynatraceServiceMetrics Svc(string name, double perInterval, double failures, double? p95, bool problem = false) =>
+        new($"SERVICE-{name}", name, Enumerable.Repeat(perInterval, 12).ToList(), failures, p95, 5, problem);
+
+    [Fact]
+    public void Top_services_are_the_worst_first_and_count_the_healthy_rest()
+    {
+        var services = CubeProjection.TopServices([
+            Svc("busy-ok", 6000, 0, 120),
+            Svc("slow", 500, 0, 1800),
+            Svc("failing", 100, 120, 200),
+            Svc("quiet-ok", 50, 0, 80),
+            Svc("problem", 300, 0, 200, problem: true),
+            Svc("unmeasured", 0, 0, null),
+        ]);
+
+        Assert.Equal(["failing", "slow", "problem"], services.Items.Select(s => s.Name));
+        Assert.Equal([ServiceStatus.Failing, ServiceStatus.Slow, ServiceStatus.Slow], services.Items.Select(s => s.Status));
+        Assert.Equal(2, services.Healthy);
+        Assert.Equal(20, services.Items[0].RequestsPerMin);
+        Assert.Equal(0.1, services.Items[0].ErrorRate);
+        Assert.All(services.Items, s => Assert.Equal(18, s.Sparkline.Count));
+    }
+
+    [Fact]
+    public void Without_service_metrics_the_section_is_a_source_error()
+    {
+        var state = CubeProjection.Project(Fixtures.Inputs(dynatrace: SourceResult.Ok(Fixtures.Dynatrace(), Fixtures.Now)));
+
+        var services = Assert.IsType<Section<Services>.NotAvailable>(state.Environment.Services);
+        Assert.Equal(UnavailableReason.SourceError, services.Reason);
+    }
 }
 

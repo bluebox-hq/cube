@@ -136,6 +136,15 @@ const screens = {
 
   environment(t) {
     const e = t.environment;
+    // Screen set v2 (ADR 0021): the top services, worst first, when the cloud sends them.
+    if (e.services?.state === 'ok' && e.services.items.length) {
+      const col = { failing: 'var(--red)', slow: 'var(--amber)', ok: 'var(--green)' };
+      const spark = (pts, c) => { const w = 110; const h = 34; const d = pts.map((p, i) => `${i ? 'L' : 'M'}${(i * w / (pts.length - 1)).toFixed(1)} ${(h - p * (h - 4)).toFixed(1)}`).join(' '); return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><path d="${d}" fill="none" stroke="${c}" stroke-width="2"/></svg>`; };
+      const signal = (s) => s.status === 'slow' && s.p95Ms != null ? [`p95 ${s.p95Ms >= 1000 ? `${(s.p95Ms / 1000).toFixed(1)} s` : `${s.p95Ms} ms`}`, 'var(--amber)'] : [`${(s.errorRate * 100).toFixed(1)}% err`, s.status === 'failing' ? 'var(--red)' : 'var(--muted)'];
+      const rpm = (n) => n >= 1000 ? `${(n / 1000).toFixed(1)}k` : `${Math.round(n)}`;
+      return hdr('ENVIRONMENT') + `<div style="position:absolute;top:84px;left:63px;width:340px;display:flex;flex-direction:column;gap:14px">${e.services.items.map((s) => { const [sig, sc] = signal(s); return `<div style="display:flex;align-items:center;gap:10px"><span style="width:10px;height:10px;border-radius:50%;background:${col[s.status]};flex:none"></span><div style="flex:1;min-width:0"><div style="font-size:19px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(s.name)}</div><div style="font-size:14px;color:var(--muted)">${rpm(s.requestsPerMin)}/min · <span style="color:${sc}">${sig}</span></div></div>${spark(s.sparkline, s.status === 'ok' ? 'var(--blue)' : col[s.status])}</div>`; }).join('')}</div>`
+        + `<div class="foot" style="bottom:100px;color:var(--muted)">${e.services.healthy ? `+${e.services.healthy} healthy · ` : ''}last hour</div>` + dots(BLUEBOX.length, 4);
+    }
     const kv = (k, v, c = 'var(--text)') => `<div style="display:flex;justify-content:space-between;font-size:15px;height:26px;align-items:center"><span class="muted">${k}</span><span style="color:${c}">${v}</span></div>`;
     const att = e.attention.state === 'ok' ? e.attention : null;
     const need = att ? (att.entities?.n ?? att.services.n) : 0;
