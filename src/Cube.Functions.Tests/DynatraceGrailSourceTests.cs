@@ -238,4 +238,24 @@ public sealed class DynatraceGrailSourceTests
             return new HttpResponseMessage(status) { Content = new StringContent(text, Encoding.UTF8, "application/json") };
         }
     }
+
+    [Fact]
+    public void Service_metrics_parse_per_service_in_milliseconds()
+    {
+        var records = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "payloads", "dt_service_metrics.json")))!.AsArray();
+
+        var services = DynatraceGrailSource.ParseServiceMetrics(records, ["SERVICE-0000000000000002"]);
+
+        Assert.Equal(3, services.Count);
+        Assert.Equal("checkout-service", services[0].Name);
+        Assert.Equal(316, services[0].Failures);
+        Assert.Equal(800, services[0].P95Ms);
+        Assert.Equal(5, services[0].IntervalMinutes);
+        Assert.False(services[0].HasOpenProblem);
+        Assert.Equal(1800, services[1].P95Ms);
+        Assert.True(services[1].HasOpenProblem);
+        Assert.Equal("SERVICE-0000000000000003", services[2].Name);
+        Assert.Null(services[2].P95Ms);
+    }
 }
+

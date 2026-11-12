@@ -25,7 +25,8 @@ public sealed record DynatraceSnapshot(
     IReadOnlyList<DynatraceProblem> OpenProblems,
     DynatraceTraffic Traffic,
     DynatraceTelemetry Telemetry,
-    DynatraceAttention Attention);
+    DynatraceAttention Attention,
+    IReadOnlyList<DynatraceServiceMetrics>? Services = null);
 
 public sealed record GitHubSnapshot(
     IReadOnlyList<GitHubPullRequest> OpenPullRequests,
