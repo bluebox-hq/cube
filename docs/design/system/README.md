@@ -96,6 +96,17 @@ Every screen says its context in words, not only in colour.
 - **Burn-in:** moving text is harmless; the rest of the screen follows the usual rules.
 - **LVGL:** one label of `title + gap + title` in a clipped box, moved by one `lv_anim` on `translate_x` (delay 1.5 s, `repeat_delay` 1.5 s). The redraw area is one row (about 320 × 34 px). `LV_LABEL_LONG_MODE_SCROLL_CIRCULAR` does the same loop but has no rest at the start; use it only if a pause can be added.
 
+### Freshness: "as of 16:42"
+
+One rule for every screen that shows how old its data is (Environment always, the empty and failing states everywhere):
+
+- **What:** the time of the newest data point the cube shows, not when the cloud last polled. For Environment that is the end of the Dynatrace series; when Dynatrace answers but its newest point lags, the screen shows that older time, because that is how old the numbers are.
+- **How:** local clock time from the cube's SNTP clock, 24 h, `T_BODY` in `C_MUTED`: "as of 16:42". Clock time, not "2 min ago": it does not change every minute, it matches the sleep clock, and the owner can compare it with the time on his wrist.
+- **Stale:** older than 10 min (two of the cloud's 5-min service polls missed): amber, "stale · 16:12". The rows stay as last known; the status dots keep their colour.
+- **Failing source:** "–", the reason, and the last time as "stale · 16:12" when there was any data.
+- **No clock yet** (before SNTP): the time is left out; nothing is shown rather than a wrong time.
+- Fits: "+9 healthy · stale · 16:12" is 268 px at 24 px, inside the 396 px chord at y 350.
+
 ### Rows
 
 ![Badges](screens/Badges.png)
@@ -108,7 +119,7 @@ Every screen says its context in words, not only in colour.
 
 - Three services, worst first (failing, then slow, then by traffic). Services that are not measured are skipped.
 - Each row: status dot (red failing, amber slow, green ok), name (`T_PRIMARY`), a sparkline of requests per minute over the last hour (110 × 34 px, in the status colour, blue when ok), and below: requests per minute and the one signal that matters, error rate or "p95 1.8 s" when slow, coloured when bad.
-- No hero; the footer says "+9 healthy · last hour".
+- No hero; the footer says "+9 healthy · as of 16:42": the services not shown and the time of the newest measurement (see Freshness). The sparklines always cover the last hour.
 - Dynatrace not connected: the screen is hidden and Findings leads Bluebox. Connected but failing: the screen stays with "–" and the reason.
 
 ## Motion
@@ -131,7 +142,7 @@ All of it is off with reduced motion in the design files.
 ### Content rules
 
 - "-" means the source is down, "0" means zero; a field backed by Bluebox or Dynatrace shows its `unavailable` reason (ADR 0005).
-- Empty states: "0" only when the source answered. Then a short line ("Nothing for you", "No findings", "None running"), a line saying what is counted and "updated N min ago". A source that is not connected hides its screens; one that fails keeps them with "–" and the reason.
+- Empty states: "0" only when the source answered. Then a short line ("Nothing for you", "No findings", "None running"), a line saying what is counted and the time of the newest data ("as of 16:42", see Freshness). A source that is not connected hides its screens; one that fails keeps them with "–" and the reason.
 
 ![Empty and unavailable states](screens/Empty.png)
 - Copy is English and human ("coding buddy"): friendly words on boot and errors, technical detail in the log (PR #71).
