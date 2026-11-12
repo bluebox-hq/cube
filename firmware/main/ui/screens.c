@@ -84,22 +84,67 @@ static uint32_t severity_color(cs_severity_t s)
     return s >= CS_SEV_HIGH ? C_RED : s == CS_SEV_MEDIUM ? C_AMBER : C_MUTED;
 }
 
-static void unavailable(lv_obj_t *root, cs_reason_t reason, const char *what)
+// "updated 3 min ago" / "last data 25 min ago"; empty when the time is unknown.
+static void freshness(char *buf, int cap, const char *what, time_t at, time_t now)
 {
-    theme_center(root, LV_SYMBOL_WARNING, T_HERO, C_DIM, 120);
-    theme_center(root, "Not available", T_PRIMARY, C_TEXT, 188);
+    char ag[16];
+    age(at, now, ag, sizeof(ag));
+    if (!ag[0]) {
+        buf[0] = '\0';
+    } else if (!strcmp(ag, "now")) {
+        snprintf(buf, cap, "%s just now", what);
+    } else {
+        snprintf(buf, cap, "%s %s ago", what, ag);
+    }
+}
+
+// A section the source could not deliver: "-", never "0" (ADR 0005), the reason, and how old the last
+// data is. `source` names the source in "Can't reach Bluebox".
+static void unavailable(
+    lv_obj_t *root, cs_reason_t reason, const char *what, const char *source, time_t last_ok, time_t now)
+{
+    char title[48], when[48];
     const char *why;
     switch (reason) {
     case CS_REASON_DYNATRACE_NOT_CONNECTED:
+        strlcpy(title, "Needs Dynatrace", sizeof(title));
         why = "Connect Dynatrace to see this.";
         break;
     case CS_REASON_SOURCE_ERROR:
-        why = "No answer yet, retrying.";
+        snprintf(title, sizeof(title), "Can't reach %s", source);
+        why = "Source error, the cloud keeps trying";
         break;
     default:
+        strlcpy(title, "Not available", sizeof(title));
         why = what;
     }
-    theme_paragraph(root, why, T_BODY, C_MUTED, 230, SAFE_W, 3);
+    theme_center(root, "-", T_HERO, C_MUTED, Y_HERO);
+    theme_center(root, title, T_PRIMARY, C_TEXT, Y_ROW1);
+    theme_paragraph(root, why, T_BODY, C_MUTED, Y_ROW1 + 40, SAFE_W, 2);
+    freshness(when, sizeof(when), "last data", last_ok, now);
+    if (when[0]) {
+        theme_center(root, when, T_BODY, C_MUTED, Y_MORE - 40);
+    }
+}
+
+// The source answered and there is nothing (docs/design/system, Empty): "0", a short line, what is
+// counted, and how fresh the answer is.
+static void empty_state(lv_obj_t *root, const char *line, const char *counts, time_t ok_at, time_t now)
+{
+    char when[48];
+    theme_center(root, "0", T_HERO, C_TEXT, Y_HERO);
+    theme_center(root, line, T_PRIMARY, C_TEXT, Y_ROW1);
+    theme_paragraph(root, counts, T_BODY, C_MUTED, Y_ROW1 + 40, SAFE_W, 2);
+    freshness(when, sizeof(when), "updated", ok_at, now);
+    if (when[0]) {
+        theme_center(root, when, T_BODY, C_MUTED, Y_MORE - 40);
+    }
+}
+
+// Findings come from Dynatrace problems when Dynatrace is connected, otherwise from Bluebox.
+static bool dynatrace_connected(const cube_state_t *s)
+{
+    return s->sources.dynatrace_present && s->sources.dynatrace.status != CS_SOURCE_NOT_CONNECTED;
 }
 
 // "+3 more" under the rows when the list is longer than what is shown.
@@ -472,68 +517,6 @@ screen_t screen_paired(
 
 // ---------------------------------------------------------------- Bluebox context
 
-static void away_column(lv_obj_t *root, int cx, int n, const char *label, uint32_t color)
-{
-    char buf[12];
-    snprintf(buf, sizeof(buf), "%d", n);
-    lv_obj_t *v = theme_line(root, buf, T_TITLE, color, 112);
-    lv_obj_set_style_text_align(v, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_pos(v, cx - 56, 258);
-    lv_obj_t *l = theme_line(root, label, T_BODY, C_MUTED, 112);
-    lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_pos(l, cx - 56, 296);
-}
-
-screen_t screen_pickup(lv_obj_t *parent, const cube_state_t *s, time_t now)
-{
-    screen_t sc = ctx_base(parent);
-    int autonomy = (int)(s->pickup.autonomy * 1000.f + 0.5f);
-    lv_obj_t *ring = widget_ring(sc.root, 428, 14, C_BLUE, C_LINE, autonomy);
-    widget_pulse(ring, 2400);
-    if (s->pickup.total > 0 && s->pickup.reverted > 0) {
-        int esc = s->pickup.reverted * 1000 / s->pickup.total;
-        widget_ring(sc.root, 388, 5, C_RED, 0, esc > 1000 ? 1000 : esc);
-    }
-
-    // Workspace: the ring narrows the top, so the name is capped and cut with "...".
-    lv_obj_t *lg = logo_create(sc.root, 24, NULL);
-    int lw = lg ? logo_width_for(24) + 8 : 0;
-    int ws_w = 0;
-    if (s->sources.workspace[0]) {
-        lv_obj_t *ws = theme_label(sc.root, s->sources.workspace, T_BODY, C_TEXT);
-        lv_obj_update_layout(ws);
-        ws_w = lv_obj_get_width(ws) > 170 ? 170 : lv_obj_get_width(ws);
-        lv_obj_set_size(ws, ws_w, lv_font_get_line_height(T_BODY));
-        lv_label_set_long_mode(ws, LV_LABEL_LONG_MODE_DOTS);
-        lv_obj_set_pos(ws, (SCREEN_W - ws_w - lw) / 2 + lw, 58);
-    }
-    if (lg) {
-        lv_obj_set_pos(lg, (SCREEN_W - ws_w - lw) / 2, 60);
-    }
-
-    char buf[64];
-    snprintf(buf, sizeof(buf), "%d", autonomy / 10);
-    theme_hero(sc.root, buf, C_TEXT, "%", C_MUTED, 94);
-    theme_center(sc.root, "PRs with no human, 30 d", T_BODY, C_MUTED, 154);
-    if (s->pickup.reverted > 0) {
-        snprintf(
-            buf, sizeof(buf), "%d / %d - %d reverted", s->pickup.merged, s->pickup.total, s->pickup.reverted);
-    } else {
-        snprintf(buf, sizeof(buf), "%d / %d", s->pickup.merged, s->pickup.total);
-    }
-    theme_center(sc.root, buf, T_PRIMARY, C_TEXT, 186);
-
-    char away[24] = "";
-    age(s->pickup.away_since, now, away, sizeof(away));
-    snprintf(buf, sizeof(buf), away[0] ? "While away - %s" : "While you were away", away);
-    theme_center(sc.root, buf, T_BODY, C_MUTED, 226);
-    away_column(sc.root, SCREEN_W / 2 - 120, s->pickup.away_findings, "findings", C_TEXT);
-    away_column(sc.root, SCREEN_W / 2, s->pickup.away_reports, "reports", C_BLUE_TEXT);
-    away_column(sc.root, SCREEN_W / 2 + 120, s->pickup.away_prs, "PRs", C_AMBER);
-
-    return sc;
-}
-
 // Hero line of a list screen: the total, and how many are new when there are any.
 static void count_hero(lv_obj_t *root, int total, int fresh, const char *noun)
 {
@@ -549,12 +532,13 @@ screen_t screen_investigations(lv_obj_t *parent, const cube_state_t *s, time_t n
 {
     screen_t sc = ctx_base(parent);
     const typeof(s->investigations) *inv = &s->investigations;
-    theme_header(sc.root, "INVESTIGATIONS", theme_context()->header);
+    theme_context_header(sc.root, "INVESTIGATIONS");
     if (inv->state != CS_SECTION_OK) {
-        unavailable(sc.root, inv->reason, "Bluebox did not return investigations.");
+        unavailable(sc.root, inv->reason, "Bluebox did not return investigations.", "Bluebox",
+            s->sources.bluebox.last_ok_at, now);
     } else if (inv->count == 0) {
-        count_hero(sc.root, 0, 0, "open");
-        theme_center(sc.root, "Quiet day", T_PRIMARY, C_MUTED, 200);
+        empty_state(sc.root, "No investigations", "Counts Bluebox investigations of the last 30 days",
+            s->sources.bluebox.last_ok_at, now);
     } else {
         count_hero(sc.root, inv->total, inv->fresh, "total");
         int shown = 0;
@@ -574,25 +558,22 @@ screen_t screen_investigations(lv_obj_t *parent, const cube_state_t *s, time_t n
     return sc;
 }
 
-screen_t screen_routines(lv_obj_t *parent, const cube_state_t *s)
-{
-    screen_t sc = ctx_base(parent);
-    theme_header(sc.root, "ROUTINES", theme_context()->header);
-    if (s->routines.state != CS_SECTION_OK) {
-        unavailable(sc.root, s->routines.reason, "Bluebox doesn't expose routines yet.");
-    } else {
-        theme_paragraph(sc.root, "Routines arrive with the next contract", T_BODY, C_MUTED, 200, SAFE_W, 2);
-    }
-    return sc;
-}
-
 screen_t screen_findings(lv_obj_t *parent, const cube_state_t *s, time_t now)
 {
     screen_t sc = ctx_base(parent);
     const typeof(s->findings) *f = &s->findings;
-    theme_header(sc.root, "FINDINGS", theme_context()->header);
+    theme_context_header(sc.root, "FINDINGS");
+    bool dt = dynatrace_connected(s);
+    const cs_source_t *src = dt ? &s->sources.dynatrace : &s->sources.bluebox;
     if (f->state != CS_SECTION_OK) {
-        unavailable(sc.root, f->reason, "Findings need Dynatrace problems or investigation severities.");
+        unavailable(sc.root, f->reason, "Findings need Dynatrace problems or investigation severities.",
+            dt ? "Dynatrace" : "Bluebox", src->last_ok_at, now);
+        return sc;
+    }
+    if (f->total == 0) {
+        empty_state(sc.root, "No findings",
+            dt ? "Counts open Dynatrace problems" : "Counts open Bluebox investigations by severity",
+            src->last_ok_at, now);
         return sc;
     }
     count_hero(sc.root, f->total, f->fresh, "open");
@@ -638,16 +619,16 @@ static void fmt_k(int n, char *out, int cap)
 
 screen_t screen_environment(lv_obj_t *parent, const cube_state_t *s, time_t now)
 {
-    (void)now;
     screen_t sc = ctx_base(parent);
     const typeof(s->environment) *e = &s->environment;
     char buf[48], k[16];
     bool att_ok = e->attention_services.state == CS_SECTION_OK;
     bool traffic = e->traffic.state == CS_SECTION_OK;
     bool telemetry = e->telemetry.state == CS_SECTION_OK;
-    theme_header(sc.root, "ENVIRONMENT", theme_context()->header);
+    theme_context_header(sc.root, "ENVIRONMENT");
     if (!att_ok && !traffic) {
-        unavailable(sc.root, e->attention_services.reason, "No environment data.");
+        unavailable(sc.root, e->attention_services.reason, "No environment data.", "Dynatrace",
+            s->sources.dynatrace.last_ok_at, now);
         return sc;
     }
 
@@ -692,36 +673,6 @@ screen_t screen_environment(lv_obj_t *parent, const cube_state_t *s, time_t now)
     return sc;
 }
 
-static void history_block(
-    lv_obj_t *root, int y, const char *label, int value, const int *bars, int n, uint32_t color)
-{
-    lv_obj_t *a = theme_line(root, label, T_BODY, C_MUTED, 220);
-    lv_obj_set_pos(a, 70, y + 6);
-    char buf[16];
-    snprintf(buf, sizeof(buf), "%d", value);
-    lv_obj_t *v = theme_line(root, buf, T_TITLE, C_TEXT, 110);
-    lv_obj_set_style_text_align(v, LV_TEXT_ALIGN_RIGHT, 0);
-    lv_obj_set_pos(v, 396 - 110, y);
-    widget_bars(root, 70, y + 44, 326, 52, bars, n, color);
-}
-
-screen_t screen_history(lv_obj_t *parent, const cube_state_t *s)
-{
-    screen_t sc = ctx_base(parent);
-    char buf[64];
-    snprintf(buf, sizeof(buf), "LAST %d DAYS", s->history.days > 0 ? s->history.days : 30);
-    theme_header(sc.root, buf, theme_context()->header);
-    int n = s->history.count > 0 ? s->history.count : CS_HISTORY;
-    history_block(
-        sc.root, 92, "Issues by Bluebox", s->history.issues_opened, s->history.issues_per_day, n, C_BLUE);
-    history_block(sc.root, 204, "PRs merged", s->history.prs_merged, s->history.prs_per_day, n, C_GREEN);
-    int today_i = n > 0 ? n - 1 : 0;
-    snprintf(buf, sizeof(buf), "today: %d issues, %d PR%s", s->history.issues_per_day[today_i],
-        s->history.prs_per_day[today_i], s->history.prs_per_day[today_i] == 1 ? "" : "s");
-    theme_center(sc.root, buf, T_BODY, C_TEXT, 322);
-    return sc;
-}
-
 // ---------------------------------------------------------------- GitHub context
 
 static const char *pr_state_text(const cs_pr_t *pr, char *buf, int cap)
@@ -750,15 +701,15 @@ static void list_hero(lv_obj_t *root, int count, const char *noun)
     theme_hero(root, buf, C_TEXT, noun, C_MUTED, Y_HERO);
 }
 
-screen_t screen_prs(lv_obj_t *parent, const cube_state_t *s, lv_event_cb_t on_row)
+screen_t screen_prs(lv_obj_t *parent, const cube_state_t *s, time_t now, lv_event_cb_t on_row)
 {
     screen_t sc = ctx_base(parent);
-    theme_header(sc.root, "PULL REQUESTS", theme_context()->header);
+    theme_context_header(sc.root, "PULL REQUESTS");
     if (!s->sources.github.ok && s->github.pr_count == 0) {
-        unavailable(sc.root, CS_REASON_SOURCE_ERROR, "");
+        unavailable(sc.root, CS_REASON_SOURCE_ERROR, "", "GitHub", s->sources.github.last_ok_at, now);
     } else if (s->github.pr_count == 0) {
-        list_hero(sc.root, 0, "open");
-        theme_center(sc.root, "No open pull requests", T_PRIMARY, C_MUTED, 200);
+        empty_state(sc.root, "No open pull requests", "Counts open pull requests in your repositories",
+            s->sources.github.last_ok_at, now);
     } else {
         list_hero(sc.root, s->github.pr_count, "open");
         bool top_ready = false;
@@ -870,14 +821,13 @@ static void issue_meta(lv_obj_t *line, const void *ctx)
 // with their type. The hero is the total with the reviews as its word ("5 - 1 review").
 screen_t screen_issues(lv_obj_t *parent, const cube_state_t *s, time_t now)
 {
-    (void)now;
     screen_t sc = ctx_base(parent);
-    theme_header(sc.root, "FOR YOU", theme_context()->header);
+    theme_context_header(sc.root, "FOR YOU");
     if (!s->sources.github.ok && s->github.issue_count == 0) {
-        unavailable(sc.root, CS_REASON_SOURCE_ERROR, "");
+        unavailable(sc.root, CS_REASON_SOURCE_ERROR, "", "GitHub", s->sources.github.last_ok_at, now);
     } else if (s->github.issue_count == 0) {
-        list_hero(sc.root, 0, "for you");
-        theme_center(sc.root, "Nothing for you", T_PRIMARY, C_MUTED, 200);
+        empty_state(sc.root, "Nothing for you", "Counts issues and review requests assigned to you",
+            s->sources.github.last_ok_at, now);
     } else {
         int reviews = 0;
         for (int i = 0; i < s->github.issue_count; i++) {
@@ -1756,23 +1706,9 @@ static bool section_shown(cs_section_state_t state, cs_reason_t reason)
     return state == CS_SECTION_OK || (state == CS_SECTION_UNAVAILABLE && reason == CS_REASON_SOURCE_ERROR);
 }
 
-bool screen_has_data_pickup(const cube_state_t *s)
-{
-    // The cloud fills Pickup from GitHub history and the away counters, independently of Bluebox.
-    return s->sources.bluebox.ok || s->sources.github.ok || s->pickup.total > 0 ||
-        s->pickup.away_findings > 0 || s->pickup.away_reports > 0 || s->pickup.away_prs > 0;
-}
-
 bool screen_has_data_investigations(const cube_state_t *s)
 {
     return section_shown(s->investigations.state, s->investigations.reason);
-}
-
-bool screen_has_data_routines(const cube_state_t *s)
-{
-    // The contract has no routine content yet; even an "ok" section would be a placeholder.
-    (void)s;
-    return false;
 }
 
 bool screen_has_data_findings(const cube_state_t *s)
@@ -1780,16 +1716,11 @@ bool screen_has_data_findings(const cube_state_t *s)
     return section_shown(s->findings.state, s->findings.reason);
 }
 
+// Environment is Dynatrace's screen: hidden when Dynatrace is not connected (Findings then leads Bluebox);
+// connected but failing, it stays with "-" and the reason.
 bool screen_has_data_environment(const cube_state_t *s)
 {
-    const typeof(s->environment) *e = &s->environment;
-    return e->traffic.state == CS_SECTION_OK ||
-        section_shown(e->attention_services.state, e->attention_services.reason);
-}
-
-bool screen_has_data_history(const cube_state_t *s)
-{
-    return s->history.count > 0;
+    return dynatrace_connected(s);
 }
 
 // GitHub screens: shown once GitHub has answered at least once (an outage then shows the error).
