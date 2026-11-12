@@ -35,7 +35,9 @@ static const char *TAG = "voice";
 #define MIC_FRAMES VAD_FRAME_SAMPLES // 20 ms per read
 #define MIC_GAIN_DB 30.0f
 #define DC_POLE 0.995f // high-pass well under speech, removes the ADC offset
-#define MAX_ANSWER_BYTES (30 * BYTES_PER_S) // the cloud sends at most 30 s
+// The cloud sends at most 60 s (ADR 0011): 1.92 MB, allocated once in PSRAM (8 MB) by voice_start(), never
+// in internal RAM, which the IoT Hub client and httpd need. The web panel's status shows free PSRAM.
+#define MAX_ANSWER_BYTES (60 * BYTES_PER_S)
 #define PLAY_FRAMES 1024 // 64 ms per codec write
 #define HTTP_TIMEOUT_MS 35000 // the cloud allows 10 s per step, three steps
 #define READ_STALL_MS 3000 // once the answer started: longest wait for its next bytes
@@ -299,7 +301,8 @@ static answer_t play(esp_http_client_handle_t c, uint32_t session, bool conversa
     total = (total > MAX_ANSWER_BYTES ? MAX_ANSWER_BYTES : total) & ~1u;
     // The whole answer first, then play: reading and playing in turns made playback stutter whenever the
     // next bytes took longer than what was queued in the codec (weak Wi-Fi, TLS records). A typical
-    // answer is a few hundred KB and arrives in well under a second; it fits in s_answer (PSRAM).
+    // answer is a few hundred KB and arrives in well under a second; a long one (an outage explained,
+    // up to 60 s, 1.92 MB) in a few seconds. Either fits in s_answer (PSRAM).
     uint32_t got = total;
     rd = read_exactly(c, s_answer, (int)got, session);
     if (rd != READ_OK) {

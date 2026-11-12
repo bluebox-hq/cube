@@ -229,7 +229,7 @@ flowchart LR
         direction TB
         p1["LVGL task + draw thread stacks"]
         p2["voice and sound stacks"]
-        p3["recording 15 s, about 480 KB<br/>answer 30 s, about 960 KB"]
+        p3["recording 15 s, about 480 KB<br/>answer 60 s, about 1.9 MB"]
         p4["MQTT receive buffer 20 KB"]
         p5["mbedTLS buffers"]
         p6["Wi-Fi and lwIP buffers where possible"]
@@ -256,4 +256,4 @@ The web panel's status shows free internal heap and free PSRAM.
 ## Sources
 
 - [`firmware/README.md`](../../firmware/README.md), [`firmware/main/main.c`](../../firmware/main/main.c), [`firmware/main/ui/ui.h`](../../firmware/main/ui/ui.h), [`firmware/main/net`](../../firmware/main/net), [`firmware/main/hw`](../../firmware/main/hw)
-- ADRs [0003](../adr/0003-waveshare-esp32-s3-touch-amoled-1.75.md), [0006](../adr/0006-firmware-updates-through-the-cloud.md), [0008](../adr/0008-talking-to-the-cube.md), [0009](../adr/0009-conversation-on-pickup.md), [0010](../adr/0010-top-led-fields.md)
+- ADRs [0003](../adr/0003-waveshare-esp32-s3-touch-amoled-1.75.md), [0006](../adr/0006-firmware-updates-through-the-cloud.md), [0008](../adr/0008-talking-to-the-cube.md), [0009](../adr/0009-conversation-on-pickup.md), [0010](../adr/0010-top-led-fields.md), [0011](../adr/0011-voice-briefing.md)

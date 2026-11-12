@@ -14,12 +14,14 @@ namespace Cube.Functions.Voice;
 
 /// <summary>
 /// Talking to the cube (ADR 0008, <c>contracts/voice.md</c>): the cube posts what the owner said as a WAV and
-/// gets the spoken answer back as a WAV. Speech to text, an answer grounded only in the cube's own twin, text to
-/// speech. Read-only. Audio is never stored; transcripts and answers are never logged, only lengths and timings.
+/// gets the spoken answer back as a WAV. Speech to text, an answer grounded only in the cube's own briefing (ADR
+/// 0011) or, without a usable one, its twin, text to speech. Read-only. Audio is never stored; transcripts and
+/// answers are never logged, only lengths and timings.
 /// </summary>
 public sealed class VoiceFunction(
     IDeviceRecords devices,
     ICubeStateReader states,
+    IBriefingReader briefings,
     ISpeechToText stt,
     IAnswerModel model,
     ITextToSpeech tts,
@@ -98,6 +100,8 @@ public sealed class VoiceFunction(
         try
         {
             var watch = Stopwatch.StartNew();
+            // Both during transcription: the twin is only needed when there is no usable briefing.
+            var briefingTask = BriefingAsync(deviceId, ct);
             var stateTask = StateAsync(deviceId, ct);
             var transcript = await Step(t => stt.TranscribeAsync(wav, o.LanguageList, t), ct);
             timings.Add(("stt", watch.ElapsedMilliseconds));
@@ -108,8 +112,10 @@ public sealed class VoiceFunction(
             }
 
             watch.Restart();
-            var state = await stateTask;
-            var context = VoiceContext.Build(state, time.GetUtcNow(), o.Zone());
+            var briefing = await briefingTask;
+            var now = time.GetUtcNow();
+            var context = briefing is not null ? VoiceBriefing.ForQuestion(briefing, now, o.Zone()) : VoiceContext.Build(await stateTask, now, o.Zone());
+            var grounding = briefing is not null ? "briefing" : "twin";
             var conversation = request.Headers[ConversationHeader].ToString();
             conversation = ConversationMemory.IsValidId(conversation) ? conversation : null;
             var history = conversation is null ? [] : conversations.History(deviceId, conversation);
@@ -130,7 +136,7 @@ public sealed class VoiceFunction(
             var (language, voice) = o.VoiceFor(transcript.Language);
             if (wantsText)
             {
-                Log(deviceId, wav.Length, transcript, context.Length, answer.Length, 0, timings, history.Count);
+                Log(deviceId, wav.Length, transcript, grounding, context.Length, answer.Length, 0, timings, history.Count);
                 return new OkObjectResult(new TextReply(language, transcript.Text, answer));
             }
 
@@ -143,7 +149,7 @@ public sealed class VoiceFunction(
                 throw new VoiceUpstreamException($"synthesis returned {pcm.Length} bytes");
             }
 
-            Log(deviceId, wav.Length, transcript, context.Length, answer.Length, pcm.Length, timings, history.Count);
+            Log(deviceId, wav.Length, transcript, grounding, context.Length, answer.Length, pcm.Length, timings, history.Count);
             var response = request.HttpContext.Response;
             response.Headers["X-Cube-Language"] = language;
             response.Headers["Server-Timing"] = string.Join(", ", timings.Select(t => string.Create(CultureInfo.InvariantCulture, $"{t.Step};dur={t.Ms}")));
@@ -159,10 +165,49 @@ public sealed class VoiceFunction(
         }
     }
 
-    private void Log(string deviceId, int wavBytes, Transcript transcript, int contextChars, int answerChars, int pcmBytes, List<(string Step, long Ms)> timings, int earlierTurns) =>
+    private void Log(string deviceId, int wavBytes, Transcript transcript, string grounding, int contextChars, int answerChars, int pcmBytes, List<(string Step, long Ms)> timings, int earlierTurns) =>
         log.LogInformation(
-            "Voice {DeviceId}: {AudioMs} ms in ({Language}), {QuestionChars} chars question, {EarlierTurns} earlier turns, {ContextChars} chars context, {AnswerChars} chars answer, {AnswerMs} ms out; {Timings}",
-            deviceId, AudioMs(wavBytes), transcript.Language, transcript.Text.Length, earlierTurns, contextChars, answerChars, AudioMs(pcmBytes), string.Join(" ", timings.Select(t => $"{t.Step}={t.Ms}ms")));
+            "Voice {DeviceId}: {AudioMs} ms in ({Language}), {QuestionChars} chars question, {EarlierTurns} earlier turns, {ContextChars} chars context from the {Grounding}, {AnswerChars} chars answer, {AnswerMs} ms out; {Timings}",
+            deviceId, AudioMs(wavBytes), transcript.Language, transcript.Text.Length, earlierTurns, contextChars, grounding, answerChars, AudioMs(pcmBytes), string.Join(" ", timings.Select(t => $"{t.Step}={t.Ms}ms")));
+
+    /// <summary>
+    /// The briefing the last refresh stored (ADR 0011), or null when there is none, it is older than
+    /// <see cref="VoiceOptions.BriefingMaxAge"/>, it was built for an earlier pairing of the cube, or it cannot be
+    /// read: the answer then comes from the twin as before.
+    /// </summary>
+    private async Task<string?> BriefingAsync(string deviceId, CancellationToken ct)
+    {
+        try
+        {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            deadline.CancelAfter(options.Value.StepTimeout);
+            if (await briefings.GetAsync(deviceId, deadline.Token) is not { } record)
+            {
+                return null;
+            }
+
+            var device = await devices.GetAsync(deviceId, deadline.Token);
+            if (device is null || !record.IsFor(device))
+            {
+                log.LogInformation("Voice {DeviceId}: briefing belongs to an earlier pairing; answering from the twin", deviceId);
+                return null;
+            }
+
+            var age = time.GetUtcNow() - record.BuiltAt;
+            if (age > options.Value.BriefingMaxAge || record.Text.Length is 0 or > VoiceBriefing.MaxChars)
+            {
+                log.LogInformation("Voice {DeviceId}: briefing unusable ({AgeS} s old, {Chars} chars); answering from the twin", deviceId, (long)age.TotalSeconds, record.Text.Length);
+                return null;
+            }
+
+            return record.Text;
+        }
+        catch (Exception e) when (!(e is OperationCanceledException && ct.IsCancellationRequested))
+        {
+            log.LogWarning("Voice {DeviceId}: briefing unreadable ({Error}); answering from the twin", deviceId, e.GetType().Name);
+            return null;
+        }
+    }
 
     /// <summary>The twin, or null when it cannot be read: the answer then says the cube does not know.</summary>
     private async Task<Core.State.CubeState?> StateAsync(string deviceId, CancellationToken ct)

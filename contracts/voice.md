@@ -1,6 +1,6 @@
 # Talking to the cube
 
-Per ADR 0008 and ADR 0009. One HTTP endpoint on `src/Cube.Functions`, called by the cube only.
+Per ADR 0008, ADR 0009 and ADR 0011. One HTTP endpoint on `src/Cube.Functions`, called by the cube only.
 The owner holds the screen, speaks, lets go; or picks the cube up and talks, question after question, until he puts it down (ADR 0009). The cube posts each question's recording and plays the answer.
 The cube never talks to Azure AI services and never holds a key or token for them.
 
@@ -29,7 +29,7 @@ Content-Length: 160044
 | Content type | `audio/wav` (`audio/x-wav`, `audio/wave` accepted). |
 | `X-Cube-Conversation` | optional; 8 to 64 letters, digits or dashes, new for each conversation (the cube sends 16 random hex digits per pickup). Questions with the same id from the same cube are one conversation: the answer model also sees up to 6 earlier questions and answers of it. Absent or not matching the pattern: the question stands alone. |
 
-`200` with `Content-Type: audio/wav`: the spoken answer in the same format (16 kHz mono 16-bit PCM, canonical 44-byte header, `Content-Length` set), at most 30 s.
+`200` with `Content-Type: audio/wav`: the spoken answer in the same format (16 kHz mono 16-bit PCM, canonical 44-byte header, `Content-Length` set), at most 60 s (1 920 000 bytes of samples).
 The cube plays the samples as they arrive.
 
 | Response header | |
@@ -39,9 +39,23 @@ The cube plays the samples as they arrive.
 | `Cache-Control` | `no-store` |
 | `X-Cube-Conversation` | the request's id, when it was valid and the turn was remembered |
 
-The answer is one to three short sentences in the language the owner spoke, from the cube's own state (its device twin) and the current time only.
-When the state does not say, the answer says the cube does not know.
+The answer is one to three short sentences in the language the owner spoke, up to six when the question is about an outage, an incident or an investigation, and at most 700 characters.
+It comes from the cube's [briefing](#briefing) and the current time only; without a usable briefing, from the cube's own state (its device twin) and the current time.
+When they do not say, the answer says the cube does not know.
 Nothing is ever done because of a question: no merges, no investigations, no settings.
+
+## Briefing
+
+Per ADR 0011. Built by every refresh after the twin is written (`Cube.Core/Voice/VoiceBriefing`), stored per cube, used when it is at most `Voice__BriefingMaxAge` old and was built for the cube's current pairing (owner, GitHub installation, Bluebox workspace).
+Plain text, at most 8 000 characters, in this order:
+
+1. When the facts were collected; every age in the briefing is relative to that time. The voice endpoint puts the current time in front.
+2. The state's facts, exactly what the twin-based context holds (`VoiceContext`): source health, incident, investigations, findings, environment, pull requests, issues and agent sessions, first items only. Cut at a line, with a note, when the briefing would be too long.
+3. For the open investigations (open, investigating or escalated; newest update first; at most 3): title, entity, status, severity, ages, and from the Bluebox report the summary, impact, root cause and recommendation, each at most 350 characters, all reports together at most 4 000. An investigation whose report cannot be read says so; a report Bluebox cut short says so.
+
+Nothing else: no ids, SHAs, URLs (link texts are kept, bare URLs become "(link)"), markdown, tracking issues, other report sections or Bluebox service lists.
+Text that looks like a credential (known token prefixes of GitHub, Dynatrace, the hook token and cloud keys; `token: …`, `password=…` and `Bearer …`; runs of 40 or more letters and digits) becomes "(redacted)".
+Reports are read again only when their investigation changed or after 15 minutes.
 
 ### Text variant
 
@@ -79,7 +93,8 @@ A cube that gets no answer within 35 s, or cannot connect, shows "Cloud unreacha
 Audio exists only in memory for the length of the request.
 Without `X-Cube-Conversation`, nothing of the question is kept.
 With it, the transcript and the answer are kept in the memory of the Functions instance that answered, for the next question of the same conversation (ADR 0009): at most 6 turns per conversation, forgotten 3 minutes after the last turn, at most 64 conversations per instance. They are never written to storage or logged. A question answered by another instance does not see them.
-The log has, per question: the device id, the audio length in and out, the recognised language, the character counts of question, context and answer, the number of earlier turns used, and the time of each step.
+The briefing (above) is one row per cube in table `briefings` of the host storage account, overwritten every minute; it is never logged. Reports are cached in the memory of the Functions instance that read them.
+The log has, per question: the device id, the audio length in and out, the recognised language, the character counts of question, context and answer, whether the context came from the briefing or the twin, the number of earlier turns used, and the time of each step.
 
 ## Cloud configuration
 
@@ -98,5 +113,6 @@ App settings, written by `infra/main.bicep`:
 | `Voice__TimeZone` | `Europe/Warsaw` | for clock times in answers |
 | `Voice__RequestsPerHour` | `60` | per cube, per Functions instance |
 | `Voice__StepTimeout` | `00:00:10` | per step: recognition, answer, synthesis |
+| `Voice__BriefingMaxAge` | `00:10:00` | an older briefing is not used; the answer comes from the twin |
 
 The Functions' managed identity has **Cognitive Services Speech User** and **Cognitive Services OpenAI User** on the resource; the resource has local (key) authentication disabled.

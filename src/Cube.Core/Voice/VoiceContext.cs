@@ -21,11 +21,20 @@ public static class VoiceContext
     /// <param name="state">The twin's <c>desired.cube</c>; null when the cube has no state yet.</param>
     /// <param name="now">The current time.</param>
     /// <param name="zone">The owner's time zone; clock times are given in it.</param>
-    public static string Build(CubeState? state, DateTimeOffset now, TimeZoneInfo zone)
+    public static string Build(CubeState? state, DateTimeOffset now, TimeZoneInfo zone) =>
+        NowLine(now, zone) + Facts(state, now, zone);
+
+    /// <summary>The current time in the owner's time zone, as the first line of every context.</summary>
+    public static string NowLine(DateTimeOffset now, TimeZoneInfo zone)
     {
-        var text = new Writer(now, zone);
         var local = TimeZoneInfo.ConvertTime(now, zone);
-        text.Line($"Now: {local:yyyy-MM-dd HH:mm} ({local.DayOfWeek}), time zone {zone.Id}.");
+        return string.Create(CultureInfo.InvariantCulture, $"Now: {local:yyyy-MM-dd HH:mm} ({local.DayOfWeek}), time zone {zone.Id}.\n");
+    }
+
+    /// <summary>The state's facts without the time line; ages are relative to <paramref name="asOf"/>.</summary>
+    public static string Facts(CubeState? state, DateTimeOffset asOf, TimeZoneInfo zone)
+    {
+        var text = new Writer(asOf, zone);
         if (state is null)
         {
             text.Line("The cube has no state yet: it is not paired, or the cloud has not read any source for it.");
