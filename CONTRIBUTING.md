@@ -9,7 +9,7 @@ Thanks for looking at this. It is a one-person hobby project with a real product
 
 ## Workflow
 
-1. Fork, branch from `main`: `feat/<short-name>`, `fix/<short-name>`, `docs/<short-name>`.
+1. Fork, branch from `main`: `<type>/<short-name>`, where type is `feat`, `fix`, `docs`, `chore`, `refactor`, `test` or `ci` (for example `feat/top-led-fields`).
 2. Make the change with tests. Keep the PR to one concern.
 3. Run what CI runs (see `AGENTS.md`).
 4. Open a PR against `main`. The title is a Conventional Commit; it becomes the squash commit.

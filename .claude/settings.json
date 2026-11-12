@@ -31,6 +31,16 @@
             "timeout": 5
           }
         ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"$CLAUDE_PROJECT_DIR/.claude/hooks/check-branch-name.sh\"",
+            "timeout": 5
+          }
+        ]
       }
     ],
     "PermissionRequest": [
