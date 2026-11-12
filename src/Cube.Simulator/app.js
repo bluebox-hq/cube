@@ -55,7 +55,8 @@ const foot = (text) => `<div class="foot">${text}</div>`;
 
 function row(icon, title, sub, right = '', opts = {}) {
   const cls = ['row', opts.isNew ? 'new' : '', opts.sel ? 'sel' : ''].filter(Boolean).join(' ');
-  return `<div class="${cls}" data-i="${opts.i ?? ''}"><span class="ic">${icon}</span><span class="ttl">${esc(title)}<span class="sub">${esc(sub)}</span></span>${right}</div>`;
+  const subHtml = opts.subHtml ?? esc(sub);
+  return `<div class="${cls}" data-i="${opts.i ?? ''}">${icon === null ? '' : `<span class="ic">${icon}</span>`}<span class="ttl">${esc(title)}<span class="sub">${subHtml}</span></span>${right}</div>`;
 }
 
 function unavailable(reason, asOf) {
@@ -126,11 +127,14 @@ const screens = {
   findings(t) {
     const s = t.findings;
     if (s.state !== 'ok') return hdr('FINDINGS') + unavailable(s.reason, s.asOf) + dots(BLUEBOX.length, 3);
-    const f = s.featured;
     const basis = s.basis === 'investigations_by_severity' ? '<div class="foot" style="bottom:78px;color:var(--grey);font-size:12px">from open investigations · connect Dynatrace for findings</div>' : '';
+    // Screen set v2: rows of title, then the category badge, age and entity (ADR 0019); featured first.
+    const BADGE = { availability: ['AVAILABILITY', 'var(--red)', '#3A1820'], error: ['ERROR', 'var(--amber)', '#3A2E0A'], slowdown: ['SLOWDOWN'], resource: ['RESOURCE'], custom: ['CUSTOM'] };
+    const badge = (c) => { if (!c) return ''; const [text, fg = '#C9CDD6', bg = '#1E2236'] = BADGE[c] ?? BADGE.custom; return `<span style="background:${bg};color:${fg};border-radius:5px;padding:0 6px;font-size:12px;font-weight:600;letter-spacing:.06em">${text}</span> `; };
+    const rows = [s.featured, ...s.items.filter((i) => i.id !== s.featured?.id)].filter(Boolean).slice(0, 2);
     return hdr('FINDINGS', `<span class="cnt">${s.total}</span>${s.new ? pill(`${s.new} new`, 'blue') : ''}`)
-      + (f ? `<div class="card" style="top:84px"><div style="display:flex;justify-content:space-between;align-items:center"><span class="label">FINDING</span>${sevPill(f.severity)}</div><div style="font-size:17px;font-weight:600;line-height:1.3;margin-top:6px">${esc(f.title)}</div><div style="display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-top:6px"><span>${esc(f.category ?? f.entity ?? '')}</span><span>${age(f.startedAt)} ago</span></div></div>` : '')
-      + `<div class="list" style="top:${f ? 246 : 100}px">${s.items.slice(0, 2).map((i) => row(i.severity === 'high' || i.severity === 'critical' ? WARN('var(--red)') : WARN(), i.title, `${i.entity ?? ''} · ${age(i.startedAt)}`, i.status === 'resolved' ? pill('Resolved', 'green') : sevPill(i.severity))).join('')}</div>`
+      + `<div class="list" style="top:100px">${rows.map((i) => row(null, i.title, '', '', { subHtml: `${badge(i.category)}${esc(age(i.startedAt))}${i.entity ? ` · ${esc(i.entity)}` : ''}` })).join('')}</div>`
+      + (s.total > rows.length ? `<div class="foot" style="bottom:100px;color:var(--muted)">+${s.total - rows.length} more</div>` : '')
       + basis + (s.autoInvestigations ? `<div class="foot" style="bottom:56px;color:var(--green)">auto investigations: on</div>` : '') + dots(BLUEBOX.length, 3);
   },
 
