@@ -124,8 +124,8 @@ typedef struct {
     char id[CS_SHORT];
     char source[16]; // claude_code | copilot
     char project[CS_SHORT];
-    char title[CS_TEXT]; // session title (Claude Code, opt-in), at most 48 characters = 144 bytes; empty =
-                         // show project
+    char title[CS_TITLE]; // session title (Claude Code, opt-in), at most 95 bytes; empty = show project
+                          // show project
     char state[24]; // working | needs_approval | needs_answer | needs_review | done | failed | idle
     char detail[CS_SHORT]; // tool name, "PR #41", "issue #12", error kind
     time_t since;

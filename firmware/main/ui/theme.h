@@ -104,6 +104,8 @@ LV_FONT_DECLARE(font_clock_112)
 // owner's name in the start-up greeting.
 LV_FONT_DECLARE(font_greet_48)
 LV_FONT_DECLARE(font_greet_32)
+// Generated (ui/font_greet_28.c): the same Polish letters at 28 px, for the session title (ADR 0023).
+LV_FONT_DECLARE(font_greet_28)
 
 // ---- type scale -------------------------------------------------------------------------
 #define T_HERO F_48 // the one number or word of the screen
@@ -112,6 +114,7 @@ LV_FONT_DECLARE(font_greet_32)
 #define T_BODY F_24 // everything else; the floor
 #define T_HERO_PL (&font_greet_48) // T_HERO and T_TITLE with Polish letters (the owner's name)
 #define T_TITLE_PL (&font_greet_32)
+#define T_PRIMARY_PL (&font_greet_28) // T_PRIMARY with Polish letters (session titles)
 
 // ---- layout grid (y of the top edge) -----------------------------------------------------
 // Content stays inside the middle band: about 80 % of the diameter at mid height and less near

@@ -1,6 +1,6 @@
 # 23. Session titles on the cube, and what a session is about for the voice
 
-Date: 2026-11-12 · Status: proposed
+Date: 2026-11-12 · Status: accepted
 
 ## Context
 
@@ -30,6 +30,6 @@ Not in this ADR: bodies of GitHub issues and pull requests in the briefing. The 
 
 - Prompt and answer text, shortened and redacted, now sits in the owner's own storage account for up to 24 h and reaches Azure OpenAI with each voice question, like the Bluebox reports (ADR 0011). Redaction is pattern-based and can miss a secret; that is why the hook sends nothing without the opt-in and nothing from tools.
 - Cloud sessions (claude.ai) run the repository's hook; whether they expose a title is not documented. Without one the first prompt is used.
-- The 28 px row font has no Polish letters, so Polish titles need a generated 28 px font like `font_greet_32` (see `firmware/README.md`).
+- The 28 px row font has no Polish letters, so the title row uses the generated `font_greet_28.c` (about 4 KB of flash; see `firmware/README.md`).
 - The hook's body limit grows from 2 KB to 8 KB.
-- The cloud counts characters (48), the cube a buffer of 144 bytes: enough for 48 characters of up to 3 bytes.
+- The cube keeps 95 bytes of title (4 rows x 96 bytes of internal RAM); the cloud cuts a title at 48 characters and, on a character boundary, at 95 bytes.

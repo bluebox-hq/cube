@@ -31,6 +31,9 @@ public static class ClaudeCodeEvents
     /// <summary>A session title as the cube shows it (ADR 0023).</summary>
     public const int MaxTitle = 48;
 
+    /// <summary>The cube's buffer for a title is 96 bytes including the terminator (ADR 0023).</summary>
+    public const int MaxTitleBytes = 95;
+
     /// <summary>The owner's last prompt as the voice briefing keeps it (ADR 0023).</summary>
     public const int MaxPrompt = 500;
 
@@ -142,10 +145,34 @@ public static class ClaudeCodeEvents
         // The title sticks until a newer one arrives. A new prompt starts a new exchange, so the answer to the
         // previous one goes; the answer arrives with the Stop that ends it.
         // Claude Code names a session only when the owner does (--name, /rename); until then the first prompt stands in.
-        var title = Clean(e.Title, MaxTitle) ?? current?.Title ?? (e.Event == "UserPromptSubmit" ? Clean(FirstLine(e.Prompt), MaxTitle) : null);
+        var title = CutBytes(Clean(e.Title, MaxTitle)) ?? current?.Title ?? (e.Event == "UserPromptSubmit" ? CutBytes(Clean(FirstLine(e.Prompt), MaxTitle)) : null);
         var prompt = e.Event == "UserPromptSubmit" ? e.Prompt : current?.Prompt;
         var answer = e.Event == "UserPromptSubmit" ? null : e.Event == "Stop" ? e.Answer ?? current?.Answer : current?.Answer;
         return (Outcome.Update, new ClaudeCodeSession(id, project, state, since, now, detail, title, prompt, answer));
+    }
+
+    /// <summary>At most <see cref="MaxTitleBytes"/> bytes of UTF-8, cut between characters (the cube has a byte buffer).</summary>
+    public static string? CutBytes(string? title)
+    {
+        if (title is null || Encoding.UTF8.GetByteCount(title) <= MaxTitleBytes)
+        {
+            return title;
+        }
+
+        var cut = new StringBuilder();
+        var bytes = 0;
+        foreach (var rune in title.EnumerateRunes())
+        {
+            bytes += rune.Utf8SequenceLength;
+            if (bytes > MaxTitleBytes)
+            {
+                break;
+            }
+
+            cut.Append(rune.ToString());
+        }
+
+        return cut.ToString().TrimEnd();
     }
 
     private static string? FirstLine(string? text) => text?.Split('\n', 2)[0];

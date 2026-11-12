@@ -179,4 +179,16 @@ public sealed class ClaudeCodeEventsTests
         Assert.Equal("The build is fixed.", done.Answer);
         Assert.Equal("The build is fixed.", noAnswer.Answer);
     }
+
+    [Fact]
+    public void A_title_fits_the_cubes_byte_buffer_and_is_never_cut_inside_a_character()
+    {
+        var polish = new string('ł', 60) + "ą";
+
+        var session = After(null, new ClaudeCodeEvent("SessionStart", Title: polish))!;
+
+        Assert.True(System.Text.Encoding.UTF8.GetByteCount(session.Title!) <= MaxTitleBytes);
+        Assert.Equal(47, session.Title!.Length);
+        Assert.All(session.Title, c => Assert.Equal('ł', c));
+    }
 }

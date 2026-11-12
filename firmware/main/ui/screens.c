@@ -1139,7 +1139,7 @@ static void agent_row(lv_obj_t *root, int y, const cs_agent_t *a, time_t now)
     agent_mark(row, a->source, x, 8 + (line1 - MARK_W) / 2);
     // The session's own title when the owner enabled it (ADR 0023); otherwise the project folder.
     lv_obj_set_pos(
-        theme_line(row, a->title[0] ? a->title : a->project, T_PRIMARY, C_TEXT, SAFE_W - x - MARK_W - 16),
+        theme_line(row, a->title[0] ? a->title : a->project, T_PRIMARY_PL, C_TEXT, SAFE_W - x - MARK_W - 16),
         x + MARK_W + 8, 8);
 
     // The age of a review is the PR's business; everywhere else it says how long the state lasts.
