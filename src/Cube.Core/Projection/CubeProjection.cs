@@ -207,14 +207,52 @@ public static class CubeProjection
             return new State.Environment(
                 Unavailable<Attention>(dynatraceResult),
                 Unavailable<Traffic>(dynatraceResult),
-                Unavailable<Telemetry>(dynatraceResult));
+                Unavailable<Telemetry>(dynatraceResult),
+                Unavailable<Services>(dynatraceResult));
         }
 
         var a = dynatrace.Attention;
         return new State.Environment(
             Section.Ok(new Attention(AttentionBasis.DynatraceEntities, new Ratio(a.ServicesNeedingAttention, a.ServicesTotal), new Ratio(a.EntitiesNeedingAttention, a.EntitiesTotal), a.KubernetesEntities)),
             Section.Ok(new Traffic(dynatrace.Traffic.RequestsPerMinute, Sparkline(dynatrace.Traffic.Series))),
-            Section.Ok(new Telemetry(dynatrace.Telemetry.EventsPerMinute, Sparkline(dynatrace.Telemetry.Series), dynatrace.Telemetry.LastEventAt, new Ratio(dynatrace.Telemetry.SourcesOk, dynatrace.Telemetry.SourcesTotal))));
+            Section.Ok(new Telemetry(dynatrace.Telemetry.EventsPerMinute, Sparkline(dynatrace.Telemetry.Series), dynatrace.Telemetry.LastEventAt, new Ratio(dynatrace.Telemetry.SourcesOk, dynatrace.Telemetry.SourcesTotal))),
+            dynatrace.Services is { } services ? Section.Ok(TopServices(services)) : Section.Unavailable<Services>(UnavailableReason.SourceError));
+    }
+
+    /// <summary>A failed share of requests at or above this is failing (ADR 0021).</summary>
+    public const double FailingErrorRate = 0.05;
+
+    /// <summary>A p95 response time at or above this is slow (ADR 0021).</summary>
+    public const double SlowP95Ms = 1000;
+
+    public const int MaxServices = 3;
+
+    /// <summary>
+    /// The Environment screen's services (ADR 0021): measured ones only (requests in the hour), failing, then
+    /// slow, then by traffic; at most <see cref="MaxServices"/>, and how many of the rest are ok.
+    /// </summary>
+    public static Services TopServices(IReadOnlyList<DynatraceServiceMetrics> metrics)
+    {
+        var measured = metrics
+            .Select(m => (m, Total: m.Requests.Sum()))
+            .Where(x => x.Total > 0)
+            .Select(x =>
+            {
+                var errorRate = x.m.Failures / x.Total;
+                var status = errorRate >= FailingErrorRate ? ServiceStatus.Failing
+                    : x.m.P95Ms >= SlowP95Ms || x.m.HasOpenProblem ? ServiceStatus.Slow
+                    : ServiceStatus.Ok;
+                var interval = Math.Max(1, x.m.IntervalMinutes);
+                var lastComplete = x.m.Requests.Count >= 2 ? x.m.Requests[^2] : x.m.Requests[^1];
+                var perMinute = x.m.Requests.Select(r => r / interval).ToList();
+                return new ServiceHealth(x.m.Name, status, Math.Round(lastComplete / interval, 1), Math.Round(errorRate, 4), x.m.P95Ms is { } p ? Math.Round(p) : null, Sparkline(perMinute));
+            })
+            .OrderByDescending(s => s.Status)
+            .ThenByDescending(s => s.RequestsPerMin)
+            .ToList();
+
+        var top = measured.Take(MaxServices).ToList();
+        return new Services(top, measured.Skip(MaxServices).Count(s => s.Status == ServiceStatus.Ok));
     }
 
     /// <summary>Downsamples to a fixed number of points and normalises to 0–1 so the device never scales.</summary>
