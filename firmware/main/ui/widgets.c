@@ -12,6 +12,62 @@
 #define ROW_DELAY_MS(y) ((uint32_t)((y) > Y_ROW1 ? ((y) - Y_ROW1) / ROW_H : 0) * ROW_STAGGER_MS + 80)
 #define DRAW_MS 350
 
+// ---- ticker -----------------------------------------------------------------------------------
+
+#define TICKER_GAP 48 // between the end of the title and its start again, a dim bullet in the middle
+
+static uint32_t s_ticker_loop_ms;
+
+uint32_t widget_ticker_loop_ms(void)
+{
+    return s_ticker_loop_ms;
+}
+
+void widget_ticker_reset(void)
+{
+    s_ticker_loop_ms = 0;
+}
+
+static void ticker_exec(void *var, int32_t v)
+{
+    lv_obj_set_style_translate_x(var, v, 0);
+}
+
+// The title in a clipped w-wide box at (x, y) of `parent`, scrolling when wider than w: one strip of
+// "title  *  title" moved by one animation, so the loop is seamless and only this row is redrawn. False
+// (and nothing created) when the title fits, or another ticker is already on the screen.
+static bool ticker(lv_obj_t *parent, int x, int y, int w, const char *text)
+{
+    int tw = lv_text_get_width(text, (uint32_t)strlen(text), T_PRIMARY, 0);
+    if (tw <= w || s_ticker_loop_ms != 0) {
+        return false;
+    }
+    int h = lv_font_get_line_height(T_PRIMARY);
+    lv_obj_t *box = theme_box(parent, x, y, w, h); // children outside it are clipped
+    lv_obj_t *strip = theme_box(box, 0, 0, 2 * tw + TICKER_GAP, h);
+    lv_obj_t *a = theme_label(strip, text, T_PRIMARY, C_TEXT);
+    lv_obj_set_pos(a, 0, 0);
+    lv_obj_t *dot = theme_label(strip, LV_SYMBOL_BULLET, T_PRIMARY, C_DIM);
+    int dw = lv_text_get_width(LV_SYMBOL_BULLET, (uint32_t)strlen(LV_SYMBOL_BULLET), T_PRIMARY, 0);
+    lv_obj_set_pos(dot, tw + (TICKER_GAP - dw) / 2, 0);
+    lv_obj_t *b = theme_label(strip, text, T_PRIMARY, C_TEXT);
+    lv_obj_set_pos(b, tw + TICKER_GAP, 0);
+
+    uint32_t run_ms = (uint32_t)(tw + TICKER_GAP) * 1000 / WIDGET_TICKER_PX_S;
+    lv_anim_t an;
+    lv_anim_init(&an);
+    lv_anim_set_var(&an, strip);
+    lv_anim_set_exec_cb(&an, ticker_exec);
+    lv_anim_set_values(&an, 0, -(tw + TICKER_GAP));
+    lv_anim_set_duration(&an, run_ms);
+    lv_anim_set_delay(&an, WIDGET_TICKER_REST_MS);
+    lv_anim_set_repeat_delay(&an, WIDGET_TICKER_REST_MS);
+    lv_anim_set_repeat_count(&an, LV_ANIM_REPEAT_INFINITE);
+    lv_anim_start(&an);
+    s_ticker_loop_ms = WIDGET_TICKER_REST_MS + run_ms;
+    return true;
+}
+
 lv_obj_t *widget_row(lv_obj_t *parent, int y, const widget_row_t *r, lv_event_cb_t on_click, void *user_data)
 {
     lv_obj_t *row = theme_box(parent, SAFE_X, y, SAFE_W, ROW_H);
@@ -44,8 +100,10 @@ lv_obj_t *widget_row(lv_obj_t *parent, int y, const widget_row_t *r, lv_event_cb
     x += ICON_W;
 
     int text_w = SAFE_W - x - 8;
-    lv_obj_t *title = theme_line(row, r->title, T_PRIMARY, C_TEXT, text_w);
-    lv_obj_set_pos(title, x, 8);
+    if (!(r->ticker && ticker(row, x, 8, text_w, r->title))) {
+        lv_obj_t *title = theme_line(row, r->title, T_PRIMARY, C_TEXT, text_w);
+        lv_obj_set_pos(title, x, 8);
+    }
     if (r->sub && r->sub[0]) {
         lv_obj_t *sub = theme_line(row, r->sub, T_BODY, r->sub_color ? r->sub_color : C_MUTED, text_w);
         lv_obj_set_pos(sub, x, 8 + line1 + 2);

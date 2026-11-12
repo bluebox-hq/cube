@@ -549,7 +549,7 @@ screen_t screen_investigations(lv_obj_t *parent, const cube_state_t *s, time_t n
             age(it->updated_at, now, ag, sizeof(ag));
             // Age first: the entity name is the part that may be cut with "...".
             snprintf(sub, sizeof(sub), "%s%s%s", ag, ag[0] ? " - " : "", it->entity);
-            widget_row_t r = {.title = it->title, .sub = sub, .is_new = it->is_new};
+            widget_row_t r = {.title = it->title, .sub = sub, .is_new = it->is_new, .ticker = i == 0};
             r.icon = status_icon(it->status, &r.icon_color, &r.spin);
             widget_row(sc.root, Y_ROW1 + i * ROW_H, &r, on_row, (void *)(intptr_t)i);
         }
@@ -720,7 +720,7 @@ screen_t screen_prs(lv_obj_t *parent, const cube_state_t *s, time_t now, lv_even
             char repo[CS_SHORT], sub[128], st[32];
             short_repo(pr->repo, repo, sizeof(repo));
             snprintf(sub, sizeof(sub), "%s - %s #%d", pr_state_text(pr, st, sizeof(st)), repo, pr->number);
-            widget_row_t r = {.title = pr->title, .sub = sub, .is_new = pr->is_new};
+            widget_row_t r = {.title = pr->title, .sub = sub, .is_new = pr->is_new, .ticker = i == 0};
             r.icon = status_icon(pr->status, &r.icon_color, &r.spin);
             if (!strcmp(pr->status, "ready")) {
                 r.sub_color = C_GREEN_TEXT;
@@ -799,7 +799,7 @@ screen_t screen_issues(lv_obj_t *parent, const cube_state_t *s, time_t now)
             bool review = !strcmp(it->kind, "review_requested");
             snprintf(sub, sizeof(sub), "%s%s #%d%s%s", review ? "review - " : "", repo, it->number,
                 ag[0] ? " - " : "", ag);
-            widget_row_t r = {.title = it->title, .sub = sub, .is_new = it->is_new};
+            widget_row_t r = {.title = it->title, .sub = sub, .is_new = it->is_new, .ticker = i == 0};
             if (it->severity >= CS_SEV_HIGH) {
                 r.icon = LV_SYMBOL_WARNING;
                 r.icon_color = C_RED;
