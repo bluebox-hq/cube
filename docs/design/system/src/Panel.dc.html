@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pl">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <title>Panel web — ekran</title>
@@ -17,15 +17,15 @@ a{color:#8FB0FF}a:hover{color:#BFD2FF}
 </helmet>
 <div style="width: 520px; height: 640px; box-sizing: border-box; padding: 32px; background: #0B0D1A; color: #EEF0F5; font-family: Inter, sans-serif; display: flex; flex-direction: column; gap: 22px">
   <div style="display: flex; flex-direction: column; gap: 4px">
-    <div style="font-size: 13px; letter-spacing: 2px; color: #AEB3C2">USTAWIENIA · EKRAN</div>
-    <div style="font-size: 24px; font-weight: 700">Kiedy kostka leży</div>
+    <div style="font-size: 13px; letter-spacing: 2px; color: #AEB3C2">SETTINGS · SCREEN</div>
+    <div style="font-size: 24px; font-weight: 700">When the cube is put down</div>
   </div>
   <label style="display: flex; justify-content: space-between; align-items: center; gap: 16px; background: #14172A; border-radius: 10px; padding: 16px">
-    <span style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 16px; font-weight: 600">Karuzela</span><span style="font-size: 14px; color: #AEB3C2">Odłożona kostka sama przechodzi po ekranach z danymi</span></span>
+    <span style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 16px; font-weight: 600">Carousel</span><span style="font-size: 14px; color: #AEB3C2">A cube put down cycles through the screens with data</span></span>
     <input type="checkbox" checked="{{carousel}}" onChange="{{toggleCarousel}}" style="width: 22px; height: 22px; accent-color: #2E7BFF">
   </label>
   <label style="display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 0 16px">
-    <span style="font-size: 15px">Czas na ekran</span>
+    <span style="font-size: 15px">Time per screen</span>
     <select style="background: #14172A; color: #EEF0F5; border: 1px solid #23273D; border-radius: 8px; padding: 8px 10px; font-size: 15px; font-family: Inter, sans-serif">
       <option>6 s</option>
       <option selected="selected">8 s</option>
@@ -33,21 +33,21 @@ a{color:#8FB0FF}a:hover{color:#BFD2FF}
     </select>
   </label>
   <label style="display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 0 16px">
-    <span style="font-size: 15px">Uśpij po ciszy</span>
+    <span style="font-size: 15px">Sleep after quiet</span>
     <select style="background: #14172A; color: #EEF0F5; border: 1px solid #23273D; border-radius: 8px; padding: 8px 10px; font-size: 15px; font-family: Inter, sans-serif">
       <option>5 min</option>
       <option selected="selected">15 min</option>
       <option>30 min</option>
-      <option>Nigdy</option>
+      <option>Never</option>
     </select>
   </label>
   <label style="display: flex; justify-content: space-between; align-items: center; gap: 16px; background: #14172A; border-radius: 10px; padding: 16px">
-    <span style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 16px; font-weight: 600">Budź na nowe zdarzenie</span><span style="font-size: 14px; color: #AEB3C2">Claude czeka na Ciebie, review, nowe dochodzenie</span></span>
+    <span style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 16px; font-weight: 600">Wake on new event</span><span style="font-size: 14px; color: #AEB3C2">An agent needs you, a review, a new investigation</span></span>
     <input type="checkbox" checked="checked" style="width: 22px; height: 22px; accent-color: #2E7BFF">
   </label>
-  <div style="font-size: 14px; color: #AEB3C2; padding: 0 16px; line-height: 1.5">Podniesienie kostki budzi ją zawsze. Przy wyłączonej karuzeli odłożona kostka zostaje na ostatnim ekranie.</div>
+  <div style="font-size: 14px; color: #AEB3C2; padding: 0 16px; line-height: 1.5">Picking the cube up always wakes it. With the carousel off, a cube put down stays on its last screen.</div>
   <div style="flex: 1"></div>
-  <button type="button" style="align-self: flex-end; background: #1F4FD6; color: #FFFFFF; border: 0; border-radius: 8px; padding: 12px 22px; font-size: 15px; font-weight: 600; font-family: Inter, sans-serif">Zapisz</button>
+  <button type="button" style="align-self: flex-end; background: #1F4FD6; color: #FFFFFF; border: 0; border-radius: 8px; padding: 12px 22px; font-size: 15px; font-weight: 600; font-family: Inter, sans-serif">Save</button>
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":520,"height":640}}'>

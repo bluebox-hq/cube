@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="pl">
+<html lang="en">
 <head>
 <meta charset="utf-8">
-<title>GitHub — Issues</title>
+<title>Repo — For you</title>
 <script src="./support.js"></script>
 </head>
 <body>
@@ -14,66 +14,53 @@
 body{margin:0}
 a{color:#C9CDD6}a:hover{color:#FFFFFF}
 @keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
-@keyframes pop{0%{opacity:0;transform:scale(.85)}100%{opacity:1;transform:none}}
-@keyframes grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
-@keyframes crawl{0%,100%{transform:rotate(0)}25%{transform:rotate(-8deg)}75%{transform:rotate(8deg)}}
-.col{animation:pop .5s ease-out both}
-.col:nth-child(2){animation-delay:.12s}
-.bar{transform-origin:0 50%;animation:grow .7s ease-out .3s both}
-.bug{animation:crawl 2.8s ease-in-out infinite;transform-origin:50% 50%}
+@keyframes pop{0%{opacity:0;transform:scale(.9)}100%{opacity:1;transform:none}}
+@keyframes look{0%,80%,100%{transform:scaleY(1)}88%{transform:scaleY(.15)}}
+@keyframes ticker{0%,11%{transform:translateX(0)}100%{transform:translateX(-50%)}}
+.hero{animation:pop .5s ease-out both}
+.eye{animation:look 4s ease-in-out infinite;transform-origin:50% 50%}
 .rows .row{animation:rise .5s ease-out both}
-.rows .row:nth-child(1){animation-delay:.4s}.rows .row:nth-child(2){animation-delay:.55s}
-.foot{animation:rise .5s ease-out .7s both}
-@media (prefers-reduced-motion: reduce){.col,.bar,.bug,.rows .row,.foot{animation:none}}
+.rows .row:nth-child(1){animation-delay:.15s}.rows .row:nth-child(2){animation-delay:.3s}
+.foot{animation:rise .5s ease-out .45s both}
+.run{animation:ticker 13.4s linear 1.5s infinite}
+@media (prefers-reduced-motion: reduce){.hero,.eye,.rows .row,.foot,.run{animation:none}}
 </style>
 </helmet>
 <div style="width: 466px; height: 466px; border-radius: 50%; background: #000000; position: relative; overflow: hidden; font-family: Montserrat, sans-serif; color: #EEF0F5; box-sizing: border-box; border: 6px solid #4A4D57">
-  <div style="position: absolute; left: 0; right: 0; top: 48px; text-align: center; font-size: 24px; font-weight: 500; letter-spacing: 3px; color: #C9CDD6">ASSIGNED TO ME</div>
-  <div style="position: absolute; left: 63px; width: 340px; top: 82px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
-    <div class="col" style="display: flex; flex-direction: column; align-items: center; gap: 2px">
-      <div style="display: flex; align-items: center; gap: 10px">
-        <svg class="bug" width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><ellipse cx="17" cy="19" rx="7" ry="9" fill="none" stroke="#FF7A7A" stroke-width="3"></ellipse><path d="M17 10v18M10 15H5M24 15h5M10 22H5M24 22h5M13 9l-3-4M21 9l3-4" fill="none" stroke="#FF7A7A" stroke-width="2.5" stroke-linecap="round"></path></svg>
-        <span style="font-size: 48px; font-weight: 700; color: #FF7A7A">{{bugs}}</span>
+  <div style="position: absolute; left: 0; right: 0; top: 14px; text-align: center; font-size: 24px; font-weight: 700; letter-spacing: 4px; color: #C9CDD6">REPO</div>
+  <div style="position: absolute; left: 0; right: 0; top: 48px; text-align: center; font-size: 24px; font-weight: 500; letter-spacing: 3px; color: #EEF0F5">FOR YOU</div>
+  <div class="hero" style="position: absolute; left: 0; right: 0; top: 82px; text-align: center; font-size: 48px; font-weight: 700">{{total}} <span style="font-size: 28px; font-weight: 500; color: #F5C451">{{reviews}} review</span></div>
+  <div class="rows" style="position: absolute; left: 47px; width: 360px; top: 160px; display: flex; flex-direction: column; gap: 16px">
+    <div class="row" style="display: flex; gap: 12px; align-items: flex-start">
+      <svg class="eye" width="28" height="28" viewBox="0 0 28 28" role="img" aria-label="review requested" style="flex: none; margin-top: 3px"><ellipse cx="14" cy="14" rx="11" ry="7" fill="none" stroke="#F5C451" stroke-width="3"></ellipse><circle cx="14" cy="14" r="3" fill="#F5C451"></circle></svg>
+      <div style="min-width: 0; flex: 1">
+        <div style="font-size: 28px; font-weight: 600; white-space: nowrap; overflow: hidden"><span class="run" style="display: inline-block">Iteration 2 docs: ADR register and decision log<span style="display: inline-block; width: 48px; text-align: center; color: #5B6178">•</span>Iteration 2 docs: ADR register and decision log<span style="display: inline-block; width: 48px; text-align: center; color: #5B6178">•</span></span></div>
+        <div style="font-size: 24px; color: #F5C451; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">review · docs #31</div>
       </div>
-      <div style="font-size: 24px; color: #AEB3C2">bugs</div>
     </div>
-    <div class="col" style="display: flex; flex-direction: column; align-items: center; gap: 2px">
-      <div style="display: flex; align-items: center; gap: 10px">
-        <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect x="6" y="6" width="22" height="22" rx="5" fill="none" stroke="#73A8FF" stroke-width="3"></rect><path d="M11 17l4 4 8-8" fill="none" stroke="#73A8FF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"></path></svg>
-        <span style="font-size: 48px; font-weight: 700">{{tasks}}</span>
+    <div class="row" style="display: flex; gap: 12px; align-items: flex-start">
+      <svg width="28" height="28" viewBox="0 0 28 28" role="img" aria-label="issue" style="flex: none; margin-top: 3px"><circle cx="14" cy="14" r="10" fill="none" stroke="#AEB3C2" stroke-width="3"></circle><circle cx="14" cy="14" r="3" fill="#AEB3C2"></circle></svg>
+      <div style="min-width: 0; flex: 1">
+        <div style="font-size: 28px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">SRE: hai — RoutineScheduler dies on HA WebSocket timeout [code fix]</div>
+        <div style="display: flex; align-items: center; gap: 10px; white-space: nowrap">
+          <span style="flex: none; font-size: 24px; font-weight: 600; letter-spacing: 1px; line-height: 30px; padding: 0 8px; border-radius: 6px; background: #3A1820; color: #FF7A7A">BUG</span>
+          <span style="font-size: 24px; color: #AEB3C2; overflow: hidden; text-overflow: ellipsis">hai #212</span>
+        </div>
       </div>
-      <div style="font-size: 24px; color: #AEB3C2">tasks</div>
     </div>
   </div>
-  <div style="position: absolute; left: 83px; width: 300px; top: 194px; height: 8px; border-radius: 4px; background: #1E2236; overflow: hidden; display: flex">
-    <div class="bar" style="height: 8px; width: {{bugPct}}; background: #FF7A7A"></div>
-    <div class="bar" style="height: 8px; flex: 1; background: #2E7BFF"></div>
-  </div>
-  <div class="rows" style="position: absolute; left: 47px; width: 360px; top: 222px; display: flex; flex-direction: column; gap: 14px">
-    <div class="row" style="min-width: 0">
-      <div style="font-size: 28px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis"><span style="color: #FF7A7A">●</span> applyDiscount() throws on guest carts</div>
-      <div style="font-size: 24px; color: #AEB3C2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">bug · shop-web #398 · 1 h</div>
-    </div>
-    <div class="row" style="min-width: 0">
-      <div style="font-size: 28px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis"><span style="color: #73A8FF">●</span> ADR: who owns the discount rules</div>
-      <div style="font-size: 24px; color: #AEB3C2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">task · docs #12 · 1 d</div>
-    </div>
-  </div>
-  <div class="foot" style="position: absolute; left: 0; right: 0; top: 366px; text-align: center; font-size: 24px; color: #AEB3C2">+3 more · reply on GitHub</div>
+  <div class="foot" style="position: absolute; left: 0; right: 0; top: 330px; text-align: center; font-size: 24px; color: #AEB3C2">+3 more</div>
+  <div style="position: absolute; left: 0; right: 0; top: 366px; text-align: center; font-size: 24px; color: #AEB3C2">reply on GitHub</div>
   <div style="position: absolute; left: 0; right: 0; top: 414px; display: flex; justify-content: center; gap: 8px">
-    <div style="width: 10px; height: 10px; border-radius: 5px; background: #2A2A2A"></div>
+    <div style="width: 10px; height: 10px; border-radius: 5px; background: #2E3038"></div>
     <div style="width: 24px; height: 10px; border-radius: 5px; background: #C9CDD6"></div>
-    <div style="width: 10px; height: 10px; border-radius: 5px; background: #2A2A2A"></div>
   </div>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"bugs":{"editor":"int","default":2,"min":0,"max":99},"tasks":{"editor":"int","default":3,"min":0,"max":99},"$preview":{"width":466,"height":466}}'>
+<script type="text/x-dc" data-dc-script data-props='{"total":{"editor":"int","default":5,"min":0,"max":99},"reviews":{"editor":"int","default":1,"min":0,"max":99},"$preview":{"width":466,"height":466}}'>
 class Component extends DCLogic {
   renderVals() {
-    const bugs = this.props.bugs ?? 2;
-    const tasks = this.props.tasks ?? 3;
-    const total = bugs + tasks;
-    return { bugs, tasks, bugPct: total ? Math.round((bugs / total) * 100) + '%' : '0%' };
+    return { total: this.props.total ?? 5, reviews: this.props.reviews ?? 1 };
   }
 }
 </script>
