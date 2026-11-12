@@ -230,7 +230,18 @@ On Linux the host cannot resolve a binding setting whose name contains `__` (`'%
 
 `host.json`: Event Hubs `maxEventBatchSize: 32`, App Insights sampling without requests. Do not add `FUNCTIONS_WORKER_RUNTIME`; Flex Consumption takes the runtime from `functionAppConfig`.
 
-Deploy the code (either way):
+**Updating an existing cloud from a release (no SDK, no `func`).** Every GitHub release carries `bbcube-functions-vX.Y.Z.zip`, the Functions built from the same commit as that release's firmware, with its SHA-256 in `SHA256SUMS`. With the Azure CLI alone:
+
+```sh
+v=vX.Y.Z   # the release whose firmware the cubes run, or newer
+gh release download "$v" -R pawel-siwek/bluebox-cube -p "bbcube-functions-$v.zip" -p SHA256SUMS
+grep "bbcube-functions-$v.zip" SHA256SUMS | sha256sum -c -   # shasum -a 256 -c - on macOS
+az functionapp deployment source config-zip -g <rg> -n <functions-name> --src "bbcube-functions-$v.zip"
+```
+
+Without `gh`, download the two files from the release page. Infrastructure changes still need `scripts/deploy.sh` (or the `az deployment group create` line below); the release notes say when a release needs one.
+
+Or build and deploy the code yourself (either way):
 
 ```sh
 cd src/Cube.Functions && func azure functionapp publish <functions-name>

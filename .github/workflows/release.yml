@@ -4,7 +4,8 @@ name: Release
 # Actions → Release → Run workflow → version (e.g. 0.1.0), or push a tag v*.
 # Builds the firmware, creates the tag and the GitHub release with notes, the
 # flashable merged image, the app-only image the cloud serves for updates
-# (ADR 0006) and SHA256SUMS for both.
+# (ADR 0006), the cloud's Functions package built from the same commit, so the
+# cloud can be updated with `az` alone (docs/deploy.md), and SHA256SUMS for all.
 on:
   workflow_call:
     inputs:
@@ -69,19 +70,31 @@ jobs:
         working-directory: firmware
         env: { IDF_TARGET: esp32s3 }
         run: sh tools/seed-kconfig.sh && idf.py build merge-bin
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: Build the cloud package
+        env:
+          TAG: ${{ steps.v.outputs.tag }}
+        run: |
+          dotnet publish src/Cube.Functions -c Release -o functions-out -p:Version="${TAG#v}"
+          mkdir -p dist
+          # The zip deployment format of `az functionapp deployment source config-zip`: the publish output
+          # at the root of the archive. Python is on both runner kinds; zip may not be.
+          python3 -c 'import shutil, sys; shutil.make_archive(sys.argv[1], "zip", "functions-out")' "dist/bbcube-functions-${TAG}"
+          python3 -c 'import sys, zipfile; sys.exit(0 if "host.json" in zipfile.ZipFile(sys.argv[1]).namelist() else 1)' "dist/bbcube-functions-${TAG}.zip"
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.v.outputs.tag }}
           NOTES: ${{ inputs.notes }}
         run: |
-          mkdir -p dist
           sudo cp firmware/build/merged-binary.bin "dist/bluebox-cube-${TAG}.bin"
           # App only, for the cloud to stream into an OTA slot (ADR 0006); it must fit one (0x600000).
           sudo cp firmware/build/bluebox-cube.bin "dist/bluebox-cube-${TAG}-app.bin"
           [ "$(stat -c %s "dist/bluebox-cube-${TAG}-app.bin")" -le 6291456 ] || { echo "app image larger than an OTA slot"; exit 1; }
           sudo chown -R "$(id -u)" dist
-          (cd dist && sha256sum ./*.bin > SHA256SUMS)
+          (cd dist && sha256sum ./*.bin ./*.zip > SHA256SUMS)
           pre=""; case "$TAG" in v0.*|*-*) pre="--prerelease";; esac
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
