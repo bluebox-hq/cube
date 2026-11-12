@@ -34,6 +34,48 @@ public sealed class ClaudeCodeHookTests
         Assert.Contains("tool_input", ClaudeCodeHook.Parse(mixed).Error, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Parse_accepts_the_title_prompt_and_answer_and_shortens_and_redacts_them()
+    {
+        var token = "ghp_" + new string('a', 30);
+        var body = JsonSerializer.Serialize(new Dictionary<string, string>
+        {
+            ["event"] = "UserPromptSubmit",
+            ["session"] = "s-1",
+            ["title"] = new string('t', 100),
+            ["prompt"] = $"Use {token} and see https://example.com/x?token=abc please " + new string('x', 900),
+            ["answer"] = "Done.",
+        });
+
+        var (request, error) = ClaudeCodeHook.Parse(body);
+
+        Assert.Null(error);
+        Assert.Equal(ClaudeCodeEvents.MaxTitle, request!.Event.Title!.Length);
+        Assert.Contains("(redacted)", request.Event.Prompt, StringComparison.Ordinal);
+        Assert.Contains("(link)", request.Event.Prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain(token, request.Event.Prompt, StringComparison.Ordinal);
+        Assert.True(request.Event.Prompt!.Length <= ClaudeCodeEvents.MaxPrompt);
+        Assert.Equal("Done.", request.Event.Answer);
+    }
+
+    [Fact]
+    public void Parse_redacts_a_credential_in_the_title_because_the_title_reaches_the_cube()
+    {
+        var body = JsonSerializer.Serialize(new Dictionary<string, string> { ["event"] = "SessionStart", ["session"] = "s", ["title"] = "Deploy ghp_" + new string('c', 30) });
+
+        var title = ClaudeCodeHook.Parse(body).Request!.Event.Title;
+
+        Assert.DoesNotContain("ghp_", title, StringComparison.Ordinal);
+        Assert.Contains("(redacted)", title, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Parse_still_refuses_tool_input_and_output_fields()
+    {
+        Assert.Null(ClaudeCodeHook.Parse("""{"event":"PostToolUse","session":"s","tool_response":"synthetic"}""").Request);
+        Assert.Null(ClaudeCodeHook.Parse("""{"event":"PostToolUse","session":"s","title":{"a":1}}""").Request);
+    }
+
     [Theory]
     [InlineData("""{"event":"FileChanged","session":"s"}""")]
     [InlineData("""{"event":"Stop"}""")]
@@ -199,7 +241,7 @@ public sealed class ClaudeCodeHookTests
     }
 
     // The privacy promise of ADR 0007, end to end on the real script: a payload with a prompt and a command goes
-    // in, only allowed fields come out, and the token is not on curl's command line.
+    // in, only allowed fields come out, and neither the token nor the body is on curl's command line.
     [Fact]
     public async Task Hook_script_sends_only_allowed_fields_and_exits_zero()
     {
@@ -247,11 +289,17 @@ public sealed class ClaudeCodeHookTests
             Assert.DoesNotContain("PRIVATE", sent, StringComparison.Ordinal);
             Assert.DoesNotContain("transcript", sent, StringComparison.Ordinal);
             Assert.DoesNotContain("/home/someone", sent, StringComparison.Ordinal);
-            var args = sent.Split("\nCONF:")[0];
+            // Neither the token nor the body (it can hold a prompt) is on curl's command line: both come on stdin.
+            var parts = sent.Split("\nCONF:");
+            var args = parts[0];
+            var conf = parts[1];
             Assert.DoesNotContain("synthetic-test-token", args, StringComparison.Ordinal);
-            Assert.Contains("synthetic-test-token", sent, StringComparison.Ordinal);
+            Assert.DoesNotContain("demo-project", args, StringComparison.Ordinal);
+            Assert.Contains("synthetic-test-token", conf, StringComparison.Ordinal);
 
-            var json = args[(args.IndexOf('{', StringComparison.Ordinal))..].Trim();
+            const string dataLine = "data-binary = \"";
+            var data = conf.Split('\n').First(l => l.StartsWith(dataLine, StringComparison.Ordinal));
+            var json = System.Text.RegularExpressions.Regex.Unescape(data[dataLine.Length..^1]);
             var (request, error) = ClaudeCodeHook.Parse(json);
             Assert.Null(error);
             Assert.Equal(new ClaudeCodeEvent("PreToolUse", "Bash"), request!.Event);

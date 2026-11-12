@@ -946,7 +946,8 @@ static uint32_t signature(const cube_state_t *s)
     h = fnv_int(h, s->agents.failed);
     uint32_t sessions = 0;
     for (int i = 0; i < s->agents.count; i++) {
-        sessions += fnv_str(fnv_str(2166136261u, s->agents.items[i].id), s->agents.items[i].state);
+        sessions += fnv_str(fnv_str(fnv_str(2166136261u, s->agents.items[i].id), s->agents.items[i].state),
+            s->agents.items[i].title);
     }
     return fnv(h, &sessions, sizeof(sessions));
 }

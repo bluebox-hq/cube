@@ -68,6 +68,13 @@ public sealed class ClaudeCodeSessionRecord : ITableEntity
 
     public string? Detail { get; set; }
 
+    /// <summary>ADR 0023: the session's title (shown on the cube), and the last prompt and answer (voice briefing only).</summary>
+    public string? Title { get; set; }
+
+    public string? Prompt { get; set; }
+
+    public string? Answer { get; set; }
+
     public DateTimeOffset Since { get; set; }
 
     public DateTimeOffset UpdatedAt { get; set; }
@@ -80,7 +87,7 @@ public sealed class ClaudeCodeSessionRecord : ITableEntity
     public ETag ETag { get; set; }
 
     public ClaudeCodeSession? ToSession() =>
-        Enum.TryParse<AgentState>(State, out var state) ? new ClaudeCodeSession(RowKey, Project, state, Since, UpdatedAt, Detail) : null;
+        Enum.TryParse<AgentState>(State, out var state) ? new ClaudeCodeSession(RowKey, Project, state, Since, UpdatedAt, Detail, Title, Prompt, Answer) : null;
 
     public static ClaudeCodeSessionRecord From(string ownerId, ClaudeCodeSession session, long eventAt) => new()
     {
@@ -89,6 +96,9 @@ public sealed class ClaudeCodeSessionRecord : ITableEntity
         Project = session.Project,
         State = session.State.ToString(),
         Detail = session.Detail,
+        Title = session.Title,
+        Prompt = session.Prompt,
+        Answer = session.Answer,
         Since = session.Since,
         UpdatedAt = session.UpdatedAt,
         EventAt = eventAt,

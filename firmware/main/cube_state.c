@@ -241,6 +241,7 @@ static void agent(const cJSON *o, cs_agent_t *d)
     str(o, "id", d->id, sizeof(d->id));
     str(o, "source", d->source, sizeof(d->source));
     str(o, "project", d->project, sizeof(d->project));
+    str(o, "title", d->title, sizeof(d->title));
     str(o, "state", d->state, sizeof(d->state));
     str(o, "detail", d->detail, sizeof(d->detail));
     d->since = tim(o, "since");

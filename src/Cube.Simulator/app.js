@@ -205,7 +205,7 @@ const screens = {
     return `<svg class="ring" viewBox="0 0 466 466" aria-hidden="true"><circle cx="233" cy="233" r="230" fill="none" stroke="#E8692A" stroke-width="6" ${a.hero === 'need_you' ? 'style="animation:breathe 2.4s ease-in-out infinite"' : ''}/></svg>`
       + `<div class="hdr" style="color:#E8692A">CODING AGENTS</div>`
       + `<div style="position:absolute;top:84px;left:0;right:0;text-align:center;font-size:44px;font-weight:700;color:${hero[1]}${a.hero === 'need_you' ? ';animation:agentsBreathe 2.4s ease-in-out infinite' : ''}">${esc(hero[0])}</div>`
-      + `<div class="list" style="top:160px">${shown.map((x) => `<div class="row"><span class="ic">${icon(x.state)}</span><span class="ttl">${mark(x.source)}${esc(x.project)}<span class="sub" style="color:#C2B5AA">${esc(line(x))}</span></span></div>`).join('')}</div>`
+      + `<div class="list" style="top:160px">${shown.map((x) => `<div class="row"><span class="ic">${icon(x.state)}</span><span class="ttl">${mark(x.source)}${esc(x.title || x.project)}<span class="sub" style="color:#C2B5AA">${esc(line(x))}</span></span></div>`).join('')}</div>`
       + (a.total > shown.length ? `<div class="foot" style="bottom:96px;color:#C2B5AA">+${a.total - shown.length} more</div>` : '')
       + foot('<span style="color:#C2B5AA">answer on your laptop</span>');
   },

@@ -50,7 +50,8 @@ public sealed record AgentSession(
     AgentState State,
     DateTimeOffset Since,
     DateTimeOffset UpdatedAt,
-    string? Detail = null);
+    string? Detail = null,
+    string? Title = null);
 
 public sealed record Agents(
     AgentHero Hero,

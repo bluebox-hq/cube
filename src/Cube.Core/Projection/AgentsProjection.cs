@@ -58,7 +58,7 @@ public static class AgentsProjection
 
         var sessions = inputs.ClaudeCode
             .Where(s => inputs.ClaudeCodeConnected)
-            .Select(s => new AgentSession(s.Id, AgentSource.ClaudeCode, s.Project, s.State, s.Since, s.UpdatedAt, s.Detail))
+            .Select(s => new AgentSession(s.Id, AgentSource.ClaudeCode, s.Project, s.State, s.Since, s.UpdatedAt, s.Detail, s.Title))
             .Concat(copilotData is null ? [] : Copilot(copilotData))
             .Select(s => Age(s, now))
             .OfType<AgentSession>()
