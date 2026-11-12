@@ -126,11 +126,14 @@ const screens = {
     const src = dtConnected(t) ? ['Dynatrace', t.sources.dynatrace] : ['Bluebox', t.sources.bluebox];
     if (s.state !== 'ok') return bbHdr('FINDINGS') + unavailable(s.reason, s.asOf ?? src[1].lastOkAt, src[0]) + d;
     if (!s.total) return bbHdr('FINDINGS') + emptyState('No findings', dtConnected(t) ? 'Counts open Dynatrace problems' : 'Counts open Bluebox investigations by severity', src[1].lastOkAt) + d;
-    const f = s.featured;
     const basis = s.basis === 'investigations_by_severity' ? '<div class="foot" style="bottom:78px;color:var(--grey);font-size:12px">from open investigations · connect Dynatrace for findings</div>' : '';
+    // Screen set v2: rows of title, then the category badge, age and entity (ADR 0019); featured first.
+    const BADGE = { availability: ['AVAILABILITY', 'var(--red)', '#3A1820'], error: ['ERROR', 'var(--amber)', '#3A2E0A'], slowdown: ['SLOWDOWN'], resource: ['RESOURCE'], custom: ['CUSTOM'] };
+    const badge = (c) => { if (!c) return ''; const [text, fg = '#C9CDD6', bg = '#1E2236'] = BADGE[c] ?? BADGE.custom; return `<span style="background:${bg};color:${fg};border-radius:5px;padding:0 6px;font-size:12px;font-weight:600;letter-spacing:.06em">${text}</span> `; };
+    const rows = [s.featured, ...s.items.filter((i) => i.id !== s.featured?.id)].filter(Boolean).slice(0, 2);
     return bbHdr('FINDINGS', `<span class="cnt">${s.total}</span>${s.new ? pill(`${s.new} new`, 'blue') : ''}`)
-      + (f ? `<div class="card" style="top:84px"><div style="display:flex;justify-content:space-between;align-items:center"><span class="label">FINDING</span>${sevPill(f.severity)}</div><div style="font-size:17px;font-weight:600;line-height:1.3;margin-top:6px">${esc(f.title)}</div><div style="display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-top:6px"><span>${esc(f.category ?? f.entity ?? '')}</span><span>${age(f.startedAt)} ago</span></div></div>` : '')
-      + `<div class="list" style="top:${f ? 246 : 100}px">${s.items.slice(0, 2).map((i) => row(i.severity === 'high' || i.severity === 'critical' ? WARN('var(--red)') : WARN(), i.title, `${i.entity ?? ''} · ${age(i.startedAt)}`, i.status === 'resolved' ? pill('Resolved', 'green') : sevPill(i.severity))).join('')}</div>`
+      + `<div class="list" style="top:100px">${rows.map((i, k) => row(null, i.title, '', '', { ticker: k === 0, subHtml: `${badge(i.category)}${esc(age(i.startedAt))}${i.entity ? ` · ${esc(i.entity)}` : ''}` })).join('')}</div>`
+      + (s.total > rows.length ? `<div class="foot" style="bottom:100px;color:var(--muted)">+${s.total - rows.length} more</div>` : '')
       + basis + (s.autoInvestigations ? `<div class="foot" style="bottom:56px;color:var(--green)">auto investigations: on</div>` : '') + d;
   },
 

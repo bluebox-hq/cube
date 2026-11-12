@@ -164,9 +164,20 @@ public sealed record Finding(
     Severity Severity,
     DateTimeOffset StartedAt,
     string? Entity = null,
-    string? Category = null,
+    FindingCategory? Category = null,
     FindingStatus? Status = null,
     string? InvestigationId = null);
+
+/// <summary>The badge on a finding row (ADR 0019): Dynatrace's problem categories, folded into five.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<FindingCategory>))]
+public enum FindingCategory
+{
+    [JsonStringEnumMemberName("availability")] Availability,
+    [JsonStringEnumMemberName("error")] Error,
+    [JsonStringEnumMemberName("slowdown")] Slowdown,
+    [JsonStringEnumMemberName("resource")] Resource,
+    [JsonStringEnumMemberName("custom")] Custom,
+}
 
 public sealed record Findings(
     FindingsBasis Basis,
