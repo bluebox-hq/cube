@@ -4,7 +4,8 @@ The cube shows which Claude Code sessions are working, waiting for you, done or 
 Claude Code reports this through its [hooks](https://code.claude.com/docs/en/hooks): each event runs `cube-hook.sh` (or `cube-hook.ps1` on Windows), which posts a few fields to the cloud.
 
 What leaves your machine: the hook event name, the session id, the project folder name, the tool **name**, the notification type, the session-start or stop-failure kind and the time.
-Never the prompt, tool input (commands, paths, file contents), tool output, the transcript or assistant messages.
+Never tool input (commands, paths, file contents), tool output or the transcript.
+Only with `CUBE_HOOK_CONTEXT=1` ([ADR 0023](../adr/0023-session-titles-and-context-for-voice.md)) also the session's title, the prompt you submit (first 500 characters) and Claude's last answer of a turn (first 1 000 characters).
 The script never blocks Claude Code: it posts in the background with a 3 s limit and always exits 0. Without a token it does nothing.
 
 ## What you need
@@ -16,6 +17,15 @@ The script never blocks Claude Code: it posts in the background with a 3 s limit
 
 The token is a secret. Never commit it, never put it in a hook command line or in this repository; keep it in an environment variable or in `hook.env` (below).
 The script reads the environment first, then `${XDG_CONFIG_HOME:-~/.config}/bluebox-cube/hook.env` (`%USERPROFILE%\.config\bluebox-cube\hook.env` on Windows), with `KEY=value` lines.
+
+### Titles on the cube and context for the voice (optional)
+
+Set `CUBE_HOOK_CONTEXT=1` in the environment or in `hook.env`. Then:
+
+- the cube shows each session by its title instead of the project folder. Claude Code passes a title to hooks only when you named the session (`--name`, `/rename`); until then the first line of your first prompt is used;
+- when you pick the cube up and ask about a session, the voice knows your last request and Claude's last answer (shortened, secrets replaced by "(redacted)", kept up to 24 h in your own storage account, deleted on **Revoke**). The cube itself never receives them.
+
+Without the setting nothing of this is sent.
 
 The script needs `curl` and `jq` or `python3` (macOS and Linux have them; on Windows use `cube-hook.ps1`).
 

@@ -87,6 +87,8 @@ Then "All caught up. Let's build." for 1.5 s (`UI_BOOT_FINAL_MS`) and the live s
 
 The name is set under **Your name** on the setup page or in the web panel (**Settings → Screen**; NVS key `ownername`, from the next start). Up to 16 characters: printable ASCII and the Polish letters. The built-in Montserrat has ASCII only, so the greeting uses `ui/font_greet_48.c` and `ui/font_greet_32.c` (generated, the 18 Polish letters only, about 15 KB of flash together, falling back to the built-in sizes for the rest; their headers have the command). A name too wide for 48 px at the top of the circle is shown at 32 px.
 
+Coding-agent rows show the session title (ADR 0023) at 28 px, where the built-in Montserrat has ASCII only: Polish letters in a title need a generated 28 px font like `font_greet_32.c` (not generated yet).
+
 ## Navigation
 
 Swipe left/right within a context, up/down between Bluebox, GitHub and coding agents (ADR 0007; shown only while the twin has agent sessions), any swipe leaves a detail screen. Tap an investigation for its report (`get_report` → `report`), tap a PR for the merge screen; on a ready PR, hold 1.5 s (`issue_hold_token` → `hold_token` → `hold_merge` → `merge_result`). Cube on its side pauses auto-merge (reported property) and dims the UI.

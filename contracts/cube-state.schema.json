@@ -1419,6 +1419,11 @@
           "maxLength": 40,
           "description": "Folder name of the Claude Code project, or the repository name (without owner) for Copilot."
         },
+        "title": {
+          "type": "string",
+          "maxLength": 48,
+          "description": "Claude Code only, when the owner enabled it on the hook (ADR 0023): the session's title (`/rename`, `--name`) or, until it has one, the beginning of its first prompt (redacted), cut to 48 characters. The cube shows it instead of `project`. The prompt and answer themselves never reach the twin."
+        },
         "state": {
           "type": "string",
           "enum": [
