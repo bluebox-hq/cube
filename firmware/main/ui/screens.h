@@ -40,13 +40,10 @@ screen_t screen_paired(
     lv_obj_t *parent, const cube_state_t *state, const char *wifi_ssid, const char *device_id);
 
 // Context screens. They take the background and ring of theme_context(); ui.c adds the page dots.
-screen_t screen_pickup(lv_obj_t *parent, const cube_state_t *s, time_t now);
 screen_t screen_investigations(lv_obj_t *parent, const cube_state_t *s, time_t now, lv_event_cb_t on_row);
-screen_t screen_routines(lv_obj_t *parent, const cube_state_t *s);
 screen_t screen_findings(lv_obj_t *parent, const cube_state_t *s, time_t now);
 screen_t screen_environment(lv_obj_t *parent, const cube_state_t *s, time_t now);
-screen_t screen_history(lv_obj_t *parent, const cube_state_t *s);
-screen_t screen_prs(lv_obj_t *parent, const cube_state_t *s, lv_event_cb_t on_row);
+screen_t screen_prs(lv_obj_t *parent, const cube_state_t *s, time_t now, lv_event_cb_t on_row);
 screen_t screen_merge(lv_obj_t *parent, const cs_pr_t *pr, bool paused);
 screen_t screen_issues(lv_obj_t *parent, const cube_state_t *s, time_t now);
 // Coding agents (ADR 0007): Claude Code and Copilot sessions. Nothing on it is actionable.
@@ -75,12 +72,9 @@ void screen_sleep_set_state(const cube_state_t *s);
 screen_t screen_waiting(lv_obj_t *parent, const cube_state_t *s);
 
 // Whether a context screen has cloud data to show. Screens without data leave the rotation.
-bool screen_has_data_pickup(const cube_state_t *s);
 bool screen_has_data_investigations(const cube_state_t *s);
-bool screen_has_data_routines(const cube_state_t *s);
 bool screen_has_data_findings(const cube_state_t *s);
 bool screen_has_data_environment(const cube_state_t *s);
-bool screen_has_data_history(const cube_state_t *s);
 bool screen_has_data_prs(const cube_state_t *s);
 bool screen_has_data_issues(const cube_state_t *s);
 bool screen_has_data_agents(const cube_state_t *s);

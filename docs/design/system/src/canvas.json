@@ -5,7 +5,7 @@
     "Carousel.dc.html": {
       "h": 466,
       "radius": 233,
-      "title": "Karuzela — kostka odłożona",
+      "title": "Carousel — cube put down (Findings)",
       "w": 466,
       "x": 1092,
       "y": 900
@@ -13,22 +13,22 @@
     "ClaudeDeep.dc.html": {
       "h": 466,
       "radius": 233,
-      "title": "Claude — B: ciemny pomarańcz (rekomendacja)",
+      "title": "Coding agents — B: dark orange (chosen)",
       "w": 466,
-      "x": 1638,
+      "x": 2730,
       "y": 0
     },
     "ClaudeFull.dc.html": {
       "h": 466,
       "radius": 233,
-      "title": "Claude — A: pełny pomarańcz",
+      "title": "Coding agents — A: full orange (rejected)",
       "w": 466,
-      "x": 1092,
+      "x": 3276,
       "y": 0
     },
     "Flow.dc.html": {
       "h": 560,
-      "title": "Tryby i przejścia",
+      "title": "Modes and transitions",
       "w": 2104,
       "x": 0,
       "y": 1880
@@ -36,22 +36,22 @@
     "GitHub.dc.html": {
       "h": 466,
       "radius": 233,
-      "title": "GitHub — czerń",
+      "title": "Repo — Pull requests (checks, comments)",
       "w": 466,
-      "x": 546,
+      "x": 1638,
       "y": 0
     },
     "Main.dc.html": {
       "h": 466,
       "radius": 233,
-      "title": "Bluebox — granat",
+      "title": "Bluebox — Investigations",
       "w": 466,
-      "x": 0,
+      "x": 1092,
       "y": 0
     },
     "Panel.dc.html": {
       "h": 640,
-      "title": "Panel web — ustawienia",
+      "title": "Web panel — early settings sketch",
       "w": 520,
       "x": 2184,
       "y": 900
@@ -59,14 +59,14 @@
     "Sleep.dc.html": {
       "h": 466,
       "radius": 233,
-      "title": "Sen — po 15 min ciszy",
+      "title": "Sleep — after 15 min of quiet (replaced by the sleep clock)",
       "w": 466,
       "x": 1638,
       "y": 900
     },
     "Swipe.dc.html": {
       "h": 466,
-      "title": "Przewijanie między kontekstami",
+      "title": "Moving between contexts — screen map v2",
       "w": 1012,
       "x": 0,
       "y": 900
@@ -77,7 +77,7 @@
       "w": 466,
       "h": 466,
       "radius": 233,
-      "title": "GitHub — issues: bugi i zadania"
+      "title": "Repo — For you (reviews first, issue type)"
     },
     "Waiting.dc.html": {
       "x": 2784,
@@ -85,7 +85,7 @@
       "w": 466,
       "h": 466,
       "radius": 233,
-      "title": "Nothing yet — czekamy na sygnały"
+      "title": "Nothing yet — waiting for signals"
     },
     "PanelStatus.dc.html": {
       "x": 0,
@@ -132,7 +132,7 @@
       "w": 466,
       "h": 466,
       "radius": 233,
-      "title": "Sen v2 — A: zegar, tęcza na cyfrach (rekomendacja)"
+      "title": "Sleep v2 — A: clock, rainbow digits (chosen)"
     },
     "SleepClockB.dc.html": {
       "x": 3876,
@@ -140,7 +140,51 @@
       "w": 466,
       "h": 466,
       "radius": 233,
-      "title": "Sen v2 — B: zegar, tęczowy pierścień"
+      "title": "Sleep v2 — B: clock, rainbow ring (rejected)"
+    },
+    "Environment.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 466,
+      "h": 466,
+      "radius": 233,
+      "title": "Bluebox — Environment (default, top 3 services)"
+    },
+    "Findings.dc.html": {
+      "x": 546,
+      "y": 0,
+      "w": 466,
+      "h": 466,
+      "radius": 233,
+      "title": "Bluebox — Findings (category badge)"
+    },
+    "Ticker.dc.html": {
+      "x": 2184,
+      "y": 1880,
+      "w": 1638,
+      "h": 640,
+      "title": "Ticker — long titles, static frames"
+    },
+    "Badges.dc.html": {
+      "x": 3902,
+      "y": 1880,
+      "w": 1012,
+      "h": 480,
+      "title": "Row badges — finding category, issue type"
+    },
+    "Empty.dc.html": {
+      "x": 4994,
+      "y": 1880,
+      "w": 2184,
+      "h": 640,
+      "title": "Empty and unavailable states"
+    },
+    "SleepNews.dc.html": {
+      "x": 4942,
+      "y": 900,
+      "w": 1638,
+      "h": 700,
+      "title": "Sleep clock — news since you last looked (A recommended, B Dock-style)"
     }
   },
   "createdOnFiles": {
@@ -159,35 +203,37 @@
     "s2",
     "t4",
     "s3",
-    "s4"
+    "s4",
+    "t5",
+    "s5"
   ],
   "notes": {
     "s1": {
       "fill": "orange",
-      "text": "A vs B: pełny pomarańcz to ~3:1 kontrastu z białym tekstem, gasi bursztynowy stan „needs you” i świeci całą matrycą AMOLED (prąd, ciepło, wypalanie). B trzyma tło ciemne, a kolor niesie pierścień na krawędzi i nagłówek.",
+      "text": "A vs B: full orange gives about 3:1 contrast with white text, drowns the amber \"needs you\" and lights the whole AMOLED (current, heat, burn-in). B keeps the background dark; the colour lives in the edge ring and the header.",
       "w": 360,
-      "x": 2730,
+      "x": 3822,
       "y": 0
     },
     "s2": {
       "fill": "gray",
-      "text": "GitHub na czystej czerni wygląda jak wygaszony ekran. Dlatego każdy kontekst ma cienki pierścień na krawędzi: niebieski, szary, pomarańczowy.",
+      "text": "Repo on pure black looks like a switched-off screen. So every context has a thin ring at the edge (blue, grey, orange) and, since v2, its name above the screen label: BLUEBOX, REPO. Coding agents has one screen, so its name is the header.",
       "w": 360,
-      "x": 2730,
+      "x": 3822,
       "y": 300
     },
     "t1": {
       "kind": "title1",
-      "maxW": 2650,
-      "text": "Kolor tła = kontekst",
+      "maxW": 4182,
+      "text": "Background colour = context",
       "w": 240,
       "x": 0,
       "y": -300
     },
     "t2": {
       "kind": "title1",
-      "maxW": 5000,
-      "text": "Karuzela i sen",
+      "maxW": 6580,
+      "text": "Carousel and sleep",
       "w": 240,
       "x": 0,
       "y": 640
@@ -195,7 +241,7 @@
     "t3": {
       "kind": "title1",
       "maxW": 2104,
-      "text": "Tryby i przejścia",
+      "text": "Modes and transitions",
       "w": 240,
       "x": 0,
       "y": 1620
@@ -203,7 +249,7 @@
     "t4": {
       "kind": "title1",
       "maxW": 5830,
-      "text": "Panel www",
+      "text": "Web panel",
       "w": 240,
       "x": 0,
       "y": 2700
@@ -213,17 +259,34 @@
       "y": 900,
       "w": 440,
       "fill": "blue",
-      "text": "Sen v2 — zegar ambientowy (spec)\nUkład (466 px, wszystko w SAFE_W 360): dzień tygodnia po angielsku 32 px Medium #C9CDD6 (y 114) · godzina HH:MM 24 h, 96 px Montserrat Bold, własny font tylko z „0-9:-” (y 150) · data „10 November” 28 px #A4AABB (y 260) · wiersz liczników 32 px na y 328: logo Bluebox / znak GitHub / robot, ikony 32 px, odstęp 36.\nData: „10 November” — kolejność dzień-miesiąc jak u nas, pełna nazwa bez skrótów, najdłuższa („30 September”) ma ~210 px.\nLiczniki: Bluebox = investigations.total, GitHub = history.prsOpen (gdy brak: liczba prs), agenci = agents.waiting. >0: #EEF0F5 (waiting >0 bursztyn #F5C451), 0: „0” w #7A8094. Źródło z błędem / niepodłączone: ikona i „-” w #5B6178. Agenci bez źródła (sekcja MISSING): pozycja znika, dwie pozostałe się centrują. Brak czasu z SNTP: „--:--” szare, bez dnia i daty.\nAnimacja: odcień cyfr (A) albo pierścienia 5 px (B) krąży po kole barw w 90 s, stała jasność OKLCH L 0.80 C 0.10 (pierścień L 0.62 C 0.12), więc niebieski nie gaśnie. Firmware: tabela 36 kolorów, krok co 2,5 s, przekolorowanie jednej etykiety.\nWypalanie: cały układ przesuwa się o kilka px raz na minutę (8 pozycji w zakresie ±6 px, pętla 8 min), razem z odświeżeniem minuty. Tło czyste #000, brak dużych jasnych pól.\nPodgląd: tweak „dim” symuluje jasność 25 %, „demo” przyspiesza animację ×10, „scenario” pokazuje zera, brak źródła i brak czasu."
+      "text": "Sleep v2 — ambient clock (spec)\nLayout (466 px, everything inside SAFE_W 360): weekday in English 32 px Medium #C9CDD6 (y 114) · time HH:MM 24 h, 96 px Montserrat Bold, own font with only \"0-9:-\" (y 150) · date \"10 November\" 28 px #A4AABB (y 260) · counter row 32 px at y 328: Bluebox logo / GitHub mark / robot, 32 px icons, 36 px apart.\nDate: \"10 November\" — day-month order, full month name, no abbreviations; the longest (\"30 September\") is about 210 px.\nCounters: Bluebox = investigations.total, GitHub = history.prsOpen (if missing: number of PRs), agents = agents.waiting. >0: #EEF0F5 (waiting >0 amber #F5C451), 0: \"0\" in #7A8094. Source failing / not connected: icon and \"-\" in #5B6178. Agents without a source (MISSING section): the item disappears and the other two centre. No SNTP time: \"--:--\" grey, no weekday or date.\nAnimation: the hue of the digits (A) or of the 5 px ring (B) travels the colour wheel in 90 s at constant OKLCH lightness L 0.80 C 0.10 (ring L 0.62 C 0.12), so blue never dims. Firmware: a table of 36 colours, a step every 2.5 s, recolouring one label.\nBurn-in: the whole layout moves a few px once a minute (8 positions within ±6 px, an 8 min loop), together with the minute refresh. Pure #000 background, no large bright areas.\nPreview: the \"dim\" tweak simulates 25 % brightness, \"demo\" speeds the animation ×10, \"scenario\" shows zeros, a missing source and no time."
     },
     "s4": {
       "x": 4422,
       "y": 1500,
       "w": 440,
       "fill": "gray",
-      "text": "A vs B: w A kolor niesie godzina, która i tak zmienia się co minutę, a pierścień nie świeci na krawędzi godzinami. W B pierścień stoi na tych samych pikselach (przesunięcie układu go nie rusza, bo zostałby ucięty), więc wypala się szybciej i odwraca uwagę od godziny. Rekomendacja: A."
+      "text": "A vs B: in A the colour is carried by the time, which changes every minute anyway, and no ring glows on the edge for hours. In B the ring stays on the same pixels (shifting the layout does not move it, it would be clipped), so it burns in faster and pulls attention from the time. Recommendation: A."
+    },
+    "t5": {
+      "kind": "title1",
+      "text": "Screen set v2: ticker, badges, empty states",
+      "x": 2184,
+      "y": 1620,
+      "maxW": 4994,
+      "w": 240
+    },
+    "s5": {
+      "x": 7258,
+      "y": 1880,
+      "w": 440,
+      "fill": "blue",
+      "text": "Screen set v2 — rules\nHeader: a context with several screens shows its name as a tag above the screen label: BLUEBOX (#73A8FF) or REPO (#C9CDD6), 24 px Bold, 4 px tracking, y 20; the screen label stays at y 54, 24 px Medium, 3 px tracking, #EEF0F5. One line (\"BLUEBOX · INVESTIGATIONS\", 419 px) does not fit the 298 px chord at y 54. Coding agents has one screen: its name is the header.\nBluebox: Environment → Findings → Investigations, opens on Environment. Pickup, Routines, History removed.\nTicker: only the first row of a list, only when its title is wider than its column; 60 px/s linear, 1.5 s rest at the start of every loop, circular with a dim • and 48 px gap. Every other row is cut with \"…\". Carousel dwell = max(8 s, 1.5 s + one loop + 0.5 s), at most 16 s. Reduced motion or night dimming: no ticker, \"…\". Detail screens wrap to 2 lines instead.\nEmpty: \"0\" only when the source answered, with a line saying what is counted and \"updated N min ago\". Failing: \"–\" and the reason. Not connected: screens hidden."
     }
   },
   "order": [
+    "Environment.dc.html",
+    "Findings.dc.html",
     "Main.dc.html",
     "GitHub.dc.html",
     "GitHubIssues.dc.html",
@@ -241,8 +304,12 @@
     "PanelSignIn.dc.html",
     "PanelPhone.dc.html",
     "SleepClockA.dc.html",
-    "SleepClockB.dc.html"
+    "SleepClockB.dc.html",
+    "Ticker.dc.html",
+    "Badges.dc.html",
+    "Empty.dc.html",
+    "SleepNews.dc.html"
   ],
   "pages": [],
-  "title": "Kostka — konteksty kolorem, karuzela, sen"
+  "title": "Cube — contexts by colour, carousel, sleep"
 }

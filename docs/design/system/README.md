@@ -4,6 +4,8 @@ The cube's look since the "colour is the context" redesign, kept in the repo so 
 The design project (Claude Design) stays the place to change designs; re-export here after a change.
 The firmware tokens in [`firmware/main/ui/theme.h`](../../../firmware/main/ui/theme.h) are the implementation and win where they differ.
 
+**Screen set v2** (2026-11-12, after the owner lived with the cube) is designed here but not built yet: Bluebox is Environment → Findings → Investigations, every screen names its context, long titles scroll, PR rows show checks and comments, findings and issues carry badges. The firmware on `main` still has Pickup, Routines and History. What each element needs from the cloud and the contract: [`../briefs/screens-v2-engineering.md`](../briefs/screens-v2-engineering.md).
+
 | Folder | What |
 | --- | --- |
 | [`src/`](src) | The design project's artboards (`*.dc.html`, Claude Design format) and `canvas.json` (layout and notes) |
@@ -15,15 +17,18 @@ The firmware tokens in [`firmware/main/ui/theme.h`](../../../firmware/main/ui/th
 
 | Context | Background | Edge ring | Accent | Screens |
 | --- | --- | --- | --- | --- |
-| Bluebox (observability) | `#000020` navy | `#0033C8` | `#2E7BFF` / `#73A8FF` | Investigations, Findings, Routines, Environment |
-| GitHub | `#000000` black | `#4A4D57` | `#C9CDD6` | Pull requests, Assigned to me |
+| Bluebox (observability) | `#000020` navy | `#0033C8` | `#2E7BFF` / `#73A8FF` | Environment (default), Findings, Investigations |
+| Repo (GitHub) | `#000000` black | `#4A4D57` | `#C9CDD6` | Pull requests, For you |
 | Coding agents | `#1C0C03` dark orange | `#E8692A` | `#E8692A`, amber `#F5C451` for "needs you" | Sessions waiting, working, done |
 | Sleep | `#000000` | none | rainbow digits, grey shimmer | Sleep clock |
 
 The 6 px ring at the edge carries the context, so black GitHub never looks like a dead screen. A full orange background was rejected (variant `ClaudeFull`): about 3:1 contrast with white text, it drowns the amber "needs you", and it lights the whole AMOLED.
 
-![Contexts](screens/Main.png)
-![GitHub](screens/GitHub.png)
+![Bluebox: Environment](screens/Environment.png)
+![Bluebox: Findings](screens/Findings.png)
+![Bluebox: Investigations](screens/Main.png)
+![Repo: Pull requests](screens/GitHub.png)
+![Repo: For you](screens/GitHubIssues.png)
 ![Coding agents](screens/ClaudeDeep.png)
 
 ## Colour tokens (`theme.h`)
@@ -57,12 +62,54 @@ Text stays inside `SAFE_W` = 360 px (`SAFE_X` 53) of the 466 px circle.
 ## Layout of a list screen
 
 From the top:
-1. Label in caps with letter spacing, in the context accent.
-2. Hero count with a short word ("7 · 3 new").
-3. Two rows: icon, title, meta line.
+1. Context tag and screen label (see Header).
+2. Hero count with a short word ("7 · 3 new"); the number is always the total.
+3. Two rows: icon, title, meta line. Only the first title may scroll (see Ticker).
 4. "+N more".
 5. Hint ("tap for the report", "tap, then hold to merge").
 6. Page dots in the context colour.
+
+### Header: context tag above the screen label
+
+Every screen says its context in words, not only in colour.
+
+| Context | Tag (y 20) | Screen labels (y 54) |
+| --- | --- | --- |
+| Bluebox | `BLUEBOX`, `#73A8FF` | ENVIRONMENT, FINDINGS, INVESTIGATIONS |
+| Repo | `REPO`, `#C9CDD6` | PULL REQUESTS, FOR YOU |
+| Coding agents | none: one screen, its name is the header | CODING AGENTS, ring orange |
+
+- Tag: `T_BODY` (24 px) Bold, 4 px tracking, context accent, at y 20 (new `Y_CONTEXT`).
+- Screen label: `T_BODY` Medium, 3 px tracking, `C_TEXT`, at `Y_HEADER` 54 as before.
+- Why two lines, not "BLUEBOX · INVESTIGATIONS": that line is 419 px, the circle is 298 px wide at y 54. "BLUEBOX" (151 px) fits the 210 px chord at y 20. Nothing goes below the 24 px floor.
+- "REPO" is the owner's word for the GitHub context, matching the REPO inlay on the lid.
+
+### Ticker: titles that do not fit
+
+![Ticker](screens/Ticker.png)
+
+- Only the **first row** of a list scrolls, and only when its title is wider than its column. One ticker per screen: two moving lines are unreadable from a desk and cost twice the redraw.
+- Every other row is cut with "…" as before. The scrolling row is cut hard at the column edge: the cut says it moves.
+- **60 px/s**, linear (about 3.5 characters per second at 28 px). **1.5 s** at rest at the start before every loop. Circular: the end, a dim `•` in a 48 px gap, then the start again.
+- **Carousel:** a screen with a ticker stays `max(8 s, 1.5 s + one loop + 0.5 s)`, at most 16 s, so the title is read once; the arc counts that time.
+- **Reduced motion, night dimming, sleep:** no ticker, the title ends in "…". Detail screens never scroll; they wrap to two lines.
+- **Burn-in:** moving text is harmless; the rest of the screen follows the usual rules.
+- **LVGL:** one label of `title + gap + title` in a clipped box, moved by one `lv_anim` on `translate_x` (delay 1.5 s, `repeat_delay` 1.5 s). The redraw area is one row (about 320 × 34 px). `LV_LABEL_LONG_MODE_SCROLL_CIRCULAR` does the same loop but has no rest at the start; use it only if a pause can be added.
+
+### Rows
+
+![Badges](screens/Badges.png)
+
+- **Pull requests:** no status icon. The meta line is what GitHub shows: checks `✓ 4/4` (green when all pass, amber spinner and `2/4` while running, red `✗ 3/4` when one fails), a speech bubble with the comment count (hidden at 0), then `repo #n`. Drawn icons, no GitHub logos.
+- **Findings:** title, then a category badge and the age, then the entity. Badge: 24 px SemiBold caps, 1 px tracking, 30 px tall, radius 6. AVAILABILITY red (`C_RED` on `C_RED_FILL`), ERROR amber (`C_AMBER` on `C_AMBER_FILL`), SLOWDOWN, RESOURCE, CUSTOM neutral (`C_TEXT2` on `C_LINE`). Any other category shows as CUSTOM; none, no badge.
+- **For you:** review requests first, eye icon, amber meta `review · repo #n`. Issues after them, with their type as a badge: BUG red, FEATURE blue (`C_BLUE_TEXT` on `C_BLUE_FILL`), TASK and custom types neutral (caps, cut at 10 characters). No type: no badge, meta `issue · repo #n`, never a "?". The hero is the total with the reviews as its word ("5 · 1 review"); it does not split by type.
+
+### Environment: top 3 services
+
+- Three services, worst first (failing, then slow, then by traffic). Services that are not measured are skipped.
+- Each row: status dot (red failing, amber slow, green ok), name (`T_PRIMARY`), a sparkline of requests per minute over the last hour (110 × 34 px, in the status colour, blue when ok), and below: requests per minute and the one signal that matters, error rate or "p95 1.8 s" when slow, coloured when bad.
+- No hero; the footer says "+9 healthy · last hour".
+- Dynatrace not connected: the screen is hidden and Findings leads Bluebox. Connected but failing: the screen stays with "–" and the reason.
 
 ## Motion
 
@@ -84,7 +131,9 @@ All of it is off with reduced motion in the design files.
 ### Content rules
 
 - "-" means the source is down, "0" means zero; a field backed by Bluebox or Dynatrace shows its `unavailable` reason (ADR 0005).
-- Screens with nothing to show are hidden, not shown empty.
+- Empty states: "0" only when the source answered. Then a short line ("Nothing for you", "No findings", "None running"), a line saying what is counted and "updated N min ago". A source that is not connected hides its screens; one that fails keeps them with "–" and the reason.
+
+![Empty and unavailable states](screens/Empty.png)
 - Copy is English and human ("coding buddy"): friendly words on boot and errors, technical detail in the log (PR #71).
 - Generated fonts (the clock, the greeting) are uncompressed, carry their generation command in the header and only the glyphs they need; a compressed font rendered as garbage on the device (PR #67). A new font is a new asset: ask the owner first.
 - Logos: the Bluebox mark only as it is in the firmware (`ui/logo.c`); the GitHub mark only as supplied by the owner (`ui/github_mark.c`); no other third-party logo, and none drawn from memory. The Bluebox name and logo belong to Dynatrace.
@@ -96,8 +145,21 @@ All of it is off with reduced motion in the design files.
 - **In hand:** you swipe.
 - **Carousel:** put down and still for 10 s, if enabled in the panel.
 - **Sleep clock:** 15 min without news, touch or movement.
+- **Bluebox order:** Environment → Findings → Investigations; the cube opens Bluebox on Environment, or on Findings when Dynatrace is not connected.
 - **Waking:** picking the cube up wakes it, and so does news that needs you if "Wake on new event" is on.
 - **Talk:** picking the cube up starts a conversation (ADR 0009). Holding the screen is push-to-talk.
+
+### Sleep clock: news since you last looked
+
+![Sleep clock news](screens/SleepNews.png)
+
+The owner wants the sleeping cube to say "pick me up, something arrived". Two variants were drawn; **A is chosen**.
+
+- **A (chosen):** nothing new: the three counter icons are grey (`C_SLEEP_OFF`), counters as before. News in a source: its icon takes the context colour (Bluebox blues, Repo `C_TEXT`, coding agents orange; amber only when a session waits for the owner), gets a 10 px dot, and the change since the last pickup sits next to the counter ("3 +2", 24 px SemiBold in the accent). A 20° arc, 5 px, 80 % opacity, at the bottom edge under that icon, readable across the room.
+- **B (rejected as default):** the macOS Dock: the icon hops and wears a count badge. A badge needs 24 px digits in a 30 px pill, which crowds the 32 px counters next to it (see the frame), and a red badge on every new item would spend `C_RED`, which means failed or critical. Kept from B: **one** hop (two 8 px bounces in 0.8 s) when news arrives, not repeated; never at night or with reduced motion.
+- **"New"** = arrived since the cube was last picked up or touched; picking it up clears it.
+- **Burn-in:** the arc moves with the 1-minute layout shift by sliding along the edge (±6° over the 8 positions), since it cannot move outward; it dims with the screen at night. The accent and dot change only when news arrives, on the existing 2.5 s sleep timer.
+- **LED option:** the matching top field (OBSERVE / REPO / CODING, ADR 0010) could pulse slowly too; LED behaviour is decided in the firmware and the cloud, not here.
 
 ![Carousel](screens/Carousel.png)
 ![Waiting](screens/Waiting.png)
@@ -106,14 +168,21 @@ All of it is off with reduced motion in the design files.
 
 | File | Screen |
 | --- | --- |
-| `Main` | Bluebox: investigations |
+| `Environment` | Bluebox: top 3 services with sparklines (the default Bluebox screen) |
+| `Findings` | Bluebox: findings with category badges |
+| `Main` | Bluebox: investigations, first title in the ticker |
 | `Carousel` | Findings in the carousel, with the countdown arc |
-| `GitHub` | Pull requests (tap, then hold to merge) |
-| `GitHubIssues` | Assigned to me: bugs and tasks |
+| `GitHub` | Repo: pull requests with checks and comments (tap, then hold to merge) |
+| `GitHubIssues` | Repo: for you, reviews first, issue type badges (replaces "Assigned to me: bugs and tasks") |
+| `Ticker` | Static frames of the ticker: start, middle, seam |
+| `Badges` | Finding categories and issue types |
+| `Empty` | Empty and unavailable states |
 | `ClaudeDeep` / `ClaudeFull` | Coding agents: chosen (dark) and rejected (full orange) |
-| `Swipe` | Moving between contexts |
+| `Swipe` | Moving between contexts, screen map v2 |
 | `Waiting` | Nothing yet: waiting for signals |
 | `Sleep` | The old sleep scene (cloud, zzz), replaced by the sleep clock |
+| (none) | Pickup ("PRs with no human, 30 d", "while you were away"), Routines, History ("last 30 days"): removed in screen set v2, never had their own artboards |
+| `SleepNews` | Sleep clock with news since the last pickup: nothing new, A (chosen), B (Dock-style) |
 | `src/SleepClockA` / `src/SleepClockB` | Sleep clock: rainbow digits (built) / rainbow ring (rejected). Their time and counters are filled by script, so see `firmware/sleep-clock.png` for the real screen |
 
 From the firmware (host render, LVGL 9.3):
@@ -181,4 +250,4 @@ More on printing: [`docs/enclosure`](../../enclosure/README.md).
 
 ## Rendering
 
-`screens/*.png` were rendered from `src/*.dc.html` with Playwright and Chromium, using the artboards' default props, Montserrat embedded and animations off. Screens that fill values by script (the sleep clock variants) render empty there; the firmware renders replace them.
+`screens/*.png` were rendered from `src/*.dc.html` with Playwright and Chromium, using the artboards' default props, Montserrat embedded and animations off. Screens that fill values by script (the sleep clock variants) render empty there; the firmware renders replace them. Uploaded images (`/_blob/<id>`, the GitHub mark) are inlined from the design project's assets when rendering.
