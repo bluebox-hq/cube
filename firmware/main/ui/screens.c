@@ -79,11 +79,6 @@ static const char *status_icon(const char *status, uint32_t *color, bool *spin)
     return LV_SYMBOL_MINUS;
 }
 
-static uint32_t severity_color(cs_severity_t s)
-{
-    return s >= CS_SEV_HIGH ? C_RED : s == CS_SEV_MEDIUM ? C_AMBER : C_MUTED;
-}
-
 static void unavailable(lv_obj_t *root, cs_reason_t reason, const char *what)
 {
     theme_center(root, LV_SYMBOL_WARNING, T_HERO, C_DIM, 120);
@@ -586,6 +581,68 @@ screen_t screen_routines(lv_obj_t *parent, const cube_state_t *s)
     return sc;
 }
 
+// The badge of a finding (ADR 0019): AVAILABILITY red, ERROR amber, SLOWDOWN / RESOURCE / CUSTOM neutral.
+// Free text from an older cloud is matched by its words; anything else is CUSTOM, nothing no badge.
+static const char *finding_badge(const char *category, uint32_t *fg, uint32_t *bg)
+{
+    char c[CS_SHORT];
+    int i = 0;
+    for (; category[i] && i < (int)sizeof(c) - 1; i++) {
+        c[i] = (char)((category[i] >= 'A' && category[i] <= 'Z') ? category[i] + 32 : category[i]);
+    }
+    c[i] = '\0';
+    *fg = C_TEXT2;
+    *bg = C_LINE;
+    if (!c[0]) {
+        return NULL;
+    }
+    if (strstr(c, "availab") || strstr(c, "unavailable")) {
+        *fg = C_RED;
+        *bg = C_RED_FILL;
+        return "AVAILABILITY";
+    }
+    if (strstr(c, "error") || strstr(c, "failure")) {
+        *fg = C_AMBER;
+        *bg = C_AMBER_FILL;
+        return "ERROR";
+    }
+    if (strstr(c, "slow") || strstr(c, "latency")) {
+        return "SLOWDOWN";
+    }
+    if (strstr(c, "resource") || strstr(c, "saturation")) {
+        return "RESOURCE";
+    }
+    return "CUSTOM";
+}
+
+// A caps label on a filled, rounded box (badges on rows).
+static void badge(lv_obj_t *parent, const char *text, uint32_t fg, uint32_t bg)
+{
+    lv_obj_t *l = theme_label(parent, text, T_BODY, fg);
+    lv_obj_set_style_bg_color(l, C(bg), 0);
+    lv_obj_set_style_bg_opa(l, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(l, 6, 0);
+    lv_obj_set_style_pad_hor(l, 8, 0);
+    lv_obj_set_style_text_letter_space(l, 1, 0);
+}
+
+static time_t s_finding_now; // the screen's time, for finding_meta
+
+static void finding_meta(lv_obj_t *line, const void *ctx)
+{
+    const cs_finding_t *f = ctx;
+    uint32_t fg, bg;
+    const char *b = finding_badge(f->category, &fg, &bg);
+    if (b) {
+        badge(line, b, fg, bg);
+    }
+    char ag[16];
+    age(f->started_at, s_finding_now, ag, sizeof(ag));
+    char buf[CS_SHORT + 24];
+    snprintf(buf, sizeof(buf), "%s%s%s", ag, ag[0] && f->entity[0] ? " - " : "", f->entity);
+    theme_label(line, buf, T_BODY, C_MUTED);
+}
+
 screen_t screen_findings(lv_obj_t *parent, const cube_state_t *s, time_t now)
 {
     screen_t sc = ctx_base(parent);
@@ -597,21 +654,28 @@ screen_t screen_findings(lv_obj_t *parent, const cube_state_t *s, time_t now)
     }
     count_hero(sc.root, f->total, f->fresh, "open");
 
-    // The top finding only; the cloud sends it as `featured`, or the first item.
-    const cs_finding_t *top = f->has_featured ? &f->featured : f->count > 0 ? &f->items[0] : NULL;
-    if (!top) {
-        theme_center(sc.root, "Nothing open", T_PRIMARY, C_MUTED, 200);
-    } else {
-        theme_paragraph(sc.root, top->title, T_PRIMARY, C_TEXT, Y_ROW1, SAFE_W, 2);
-        char sub[96], ag[16];
-        age(top->started_at, now, ag, sizeof(ag));
-        const char *sev = cube_state_severity_label(top->severity);
-        const char *where = top->entity[0] ? top->entity : top->category;
-        snprintf(sub, sizeof(sub), "%s%s%s%s%s", sev, sev[0] && where[0] ? " - " : "", where,
-            ag[0] ? " - " : "", ag);
-        theme_center(sc.root, sub, T_BODY, sev[0] ? severity_color(top->severity) : C_MUTED, 246);
-        more(sc.root, f->total, 1);
+    // The featured finding first, then the others (screen set v2): title, then badge, age and entity.
+    const cs_finding_t *rows[WIDGET_LIST_ROWS];
+    int n = 0;
+    if (f->has_featured) {
+        rows[n++] = &f->featured;
     }
+    for (int i = 0; i < f->count && n < WIDGET_LIST_ROWS; i++) {
+        if (!f->has_featured || strcmp(f->items[i].id, f->featured.id) != 0) {
+            rows[n++] = &f->items[i];
+        }
+    }
+    if (n == 0) {
+        theme_center(sc.root, "Nothing open", T_PRIMARY, C_MUTED, 200);
+        return sc;
+    }
+    for (int i = 0; i < n; i++) {
+        s_finding_now = now;
+        widget_row_t r = {
+            .title = rows[i]->title, .no_icon = true, .meta = finding_meta, .meta_ctx = rows[i]};
+        widget_row(sc.root, Y_ROW1 + i * ROW_H, &r, NULL, NULL);
+    }
+    more(sc.root, f->total, n);
     return sc;
 }
 
