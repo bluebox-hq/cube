@@ -163,17 +163,19 @@ stateDiagram-v2
     GHC --> AG: swipe, only with agent sessions
     AG --> BB: swipe
     note right of BB
-        Pickup, Investigations, Routines,
-        Findings, Environment, History
+        Environment (only with Dynatrace),
+        Findings, Investigations
         (screens without data are skipped)
     end note
     note right of GHC
-        PRs, Issues
+        Pull requests, Assigned to me
         tap a PR for Merge, hold 1.5 s merges
     end note
 ```
 
 - **Carousel**: after 10 s still and untouched the screens advance on their own, across contexts; any motion stops it.
+- **Header**: every Bluebox and GitHub screen has its context tag (`BLUEBOX`, `REPO`) above the label (`theme_context_header`).
+- **Empty and failing**: "0" only when the source answered, with what is counted and "updated N min ago"; a failing source shows "-", the reason and "last data N min ago".
 - **Detail**: report loading, report, merge, message (`detail_t`).
 - **Overlays**: offline (no Wi-Fi or hub after a grace period, last state with its time), paused (cube on its side, UI dimmed, REPO amber).
 - **Sleep**: the sleep clock with three counters, panel at 25 %, slow animation against burn-in.
