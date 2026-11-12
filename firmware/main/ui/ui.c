@@ -849,6 +849,9 @@ static void wake(scr_t target)
     set_asleep(false);
     s_changed_at = lv_tick_get();
     if (target == SCR_NONE) {
+        if (s_have_state) {
+            screen_sleep_mark_seen(&s_state); // picked up or touched: the sleep clock's news is seen
+        }
         go_first();
     } else {
         go_to(target);
@@ -1661,6 +1664,9 @@ void ui_note_motion(bool lifted)
     s_motion_at = lv_tick_get();
     s_lifted = lifted;
     carousel_stop(); // back to manual; carousel_tick starts it again after QUIET_MS
+    if (lifted && s_have_state && !s_asleep) {
+        screen_sleep_mark_seen(&s_state); // looked at while awake: nothing new on the next sleep clock
+    }
     if (s_asleep) {
         // Any handling wakes, not only a strict lift: a gentle pick-up often never reaches one.
         // wake() restores the frame rate and, through on_sleep, the awake brightness; it resets

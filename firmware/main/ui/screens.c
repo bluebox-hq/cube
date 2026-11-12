@@ -1,5 +1,6 @@
 #include "ui/screens.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -1522,10 +1523,46 @@ typedef enum { SLEEP_BLUEBOX, SLEEP_GITHUB, SLEEP_AGENTS, SLEEP_CELLS } sleep_ce
 static struct {
     lv_obj_t *root, *box, *day, *time, *date, *row;
     lv_obj_t *icon[SLEEP_CELLS]; // icon holders (breathing); NULL when the cell is hidden
+    lv_obj_t *arc[SLEEP_CELLS]; // news arc at the edge under the icon (docs/design SleepNews); NULL = none
+    int arc_angle[SLEEP_CELLS]; // its centre at shift 0, degrees clockwise from 3 o'clock
     lv_timer_t *timer;
     uint32_t step;
     int shown; // minute shown (day of year * 1440 + minute of day), or SLEEP_SHOWN_*
+    bool counted; // the counters were built once: later news makes its icon hop
 } s_sleep;
+
+// News since the owner last looked (docs/design SleepNews, variant A): what the cloud marks new now, minus
+// what was already new when the cube was last picked up or touched. Kept across sleeps.
+#define SLEEP_NEWS_ARC_DEG 20
+#define SLEEP_NEWS_ARC_W 5
+#define SLEEP_NEWS_DOT 10
+#define SLEEP_HOP_PX 8
+#define SLEEP_HOP_MS 200 // up or down; two bounces take 0.8 s
+static struct {
+    int base[SLEEP_CELLS]; // new items already there when the owner last looked
+    int last[SLEEP_CELLS]; // news shown at the last update, for the hop
+} s_news;
+
+static void news_counts(const cube_state_t *s, int out[SLEEP_CELLS])
+{
+    out[SLEEP_BLUEBOX] = (s->investigations.state == CS_SECTION_OK ? s->investigations.fresh : 0) +
+        (s->findings.state == CS_SECTION_OK ? s->findings.fresh : 0);
+    int g = 0;
+    for (int i = 0; i < s->github.pr_count; i++) {
+        g += s->github.prs[i].is_new ? 1 : 0;
+    }
+    for (int i = 0; i < s->github.issue_count; i++) {
+        g += s->github.issues[i].is_new ? 1 : 0;
+    }
+    out[SLEEP_GITHUB] = g;
+    out[SLEEP_AGENTS] = s->agents.state == CS_SECTION_OK ? s->agents.waiting : 0;
+}
+
+void screen_sleep_mark_seen(const cube_state_t *s)
+{
+    news_counts(s, s_news.base);
+    memset(s_news.last, 0, sizeof(s_news.last));
+}
 
 // A label placed so that its baseline sits at `base` (screen y), centred in the box.
 static lv_obj_t *sleep_label(const lv_font_t *font, int base, uint32_t color)
@@ -1588,6 +1625,39 @@ static void sleep_animate(void)
     }
 }
 
+// The news arcs cannot move outward with the minute shift, so they slide along the edge: the shift's x
+// offset (-6..6 px) becomes as many degrees.
+static void sleep_arcs_shift(int dx)
+{
+    for (int i = 0; i < SLEEP_CELLS; i++) {
+        if (s_sleep.arc[i]) {
+            int a = s_sleep.arc_angle[i] - dx;
+            lv_arc_set_bg_angles(s_sleep.arc[i], (a - SLEEP_NEWS_ARC_DEG / 2 + 360) % 360,
+                (a + SLEEP_NEWS_ARC_DEG / 2 + 360) % 360);
+        }
+    }
+}
+
+static void hop_exec(void *var, int32_t v)
+{
+    lv_obj_set_style_translate_y(var, v, 0);
+}
+
+// One hop when news arrives: two SLEEP_HOP_PX bounces, not repeated.
+static void sleep_hop(lv_obj_t *o)
+{
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, o);
+    lv_anim_set_exec_cb(&a, hop_exec);
+    lv_anim_set_values(&a, 0, -SLEEP_HOP_PX);
+    lv_anim_set_duration(&a, SLEEP_HOP_MS);
+    lv_anim_set_reverse_duration(&a, SLEEP_HOP_MS);
+    lv_anim_set_repeat_count(&a, 2);
+    lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+    lv_anim_start(&a);
+}
+
 static void sleep_tick(lv_timer_t *t)
 {
     (void)t;
@@ -1597,13 +1667,17 @@ static void sleep_tick(lv_timer_t *t)
         const int8_t *o = SLEEP_SHIFT[(s_sleep.step / SLEEP_SHIFT_STEPS) % SLEEP_SHIFTS];
         lv_obj_set_style_translate_x(s_sleep.box, o[0], 0);
         lv_obj_set_style_translate_y(s_sleep.box, o[1], 0);
+        sleep_arcs_shift(o[0]);
     }
     sleep_animate();
 }
 
-// One counter: icon and number. `known` false: the source or section is not ok, icon and "-" grey.
-static void sleep_cell(sleep_cell_t kind, bool known, int n, uint32_t on_color)
+// One counter: icon and number. `known` false: the source or section is not ok, icon and "-" grey. Without
+// news the icon is grey too; with news it takes `accent`, wears a dot, and "+N" follows the number.
+static void sleep_cell(
+    sleep_cell_t kind, bool known, int n, uint32_t on_color, int news, uint32_t accent, bool hop)
 {
+    bool lit = known && news > 0;
     lv_obj_t *cell = theme_box(s_sleep.row, 0, 0, LV_SIZE_CONTENT, SLEEP_ROW_H);
     lv_obj_set_flex_flow(cell, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(cell, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -1615,20 +1689,29 @@ static void sleep_cell(sleep_cell_t kind, bool known, int n, uint32_t on_color)
     switch (kind) {
     case SLEEP_BLUEBOX: {
         const uint32_t off[4] = {C_SLEEP_OFF, C_SLEEP_OFF, C_SLEEP_OFF, C_SLEEP_OFF};
-        icon = logo_create(holder, SLEEP_ICON, known ? LOGO_SLEEP : off);
+        icon = logo_create(holder, SLEEP_ICON, lit ? LOGO_SLEEP : off);
         break;
     }
     case SLEEP_GITHUB:
-        icon = icon_github(holder, SLEEP_ICON, known ? C_SLEEP_GITHUB : C_SLEEP_OFF);
+        icon = icon_github(holder, SLEEP_ICON, lit ? accent : C_SLEEP_OFF);
         break;
     default:
-        icon = icon_robot(holder, SLEEP_ICON, known ? C_SLEEP_ROBOT : C_SLEEP_OFF, C_SLEEP_BG);
+        icon = icon_robot(holder, SLEEP_ICON, lit ? accent : C_SLEEP_OFF, C_SLEEP_BG);
         break;
     }
     if (icon) {
         lv_obj_center(icon);
     }
     s_sleep.icon[kind] = holder;
+    if (lit) {
+        lv_obj_t *dot = theme_box(holder, w - SLEEP_NEWS_DOT, 0, SLEEP_NEWS_DOT, SLEEP_NEWS_DOT);
+        lv_obj_set_style_radius(dot, SLEEP_NEWS_DOT / 2, 0);
+        lv_obj_set_style_bg_color(dot, C(accent), 0);
+        lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
+        if (hop) {
+            sleep_hop(holder);
+        }
+    }
 
     char buf[12] = "-";
     if (known) {
@@ -1636,6 +1719,37 @@ static void sleep_cell(sleep_cell_t kind, bool known, int n, uint32_t on_color)
     }
     uint32_t color = !known ? C_SLEEP_OFF : n > 0 ? on_color : C_SLEEP_ZERO;
     theme_label(cell, buf, F_32, color);
+    if (lit) {
+        snprintf(buf, sizeof(buf), "+%d", news);
+        theme_label(cell, buf, F_24, accent);
+    }
+}
+
+// A 20 degree arc at the bottom edge, under the icon of a counter with news, readable across the room.
+static void sleep_news_arc(sleep_cell_t kind, uint32_t accent)
+{
+    lv_area_t a;
+    lv_obj_get_coords(s_sleep.icon[kind], &a);
+    // Without the minute shift of the box: sleep_arcs_shift adds it as an angle.
+    int shift = (int)lv_obj_get_style_translate_x(s_sleep.box, LV_PART_MAIN);
+    float dx = (float)((a.x1 + a.x2) / 2 - shift - SCREEN_W / 2);
+    float r = (float)(SCREEN_W - SLEEP_NEWS_ARC_W) / 2.0f;
+    dx = dx > r ? r : dx < -r ? -r : dx;
+    // LVGL angles run clockwise from 3 o'clock; the bottom is 90, to its right is less.
+    s_sleep.arc_angle[kind] = 90 - (int)lroundf(asinf(dx / r) * 180.0f / (float)M_PI);
+    lv_obj_t *arc = lv_arc_create(s_sleep.root);
+    lv_obj_remove_style_all(arc);
+    lv_obj_set_size(arc, SCREEN_W, SCREEN_H);
+    lv_obj_set_pos(arc, 0, 0);
+    lv_arc_set_range(arc, 0, 1);
+    lv_arc_set_value(arc, 1);
+    lv_obj_set_style_arc_opa(arc, LV_OPA_TRANSP, LV_PART_MAIN);
+    lv_obj_set_style_arc_width(arc, SLEEP_NEWS_ARC_W, LV_PART_INDICATOR);
+    lv_obj_set_style_arc_color(arc, C(accent), LV_PART_INDICATOR);
+    lv_obj_set_style_arc_opa(arc, LV_OPA_80, LV_PART_INDICATOR);
+    lv_obj_set_style_arc_rounded(arc, true, LV_PART_INDICATOR);
+    lv_obj_remove_flag(arc, LV_OBJ_FLAG_CLICKABLE);
+    s_sleep.arc[kind] = arc;
 }
 
 // Rebuilds the counter row from the twin. A row of flex cells, so a hidden cell recentres the others.
@@ -1644,17 +1758,46 @@ static void sleep_counters(const cube_state_t *s)
     lv_obj_clean(s_sleep.row);
     for (int i = 0; i < SLEEP_CELLS; i++) {
         s_sleep.icon[i] = NULL;
+        if (s_sleep.arc[i]) {
+            lv_obj_delete(s_sleep.arc[i]);
+            s_sleep.arc[i] = NULL;
+        }
     }
+    int cur[SLEEP_CELLS], news[SLEEP_CELLS];
+    bool hop[SLEEP_CELLS];
+    news_counts(s, cur);
+    for (int i = 0; i < SLEEP_CELLS; i++) {
+        if (cur[i] < s_news.base[i]) {
+            s_news.base[i] = cur[i]; // the cloud cleared them (seen elsewhere, or the away period moved)
+        }
+        news[i] = cur[i] - s_news.base[i];
+        hop[i] = s_sleep.counted && news[i] > s_news.last[i];
+        s_news.last[i] = news[i];
+    }
+    const uint32_t accent[SLEEP_CELLS] = {
+        C_BLUE, C_TEXT, s->agents.waiting > 0 ? C_SLEEP_WAITING : C_SLEEP_ROBOT};
     sleep_cell(SLEEP_BLUEBOX,
         s->investigations.state == CS_SECTION_OK && s->sources.bluebox.status == CS_SOURCE_OK,
-        s->investigations.total, C_SLEEP_VALUE);
+        s->investigations.total, C_SLEEP_VALUE, news[SLEEP_BLUEBOX], accent[SLEEP_BLUEBOX],
+        hop[SLEEP_BLUEBOX]);
     // Open PRs from the history block; the PR list when the twin has no history.
     sleep_cell(SLEEP_GITHUB, s->sources.github.status == CS_SOURCE_OK,
-        s->history.count > 0 ? s->history.prs_open : s->github.pr_count, C_SLEEP_VALUE);
+        s->history.count > 0 ? s->history.prs_open : s->github.pr_count, C_SLEEP_VALUE, news[SLEEP_GITHUB],
+        accent[SLEEP_GITHUB], hop[SLEEP_GITHUB]);
     // No agent source at all: no cell. Sessions waiting for the owner show in amber.
     if (s->agents.state != CS_SECTION_MISSING) {
-        sleep_cell(SLEEP_AGENTS, s->agents.state == CS_SECTION_OK, s->agents.waiting, C_SLEEP_WAITING);
+        sleep_cell(SLEEP_AGENTS, s->agents.state == CS_SECTION_OK, s->agents.waiting, C_SLEEP_WAITING,
+            news[SLEEP_AGENTS], accent[SLEEP_AGENTS], hop[SLEEP_AGENTS]);
     }
+    // The arcs need the icons' places, so after the row's layout; then they take the current shift.
+    lv_obj_update_layout(s_sleep.row);
+    for (int i = 0; i < SLEEP_CELLS; i++) {
+        if (s_sleep.icon[i] && news[i] > 0) {
+            sleep_news_arc((sleep_cell_t)i, accent[i]);
+        }
+    }
+    sleep_arcs_shift(SLEEP_SHIFT[(s_sleep.step / SLEEP_SHIFT_STEPS) % SLEEP_SHIFTS][0]);
+    s_sleep.counted = true;
     sleep_animate(); // the new icons take the current breathing step at once
 }
 

@@ -68,6 +68,8 @@ screen_t screen_offline(lv_obj_t *parent, time_t last_update, time_t now, const 
 screen_t screen_sleep(lv_obj_t *parent, const cube_state_t *s);
 // A new twin while asleep: the counters follow it (no rebuild of the screen).
 void screen_sleep_set_state(const cube_state_t *s);
+// The owner picked the cube up or touched it: what is new now counts as seen on the sleep clock.
+void screen_sleep_mark_seen(const cube_state_t *s);
 // No screen has cloud data: a breathing cube sends out radar rings ("Waiting for signals") above
 // one source at a time, morphing every 2.5 s through Bluebox, GitHub and, when the section exists,
 // Coding agents: its icon, name and status ("ok" in its context colour, "error" in C_RED,
