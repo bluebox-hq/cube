@@ -627,7 +627,7 @@ screen_t screen_environment(lv_obj_t *parent, const cube_state_t *s, time_t now)
     bool telemetry = e->telemetry.state == CS_SECTION_OK;
     theme_context_header(sc.root, "ENVIRONMENT");
     if (!att_ok && !traffic) {
-        unavailable(sc.root, e->traffic.reason, "No environment data.", "Dynatrace",
+        unavailable(sc.root, e->attention_services.reason, "No environment data.", "Dynatrace",
             s->sources.dynatrace.last_ok_at, now);
         return sc;
     }
