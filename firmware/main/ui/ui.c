@@ -28,25 +28,24 @@ static const char *TAG = "ui";
 typedef enum { CTX_BLUEBOX, CTX_GITHUB, CTX_AGENTS, CTX_COUNT } ctx_t;
 typedef enum { DETAIL_NONE, DETAIL_REPORT_LOADING, DETAIL_REPORT, DETAIL_MERGE, DETAIL_MESSAGE } detail_t;
 
-// The screens of each context, in swipe order. Screens without cloud data are skipped.
+// The screens of each context, in swipe order (the values must follow it: settle_current picks the next
+// one by value). Screens without cloud data are skipped. Bluebox opens on Environment, or on Findings when
+// Dynatrace is not connected (screen set v2, docs/design/system).
 typedef enum {
     SCR_NONE = -1,
-    SCR_PICKUP,
-    SCR_INVESTIGATIONS,
-    SCR_ROUTINES,
-    SCR_FINDINGS,
     SCR_ENVIRONMENT,
-    SCR_HISTORY,
+    SCR_FINDINGS,
+    SCR_INVESTIGATIONS,
     SCR_PRS,
     SCR_ISSUES,
     SCR_AGENTS, // coding agents (ADR 0007)
 } scr_t;
 
-#define CTX_MAX 6
+#define CTX_MAX 3
 static const scr_t CTX_SCREENS[CTX_COUNT][CTX_MAX] = {
-    {SCR_PICKUP, SCR_INVESTIGATIONS, SCR_ROUTINES, SCR_FINDINGS, SCR_ENVIRONMENT, SCR_HISTORY},
-    {SCR_PRS, SCR_ISSUES, SCR_NONE, SCR_NONE, SCR_NONE, SCR_NONE},
-    {SCR_AGENTS, SCR_NONE, SCR_NONE, SCR_NONE, SCR_NONE, SCR_NONE},
+    {SCR_ENVIRONMENT, SCR_FINDINGS, SCR_INVESTIGATIONS},
+    {SCR_PRS, SCR_ISSUES, SCR_NONE},
+    {SCR_AGENTS, SCR_NONE, SCR_NONE},
 };
 
 static ui_handlers_t s_h;
@@ -54,7 +53,7 @@ static ui_phase_t s_phase = UI_PHASE_BOOT;
 static cube_state_t s_state;
 static bool s_have_state;
 static ctx_t s_ctx = CTX_BLUEBOX;
-static scr_t s_cur[CTX_COUNT] = {SCR_PICKUP, SCR_PRS, SCR_AGENTS}; // the screen shown in each context
+static scr_t s_cur[CTX_COUNT] = {SCR_ENVIRONMENT, SCR_PRS, SCR_AGENTS}; // the screen shown in each context
 
 // Carousel and sleep.
 static bool s_carousel; // advancing on its own
@@ -186,18 +185,12 @@ static bool has_data(scr_t k)
         return false;
     }
     switch (k) {
-    case SCR_PICKUP:
-        return screen_has_data_pickup(&s_state);
     case SCR_INVESTIGATIONS:
         return screen_has_data_investigations(&s_state);
-    case SCR_ROUTINES:
-        return screen_has_data_routines(&s_state);
     case SCR_FINDINGS:
         return screen_has_data_findings(&s_state);
     case SCR_ENVIRONMENT:
         return screen_has_data_environment(&s_state);
-    case SCR_HISTORY:
-        return screen_has_data_history(&s_state);
     case SCR_PRS:
         return screen_has_data_prs(&s_state);
     case SCR_ISSUES:
@@ -620,17 +613,9 @@ static screen_t build_content(lv_obj_t *parent)
     theme_set_context(ctx_theme(s_ctx));
     screen_t sc;
     switch (s_cur[s_ctx]) {
-    case SCR_PICKUP:
-        set_screen_id("pickup");
-        sc = screen_pickup(parent, &s_state, now);
-        break;
     case SCR_INVESTIGATIONS:
         set_screen_id("investigations");
         sc = screen_investigations(parent, &s_state, now, on_investigation_row);
-        break;
-    case SCR_ROUTINES:
-        set_screen_id("routines");
-        sc = screen_routines(parent, &s_state);
         break;
     case SCR_FINDINGS:
         set_screen_id("findings");
@@ -640,13 +625,9 @@ static screen_t build_content(lv_obj_t *parent)
         set_screen_id("environment");
         sc = screen_environment(parent, &s_state, now);
         break;
-    case SCR_HISTORY:
-        set_screen_id("history");
-        sc = screen_history(parent, &s_state);
-        break;
     case SCR_PRS:
         set_screen_id("prs");
-        sc = screen_prs(parent, &s_state, on_pr_row);
+        sc = screen_prs(parent, &s_state, now, on_pr_row);
         break;
     case SCR_AGENTS:
         set_screen_id("agents");

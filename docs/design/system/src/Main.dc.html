@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pl">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <title>Bluebox — Investigations</title>
@@ -16,32 +16,35 @@ a{color:#8FB0FF}a:hover{color:#BFD2FF}
 @keyframes spin{to{transform:rotate(360deg)}}
 @keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 @keyframes pop{0%{opacity:0;transform:scale(.9)}100%{opacity:1;transform:none}}
-@keyframes newglow{0%,100%{color:#AEB3C2}50%{color:#73A8FF}}
+@keyframes newglow{0%,100%{color:#A9C2FF}50%{color:#73A8FF}}
+@keyframes ticker{0%,11%{transform:translateX(0)}100%{transform:translateX(-50%)}}
 .spin{animation:spin 2.4s linear infinite;transform-origin:50% 50%}
 .hero{animation:pop .5s ease-out both}
 .new{animation:newglow 3s ease-in-out infinite}
 .rows .row{animation:rise .5s ease-out both}
 .rows .row:nth-child(1){animation-delay:.15s}.rows .row:nth-child(2){animation-delay:.3s}
 .foot{animation:rise .5s ease-out .45s both}
-@media (prefers-reduced-motion: reduce){.spin,.hero,.new,.rows .row,.foot{animation:none}}
+.run{animation:ticker 13.6s linear 1.5s infinite}
+@media (prefers-reduced-motion: reduce){.spin,.hero,.new,.rows .row,.foot,.run{animation:none}}
 </style>
 </helmet>
 <div style="width: 466px; height: 466px; border-radius: 50%; background: {{bg}}; position: relative; overflow: hidden; font-family: Montserrat, sans-serif; color: #EEF0F5; box-sizing: border-box; border: 6px solid {{ring}}">
-  <div style="position: absolute; left: 0; right: 0; top: 48px; text-align: center; font-size: 24px; font-weight: 500; letter-spacing: 3px; color: #73A8FF">INVESTIGATIONS</div>
-  <div class="hero" style="position: absolute; left: 0; right: 0; top: 82px; text-align: center; font-size: 48px; font-weight: 700">7 <span class="new" style="font-size: 28px; font-weight: 500; color: #AEB3C2">3 new</span></div>
+  <div style="position: absolute; left: 0; right: 0; top: 14px; text-align: center; font-size: 24px; font-weight: 700; letter-spacing: 4px; color: #73A8FF">BLUEBOX</div>
+  <div style="position: absolute; left: 0; right: 0; top: 48px; text-align: center; font-size: 24px; font-weight: 500; letter-spacing: 3px; color: #EEF0F5">INVESTIGATIONS</div>
+  <div class="hero" style="position: absolute; left: 0; right: 0; top: 82px; text-align: center; font-size: 48px; font-weight: 700">7 <span class="new" style="font-size: 28px; font-weight: 500; color: #A9C2FF">3 new</span></div>
   <div class="rows" style="position: absolute; left: 47px; width: 360px; top: 160px; display: flex; flex-direction: column; gap: 16px">
     <div class="row" style="display: flex; gap: 12px; align-items: flex-start">
       <svg class="spin" width="28" height="28" viewBox="0 0 28 28" aria-hidden="true" style="flex: none; margin-top: 2px"><circle cx="14" cy="14" r="10" fill="none" stroke="#2E7BFF" stroke-width="3" stroke-dasharray="44 20"></circle></svg>
-      <div style="min-width: 0">
-        <div style="font-size: 28px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Error rate increase on checkout</div>
-        <div style="font-size: 24px; color: #AEB3C2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">44 min · checkout-service</div>
+      <div style="min-width: 0; flex: 1">
+        <div style="font-size: 28px; font-weight: 600; white-space: nowrap; overflow: hidden"><span class="run" style="display: inline-block">Why did Request Ride Flow fail in all locations?<span style="display: inline-block; width: 48px; text-align: center; color: #5B6178">•</span>Why did Request Ride Flow fail in all locations?<span style="display: inline-block; width: 48px; text-align: center; color: #5B6178">•</span></span></div>
+        <div style="font-size: 24px; color: #AEB3C2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">running · 12 min</div>
       </div>
     </div>
     <div class="row" style="display: flex; gap: 12px; align-items: flex-start">
-      <svg class="spin" width="28" height="28" viewBox="0 0 28 28" aria-hidden="true" style="flex: none; margin-top: 2px"><circle cx="14" cy="14" r="10" fill="none" stroke="#2E7BFF" stroke-width="3" stroke-dasharray="44 20"></circle></svg>
-      <div style="min-width: 0">
-        <div style="font-size: 28px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Memory growth</div>
-        <div style="font-size: 24px; color: #AEB3C2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">1 h · search-api</div>
+      <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true" style="flex: none; margin-top: 2px"><path d="M6 14.5l5 5L22 8" fill="none" stroke="#5EE39A" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+      <div style="min-width: 0; flex: 1">
+        <div style="font-size: 28px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Is all good?</div>
+        <div style="font-size: 24px; color: #6EE7A0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">report ready · 2 h</div>
       </div>
     </div>
   </div>
@@ -49,9 +52,8 @@ a{color:#8FB0FF}a:hover{color:#BFD2FF}
   <div style="position: absolute; left: 0; right: 0; top: 366px; text-align: center; font-size: 24px; color: #AEB3C2">tap for the report</div>
   <div style="position: absolute; left: 0; right: 0; top: 414px; display: flex; justify-content: center; gap: 8px">
     <div style="width: 10px; height: 10px; border-radius: 5px; background: #2A2F45"></div>
+    <div style="width: 10px; height: 10px; border-radius: 5px; background: #2A2F45"></div>
     <div style="width: 24px; height: 10px; border-radius: 5px; background: #73A8FF"></div>
-    <div style="width: 10px; height: 10px; border-radius: 5px; background: #2A2F45"></div>
-    <div style="width: 10px; height: 10px; border-radius: 5px; background: #2A2F45"></div>
   </div>
 </div>
 </x-dc>

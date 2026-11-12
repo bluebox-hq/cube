@@ -41,6 +41,13 @@ main { display: grid; grid-template-columns: 1fr 420px; gap: 32px; min-height: 1
 .scr { position: absolute; inset: 0; }
 .mono { font-family: "JetBrains Mono", ui-monospace, monospace; }
 .hdr { position: absolute; top: 46px; left: 0; right: 0; display: flex; justify-content: center; align-items: center; gap: 8px; font-size: 15px; letter-spacing: .12em; font-weight: 600; color: #E6E8EE; }
+.ctxtag { position: absolute; top: 18px; left: 0; right: 0; text-align: center; font-size: 13px; letter-spacing: .3em; font-weight: 700; color: #73A8FF; }
+.ctxtag.repo { color: #C9CDD6; }
+.empty { position: absolute; top: 84px; left: 63px; width: 340px; text-align: center; display: flex; flex-direction: column; gap: 8px; }
+.empty .big { font-size: 50px; font-weight: 700; }
+.empty .line { font-size: 20px; font-weight: 600; }
+.empty .counts { font-size: 15px; color: var(--muted); line-height: 1.35; }
+.empty .fresh { font-size: 14px; color: var(--muted); }
 .cnt { padding: 0 8px; border-radius: 6px; background: #14172A; border: 1px solid #3A3F55; letter-spacing: 0; font-size: 13px; font-weight: 500; line-height: 20px; }
 .pill { display: inline-block; padding: 0 8px; border-radius: 6px; font-size: 13px; font-weight: 500; line-height: 20px; white-space: nowrap; letter-spacing: 0; border: 1px solid; }
 .pill.green { color: #6EE7A0; background: var(--pill-green); border-color: #6EE7A055; }
