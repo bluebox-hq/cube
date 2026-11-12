@@ -768,7 +768,7 @@ static void comment_bubble(lv_obj_t *parent, uint32_t color)
 static void pr_meta(lv_obj_t *line, const void *ctx)
 {
     const cs_pr_t *pr = ctx;
-    char buf[48];
+    char buf[CS_SHORT + 24]; // "repo #n" with the longest repo name
     if (pr->checks_of > 0) {
         // An older cloud sends no checksState: the PR status says whether checks run or failed.
         const char *st = pr->checks_state;
