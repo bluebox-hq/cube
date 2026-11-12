@@ -14,7 +14,7 @@ Legend: **have** = in the contract and parsed on the cube · **cloud only** = th
 | Context tag (BLUEBOX, REPO) | nothing; firmware text at `Y_CONTEXT` 20 | firmware only |
 | Ticker on the first row | the row's full title | have (titles are `maxLength` 80; findings 120, the cube keeps 95 bytes in `CS_TITLE`) |
 | Carousel dwell for a ticker | title width in px, measured on the cube | firmware only |
-| "updated N min ago" on empty states | when the source last answered | have: `sources.<github,bluebox,dynatrace>.lastOkAt` (`cs_source_t.last_ok_at`). For coding agents: `agents.sources.*.lastOkAt` is in the contract but **not parsed** on the cube |
+| "as of HH:MM" on empty and failing states (Freshness) | when the source last answered | have: `sources.<github,bluebox,dynatrace>.lastOkAt` (`cs_source_t.last_ok_at`). For coding agents: `agents.sources.*.lastOkAt` is in the contract but **not parsed** on the cube |
 | "0" vs "–" vs hidden | answered-empty vs failing vs not connected | have: `sources.*.status` and the `unavailable` sections |
 | Human reason on "–" ("Can't reach Dynatrace") | reason | have: `unavailable.reason` (three codes); the text is firmware copy. A finer reason (token rejected, timeout) would be a contract change |
 
@@ -29,6 +29,7 @@ Legend: **have** = in the contract and parsed on the cube · **cloud only** = th
 | Error rate or p95 | error rate (%) and p95 (ms) per service; the cloud may send only the one to show | **new** |
 | Sparkline, last hour | 12–24 points normalised 0–1 (reuse `$defs/sparkline`) of requests per minute | **new** per service; the cube keeps `CS_SPARK` 18 points |
 | "+9 healthy" | count of measured services not shown | **new** (or reuse `attention.services.of`) |
+| "as of 16:42" / amber "stale · 16:12" after 10 min | the timestamp of the newest data point behind the rows: the end of the Dynatrace series (last non-empty bucket), not the poll time | **new**. The contract has `environment.telemetry.lastEventAt` (telemetry only, not per-service metrics), `unavailable.asOf` (last successful read, only when unavailable) and `sources.dynatrace.lastOkAt` (when the cloud last reached Dynatrace, which can be newer than the data). Proposal: `environment.services` gains `asOf` (timestamp of the newest point across the three series). The cube compares it with its SNTP clock; no clock, no time shown |
 | Hidden when Dynatrace is not connected | `sources.dynatrace.status` | have |
 
 Contract change to propose: `environment.services: [{ name, status, requestsPerMin, errorRate, p95Ms, sparkline }]` (max 3, sorted by the cloud) plus `environment.healthy`. Source: Dynatrace (Grail timeseries for request count, failure rate and response time, last 60 min); the MCP-only tier has no metrics, so there the screen falls back to "–" with `not_supported_by_source`. Twin size: 3 × 24 numbers, fine.
@@ -75,7 +76,7 @@ Contract change to propose: `environment.services: [{ name, status, requestsPerM
 
 ## Coding agents
 
-No change to data. Empty state uses `agents.total == 0` with `agents.state == ok`; "updated N min ago" needs `agents.sources.*.lastOkAt` parsed on the cube.
+No change to data. Empty state uses `agents.total == 0` with `agents.state == ok`; "as of HH:MM" needs `agents.sources.*.lastOkAt` parsed on the cube.
 
 ## Sleep clock: news since you last looked (variant A)
 
