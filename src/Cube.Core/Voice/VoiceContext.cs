@@ -178,6 +178,16 @@ public static class VoiceContext
         {
             text.Line($"Telemetry: {Number(telemetry.EventsPerMin)} events per minute{(telemetry.LastEventAt is { } last ? $", last event {text.Ago(last)}" : string.Empty)}.");
         }
+
+        if (environment.Services is Section<Services>.Available { Value: var services } && services.Items.Count > 0)
+        {
+            text.Line($"Top services in the last hour ({services.Healthy} more healthy):");
+            foreach (var service in services.Items)
+            {
+                var p95 = service.P95Ms is { } ms ? $", p95 {Number(ms)} ms" : string.Empty;
+                text.Line($"- {Clip(service.Name)}: {service.Status.ToString().ToLowerInvariant()}, {Number(service.RequestsPerMin)} requests per minute, {Number(service.ErrorRate * 100)}% errors{p95}.");
+            }
+        }
     }
 
     private static void Pickup(Writer text, Pickup pickup)

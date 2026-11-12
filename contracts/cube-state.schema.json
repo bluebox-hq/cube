@@ -470,6 +470,80 @@
               }
             }
           ]
+        },
+        "services": {
+          "description": "The Environment screen's top services (ADR 0021): measured ones only, failing first, then slow, then by traffic. Dynatrace tier only; absent from an older cloud.",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/unavailable"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "state",
+                "items",
+                "healthy"
+              ],
+              "properties": {
+                "state": {
+                  "const": "ok"
+                },
+                "items": {
+                  "type": "array",
+                  "maxItems": 3,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "name",
+                      "status",
+                      "requestsPerMin",
+                      "errorRate",
+                      "sparkline"
+                    ],
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "maxLength": 80
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "ok",
+                          "slow",
+                          "failing"
+                        ],
+                        "description": "`failing`: at least 5 % of the hour's requests failed; `slow`: p95 of the last 5 minutes at least 1 s, or an open Davis problem on the service; else `ok`."
+                      },
+                      "requestsPerMin": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "errorRate": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1,
+                        "description": "Failed share of the hour's requests."
+                      },
+                      "p95Ms": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "sparkline": {
+                        "$ref": "#/$defs/sparkline"
+                      }
+                    }
+                  }
+                },
+                "healthy": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Measured services that are ok and not in `items`."
+                }
+              }
+            }
+          ]
         }
       }
     },

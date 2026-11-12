@@ -52,6 +52,10 @@ typedef enum { CS_FIELD_OBSERVE, CS_FIELD_REPO, CS_FIELD_CODING, CS_FIELD_COUNT 
 // entry at all although the contract requires one) is CS_SOURCE_ERROR.
 typedef enum { CS_SOURCE_ERROR, CS_SOURCE_OK, CS_SOURCE_NOT_CONNECTED } cs_source_status_t;
 
+// Status of a service on the Environment screen (ADR 0021).
+typedef enum { CS_SERVICE_OK, CS_SERVICE_SLOW, CS_SERVICE_FAILING } cs_service_status_t;
+#define CS_MAX_SERVICES 3
+
 typedef struct {
     bool ok;
     cs_source_status_t status;
@@ -187,6 +191,22 @@ typedef struct {
             time_t last_event_at;
             float spark[CS_SPARK];
         } telemetry;
+        // Top services (ADR 0021), worst first. Kept small: three copies of the state live in internal RAM
+        // (ADR 0012), so the name is cut at 31 bytes and the sparkline is 0..255 instead of floats.
+        struct {
+            cs_section_state_t state; // CS_SECTION_MISSING from an older cloud
+            cs_reason_t reason;
+            int count;
+            int healthy; // measured, ok and not listed
+            struct {
+                char name[32];
+                cs_service_status_t status;
+                int requests_per_min;
+                float error_rate; // 0..1
+                int p95_ms; // -1 = not measured
+                uint8_t spark[CS_SPARK];
+            } items[CS_MAX_SERVICES];
+        } services;
     } environment;
 
     struct {

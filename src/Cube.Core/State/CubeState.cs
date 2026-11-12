@@ -204,7 +204,23 @@ public sealed record Traffic(double RequestsPerMin, IReadOnlyList<double> Sparkl
 
 public sealed record Telemetry(double EventsPerMin, IReadOnlyList<double> Sparkline, DateTimeOffset? LastEventAt = null, Ratio? Sources = null);
 
-public sealed record Environment(Section<Attention> Attention, Section<Traffic> Traffic, Section<Telemetry> Telemetry);
+public sealed record Environment(Section<Attention> Attention, Section<Traffic> Traffic, Section<Telemetry> Telemetry, Section<Services>? Services = null);
+
+/// <summary>The top services of the Environment screen (ADR 0021): worst first, at most three.</summary>
+/// <param name="Healthy">Measured services that are ok and not in <paramref name="Items"/>.</param>
+public sealed record Services(IReadOnlyList<ServiceHealth> Items, int Healthy);
+
+/// <param name="ErrorRate">Failed share of the hour's requests, 0–1.</param>
+/// <param name="Sparkline">Requests per minute over the hour, normalised 0–1, oldest first.</param>
+public sealed record ServiceHealth(string Name, ServiceStatus Status, double RequestsPerMin, double ErrorRate, double? P95Ms, IReadOnlyList<double> Sparkline);
+
+[JsonConverter(typeof(JsonStringEnumConverter<ServiceStatus>))]
+public enum ServiceStatus
+{
+    [JsonStringEnumMemberName("ok")] Ok,
+    [JsonStringEnumMemberName("slow")] Slow,
+    [JsonStringEnumMemberName("failing")] Failing,
+}
 
 public sealed record History(
     int IssuesOpened,
