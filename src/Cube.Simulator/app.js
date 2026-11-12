@@ -55,7 +55,8 @@ const foot = (text) => `<div class="foot">${text}</div>`;
 
 function row(icon, title, sub, right = '', opts = {}) {
   const cls = ['row', opts.isNew ? 'new' : '', opts.sel ? 'sel' : ''].filter(Boolean).join(' ');
-  return `<div class="${cls}" data-i="${opts.i ?? ''}"><span class="ic">${icon}</span><span class="ttl">${esc(title)}<span class="sub">${esc(sub)}</span></span>${right}</div>`;
+  const subHtml = opts.subHtml ?? esc(sub);
+  return `<div class="${cls}" data-i="${opts.i ?? ''}">${icon === null ? '' : `<span class="ic">${icon}</span>`}<span class="ttl">${esc(title)}<span class="sub">${subHtml}</span></span>${right}</div>`;
 }
 
 function unavailable(reason, asOf) {
@@ -195,10 +196,15 @@ const screens = {
   },
 
   issues(t) {
+    // FOR YOU (screen set v2): reviews first (the cloud sorts), then issues with their type badge (ADR 0020).
     const is = t.github.issues;
-    return hdr('ASSIGNED TO ME', `<span class="cnt">${is.length}</span>`)
-      + `<div class="list">${is.map((i, k) => row(i.severity === 'high' || i.severity === 'critical' ? WARN('var(--red)') : DOC(i.kind === 'review_requested' ? 'var(--amber)' : 'var(--muted)'), i.title, `${i.repo.split('/')[1]} #${i.number} · ${i.kind === 'review_requested' ? 'review' : i.byBluebox ? 'by Bluebox' : 'assigned'} · ${age(i.updatedAt)}`, i.severity ? sevPill(i.severity) : '', { isNew: i.isNew, sel: k === state.sel, i: k })).join('')}</div>`
-      + foot('tap → read · hold → reply') + dots(GITHUB.length, 1);
+    const reviews = is.filter((i) => i.kind === 'review_requested').length;
+    const EYE = '<svg width="24" height="18" viewBox="0 0 24 18" aria-hidden="true"><path d="M2 9s4-7 10-7 10 7 10 7-4 7-10 7S2 9 2 9Z" fill="none" stroke="var(--amber)" stroke-width="2.2"/><circle cx="12" cy="9" r="3" fill="var(--amber)"/></svg>';
+    const typeBadge = (ty) => { const c = ty.toUpperCase().slice(0, 10); const [fg, bg] = c === 'BUG' ? ['var(--red)', '#3A1820'] : c === 'FEATURE' ? ['#A9C2FF', '#172E6E'] : ['#C9CDD6', '#2E3038']; return `<span style="background:${bg};color:${fg};border-radius:5px;padding:0 6px;font-size:12px;font-weight:600;letter-spacing:.06em">${esc(c)}</span> `; };
+    const meta = (i) => { const where = `${esc(i.repo.split('/')[1])} #${i.number}`; return i.kind === 'review_requested' ? `<span style="color:var(--amber)">review · ${where}</span>` : i.type ? `${typeBadge(i.type)}${where}` : `issue · ${where}`; };
+    return hdr('FOR YOU', `<span class="cnt">${is.length}</span>${reviews ? pill(`${reviews} review${reviews === 1 ? '' : 's'}`, 'amber') : ''}`)
+      + `<div class="list">${is.map((i, k) => row(i.kind === 'review_requested' ? EYE : '', i.title, '', '', { isNew: i.isNew, sel: k === state.sel, i: k, subHtml: meta(i) })).join('')}</div>`
+      + foot('reply on GitHub') + dots(GITHUB.length, 1);
   },
 };
 
