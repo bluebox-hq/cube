@@ -251,6 +251,7 @@ public sealed class CubeProjectionTests
         Assert.Equal("Bug", issues[1].Type);
     }
 
+    [Fact]
     public void Pull_requests_carry_their_checks_state_and_comment_count()
     {
         var running = Fixtures.Pr(4, GitHubPullRequestStatus.Running) with { ChecksState = GitHubChecksState.Running, Comments = 3 };
