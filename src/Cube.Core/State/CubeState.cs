@@ -250,7 +250,18 @@ public sealed record PullRequest(
     int? Files = null,
     Risk? Risk = null,
     bool ByBluebox = false,
-    bool IsNew = false);
+    bool IsNew = false,
+    ChecksState? ChecksState = null,
+    int? Comments = null);
+
+/// <summary>Check runs on a pull request's head commit, as GitHub shows them (ADR 0018).</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<ChecksState>))]
+public enum ChecksState
+{
+    [JsonStringEnumMemberName("passing")] Passing,
+    [JsonStringEnumMemberName("running")] Running,
+    [JsonStringEnumMemberName("failing")] Failing,
+}
 
 [JsonConverter(typeof(JsonStringEnumConverter<IssueKind>))]
 public enum IssueKind

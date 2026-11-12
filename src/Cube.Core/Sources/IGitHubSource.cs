@@ -54,7 +54,17 @@ public sealed record GitHubPullRequest(
     int Files,
     GitHubRisk? Risk,
     bool ByBluebox,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    GitHubChecksState? ChecksState = null,
+    int Comments = 0);
+
+/// <summary>Null when the head commit has no check runs.</summary>
+public enum GitHubChecksState
+{
+    Passing,
+    Running,
+    Failing,
+}
 
 public sealed record GitHubIssue(
     string Repo,
