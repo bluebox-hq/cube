@@ -48,9 +48,13 @@ public sealed class GitHubAppSource(GitHubClient client, string userLogin, IRead
         var result = new List<GitHubIssue>();
         foreach (var repo in await ReposAsync())
         {
-            var issues = await client.Issue.GetAllForRepository(repo.Id, new RepositoryIssueRequest { State = ItemStateFilter.Open, Assignee = userLogin }, new ApiOptions { PageSize = 20, PageCount = 1 });
-            result.AddRange(issues.Where(i => i.PullRequest is null).Select(i => new GitHubIssue(
-                repo.FullName, i.Number, i.Title, SeverityFromLabels(i.Labels), GitHubIssueKind.Assigned, blueboxLogins.Contains(i.User.Login), i.UpdatedAt ?? i.CreatedAt)));
+            // The REST JSON itself: GitHub's issue `type` (Issue Types) is not in Octokit's model.
+            var raw = await client.Connection.GetRaw(
+                new Uri($"repositories/{repo.Id}/issues", UriKind.Relative),
+                new Dictionary<string, string> { ["state"] = "open", ["assignee"] = userLogin, ["per_page"] = "20" });
+            result.AddRange(ParseIssues(raw.Body).Where(i => !i.IsPullRequest).Select(i => new GitHubIssue(
+                repo.FullName, i.Number, i.Title, SeverityFromLabels(i.Labels), GitHubIssueKind.Assigned, blueboxLogins.Contains(i.UserLogin), i.UpdatedAt,
+                Type: IssueType(i.TypeName, i.Labels))));
 
             var prs = await client.PullRequest.GetAllForRepository(repo.Id, new PullRequestRequest { State = ItemStateFilter.Open }, new ApiOptions { PageSize = 20, PageCount = 1 });
             result.AddRange(prs.Where(p => p.RequestedReviewers.Any(r => r.Login == userLogin)).Select(p => new GitHubIssue(
@@ -178,8 +182,74 @@ public sealed class GitHubAppSource(GitHubClient client, string userLogin, IRead
         _ => GitHubRisk.High,
     };
 
-    private static BlueboxSeverity? SeverityFromLabels(IReadOnlyList<Label> labels) =>
-        labels.Select(l => l.Name.ToUpperInvariant()).Select(n => n switch
+    /// <summary>An open issue as the REST API lists it, with only what the cube uses.</summary>
+    public sealed record RestIssue(int Number, string Title, IReadOnlyList<string> Labels, string UserLogin, DateTimeOffset UpdatedAt, bool IsPullRequest, string? TypeName);
+
+    /// <summary>
+    /// Parses <c>GET /repositories/{id}/issues</c>. Tolerant: missing fields are empty, an issue without a
+    /// number is skipped, and <c>type</c> (null for most issues) is read as <c>type.name</c>.
+    /// </summary>
+    public static IReadOnlyList<RestIssue> ParseIssues(byte[]? body)
+    {
+        var result = new List<RestIssue>();
+        if (body is not { Length: > 0 } || System.Text.Json.Nodes.JsonNode.Parse(body) is not System.Text.Json.Nodes.JsonArray items)
+        {
+            return result;
+        }
+
+        foreach (var item in items.OfType<System.Text.Json.Nodes.JsonObject>())
+        {
+            if (item["number"]?.GetValueKind() != System.Text.Json.JsonValueKind.Number)
+            {
+                continue;
+            }
+
+            string? Str(System.Text.Json.Nodes.JsonNode? n) => n?.GetValueKind() == System.Text.Json.JsonValueKind.String ? n.GetValue<string>() : null;
+            var labels = (item["labels"] as System.Text.Json.Nodes.JsonArray ?? []).Select(l => Str(l?["name"])).OfType<string>().ToList();
+            var updated = DateTimeOffset.TryParse(Str(item["updated_at"]) ?? Str(item["created_at"]), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var at) ? at : DateTimeOffset.UnixEpoch;
+            result.Add(new RestIssue(
+                item["number"]!.GetValue<int>(),
+                Str(item["title"]) ?? string.Empty,
+                labels,
+                Str(item["user"]?["login"]) ?? string.Empty,
+                updated,
+                item["pull_request"] is System.Text.Json.Nodes.JsonObject,
+                Str(item["type"]?["name"])));
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// The issue's type for its badge: GitHub's Issue Type when it has one, otherwise from the labels
+    /// (<c>bug</c> → Bug, <c>enhancement</c> or <c>feature</c> → Feature, <c>task</c> → Task); null for none.
+    /// </summary>
+    public static string? IssueType(string? typeName, IReadOnlyList<string> labels)
+    {
+        if (!string.IsNullOrWhiteSpace(typeName))
+        {
+            var name = typeName.Trim();
+            return name.Length <= 20 ? name : name[..20];
+        }
+
+        foreach (var label in labels.Select(l => l.Trim().ToUpperInvariant()))
+        {
+            switch (label)
+            {
+                case "BUG":
+                    return "Bug";
+                case "ENHANCEMENT" or "FEATURE":
+                    return "Feature";
+                case "TASK":
+                    return "Task";
+            }
+        }
+
+        return null;
+    }
+
+    private static BlueboxSeverity? SeverityFromLabels(IReadOnlyList<string> labels) =>
+        labels.Select(l => l.ToUpperInvariant()).Select(n => n switch
         {
             "P0" or "CRITICAL" or "SEVERITY: CRITICAL" => BlueboxSeverity.Critical,
             "P1" or "HIGH" or "SEVERITY: HIGH" => BlueboxSeverity.High,

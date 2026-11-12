@@ -283,6 +283,7 @@
         "title": "applyDiscount() TypeError",
         "severity": "high",
         "kind": "assigned",
+        "type": "Bug",
         "byBluebox": true,
         "updatedAt": "2026-11-03T14:00:00Z",
         "isNew": true
@@ -299,6 +300,7 @@
         "number": 8,
         "title": "Logs missing on 3 services",
         "kind": "assigned",
+        "type": "Feature",
         "byBluebox": true,
         "updatedAt": "2026-11-02T14:00:00Z"
       }

@@ -255,8 +255,10 @@ public static class CubeProjection
                 IsNew: p.UpdatedAt > awaySince))
             .ToList();
 
+        // "For you" (screen set v2): review requests first, then issues by severity and age.
         var issues = data.Issues
-            .OrderByDescending(i => i.Severity ?? BlueboxSeverity.Low)
+            .OrderBy(i => i.Kind == GitHubIssueKind.ReviewRequested ? 0 : 1)
+            .ThenByDescending(i => i.Severity ?? BlueboxSeverity.Low)
             .ThenByDescending(i => i.UpdatedAt)
             .Take(MaxListItems)
             .Select(i => new Issue(
@@ -264,7 +266,8 @@ public static class CubeProjection
                 i.Severity is { } s ? MapSeverity(s) : null,
                 i.Kind == GitHubIssueKind.Assigned ? IssueKind.Assigned : IssueKind.ReviewRequested,
                 i.ByBluebox,
-                IsNew: i.UpdatedAt > awaySince))
+                IsNew: i.UpdatedAt > awaySince,
+                Type: i.Kind == GitHubIssueKind.Assigned ? i.Type : null))
             .ToList();
 
         return new State.GitHub(prs, issues);

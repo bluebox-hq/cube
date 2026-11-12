@@ -267,7 +267,8 @@ public sealed record Issue(
     Severity? Severity = null,
     IssueKind? Kind = null,
     bool ByBluebox = false,
-    bool IsNew = false);
+    bool IsNew = false,
+    string? Type = null);
 
 public sealed record GitHub(IReadOnlyList<PullRequest> Prs, IReadOnlyList<Issue> Issues);
 

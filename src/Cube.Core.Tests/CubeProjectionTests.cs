@@ -232,4 +232,23 @@ public sealed class CubeProjectionTests
         Assert.Equal(json, CubeStateJson.Serialize(back));
         Assert.InRange(json.Length, 1, 8 * 1024);
     }
+
+    [Fact]
+    public void Review_requests_come_first_and_only_issues_carry_a_type()
+    {
+        var github = new GitHubSnapshot(
+            [],
+            [
+                new GitHubIssue("example/app", 1, "A bug", BlueboxSeverity.High, GitHubIssueKind.Assigned, false, Fixtures.Now.AddMinutes(-5), "Bug"),
+                new GitHubIssue("example/app", 2, "Please review", null, GitHubIssueKind.ReviewRequested, false, Fixtures.Now.AddHours(-3), "Bug"),
+            ],
+            Fixtures.History());
+
+        var issues = CubeProjection.Project(Fixtures.Inputs(github: SourceResult.Ok(github, Fixtures.Now))).GitHub.Issues;
+
+        Assert.Equal([2, 1], issues.Select(i => i.Number));
+        Assert.Null(issues[0].Type);
+        Assert.Equal("Bug", issues[1].Type);
+    }
 }
+

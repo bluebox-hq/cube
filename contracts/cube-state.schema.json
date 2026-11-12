@@ -639,6 +639,11 @@
                   "review_requested"
                 ]
               },
+              "type": {
+                "type": "string",
+                "maxLength": 20,
+                "description": "The issue's type for its badge (ADR 0020): GitHub's Issue Type name, or Bug / Feature / Task from the labels `bug`, `enhancement` / `feature`, `task`. Absent for review requests and issues without one."
+              },
               "byBluebox": {
                 "type": "boolean",
                 "default": false
