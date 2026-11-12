@@ -211,6 +211,8 @@ static void pull_request(const cJSON *o, cs_pr_t *d)
     str(o, "risk", d->risk, sizeof(d->risk));
     counter(o, "approvals", &d->approvals_n, &d->approvals_of);
     counter(o, "checks", &d->checks_n, &d->checks_of);
+    str(o, "checksState", d->checks_state, sizeof(d->checks_state));
+    d->comments = num(o, "comments", 0);
     d->additions = num(o, "additions", 0);
     d->deletions = num(o, "deletions", 0);
     d->files = num(o, "files", 0);

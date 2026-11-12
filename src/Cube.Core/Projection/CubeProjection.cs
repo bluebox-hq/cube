@@ -310,7 +310,15 @@ public static class CubeProjection
                 Additions: p.Additions, Deletions: p.Deletions, Files: p.Files,
                 Risk: p.Risk is { } r ? MapRisk(r) : null,
                 ByBluebox: p.ByBluebox,
-                IsNew: p.UpdatedAt > awaySince))
+                IsNew: p.UpdatedAt > awaySince,
+                ChecksState: p.ChecksState switch
+                {
+                    GitHubChecksState.Failing => ChecksState.Failing,
+                    GitHubChecksState.Running => ChecksState.Running,
+                    GitHubChecksState.Passing => ChecksState.Passing,
+                    _ => null,
+                },
+                Comments: p.Comments))
             .ToList();
 
         var issues = data.Issues
