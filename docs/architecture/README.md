@@ -6,13 +6,21 @@ Anything the diagrams could not confirm in code is marked **(not verified)**.
 
 | Page | What it shows |
 | --- | --- |
-| this page | system context, Azure containers, trust boundaries |
+| this page | deployment picture, system context, Azure containers, trust boundaries |
 | [cloud.md](cloud.md) | components inside the Functions app, and five sequence diagrams: GitHub webhook, pairing, voice, firmware update, Claude Code hook |
 | [firmware.md](firmware.md) | FreeRTOS tasks, event flow, UI and voice state machines, internal RAM versus PSRAM |
 | [hardware.md](hardware.md) | board, LED chain, power, enclosure parts |
 | [ci-cd.md](ci-cd.md) | workflows, self-hosted runners on Azure Container Apps, release to OTA |
 
 The diagrams are Mermaid blocks; GitHub renders them in place.
+
+## Deployment
+
+The whole deployment on one picture: the home LAN, the Azure resource group (with the CI runners in their own group) and the SaaS the cloud talks to.
+The numbered arrows are explained under the picture.
+It was drawn in Claude Design with the official Azure icons from `infra/main.bicep` and `src/Cube.Functions/README.md` as of 2026-11-12. The Mermaid diagrams below win if the two disagree.
+
+![Bluebox Cube deployment: home LAN, Azure resource group, CI runners, SaaS](deployment/deployment.png)
 
 ## System context
 
