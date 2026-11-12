@@ -74,6 +74,21 @@ Calm and cheap:
 
 All of it is off with reduced motion in the design files.
 
+### AMOLED burn-in
+
+- Backgrounds stay black or near-black; a full-colour background was rejected partly because it lights the whole panel.
+- A layout that stays on for minutes (sleep clock, carousel, waiting) shifts a few px every minute; the sleep clock cycles 8 positions.
+- Static elements breathe instead of standing still (sleep clock icons 50–100 % over 30 s, staggered).
+- The rainbow ring variant of the sleep clock (`SleepClockB`) was rejected for burn-in.
+
+### Content rules
+
+- "-" means the source is down, "0" means zero; a field backed by Bluebox or Dynatrace shows its `unavailable` reason (ADR 0005).
+- Screens with nothing to show are hidden, not shown empty.
+- Copy is English and human ("coding buddy"): friendly words on boot and errors, technical detail in the log (PR #71).
+- Generated fonts (the clock, the greeting) are uncompressed, carry their generation command in the header and only the glyphs they need; a compressed font rendered as garbage on the device (PR #67). A new font is a new asset: ask the owner first.
+- Logos: the Bluebox mark only as it is in the firmware (`ui/logo.c`); the GitHub mark only as supplied by the owner (`ui/github_mark.c`); no other third-party logo, and none drawn from memory. The Bluebox name and logo belong to Dynatrace.
+
 ## Modes and transitions
 
 ![Flow](screens/Flow.png)
@@ -130,6 +145,39 @@ Same look and feel as the cube: navy, Montserrat, rounded cards, blue primary bu
 Three LED fields under a dead-front skin, with white inlays: Bluebox icon and OBSERVE, GitHub mark and REPO, robot and CODING. Barlow Semi Condensed ExtraBold, 5 mm caps, every stroke and gap at least 0.8 mm for a 0.4 mm nozzle.
 
 ![Top panel](enclosure/top-panel-layout-lit.png)
+
+## LED language
+
+The LEDs say what needs the owner without looking at the screen.
+The cloud decides every colour (ADR 0002); the firmware only draws it.
+
+| LEDs | State | Meaning | Since |
+| --- | --- | --- | --- |
+| Side rings (Bluebox) | blue breathe | all fine, the agent handles it | first design, 2026-10-29 |
+| | white spin | Bluebox investigates | first design, 2026-10-29 |
+| | red breathe | an open critical finding nobody is working on | PR #50 |
+| | all red | incident | first design, 2026-10-29 |
+| | neutral 12 % | offline, no state yet, or "Off": never dark | PR #58 |
+| Top fields | OBSERVE / REPO / CODING | precedence tables, two states alternate about 1.2 s and swap at the dim point, grey = source unavailable | ADR 0010, PR #61 |
+| Cube on its side | REPO amber solid | auto-merge paused | ADR 0004, ADR 0010 |
+
+Palette (tunable in the web panel's Lights tab, PR #66): blue `#0028FF`, white `#FFDCB4`, green `#00FF1E`, amber `#FF5A00`, red `#FF0000`, grey/neutral `#FFC896`.
+Gamma 2.2 is applied to colour, not to brightness; brightness is capped at 30 % by default (5–60 %).
+LED colours are deliberately more saturated than the screen tokens (`C_GREEN`, `C_AMBER`, `C_RED`): the same state, tuned for each medium.
+Wiring and indices: [`docs/hardware`](../../hardware/README.md).
+
+## Print graphics
+
+Rules for anything printed on the enclosure, learned when the first labels vanished (2026-11-10):
+
+- Every white stroke and every navy gap at least 0.8 mm for a 0.4 mm nozzle; check with a nozzle simulation before printing.
+- Words at least 4.5–5 mm cap height, Barlow Semi Condensed ExtraBold; no Black weights (they close the counters) and no condensed cuts.
+- An icon plus one short word, not long labels.
+- Icons are single solid bodies; inlays 0.8 mm deep.
+- No variable fonts in CAD geometry (Bahnschrift broke every boolean).
+- Dead-front windows: invisible until lit, each field in its own walled chamber.
+
+More on printing: [`docs/enclosure`](../../enclosure/README.md).
 
 ## Rendering
 

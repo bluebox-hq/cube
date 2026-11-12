@@ -1,0 +1,114 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="720" viewBox="0 0 1160 720" font-family="Helvetica, Arial, sans-serif" font-size="14">
+  <title>Bluebox Cube: system overview (variant 2a, current build)</title>
+  <rect x="0" y="0" width="1160" height="720" fill="#ffffff"/>
+  <defs>
+    <marker id="arr" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0,0 L10,4 L0,8 z" fill="#333333"/>
+    </marker>
+  </defs>
+
+  <text x="24" y="36" font-size="22" font-weight="bold" fill="#111111">Bluebox Cube: system overview</text>
+  <text x="24" y="60" fill="#444444">Variant 2a (current build, 2026-11-11): three rings, rear USB-C panel socket, battery, speaker, two TS12 switches.</text>
+
+  <!-- Board -->
+  <rect x="380" y="100" width="340" height="420" rx="14" fill="#f2f5fb" stroke="#1f3a7a" stroke-width="2.5"/>
+  <text x="550" y="128" text-anchor="middle" font-size="14" font-weight="bold" fill="#1f3a7a">U1  Waveshare ESP32-S3-Touch-AMOLED-1.75</text>
+  <text x="550" y="150" text-anchor="middle" font-size="12" fill="#333333">ESP32-S3R8 · 8 MB PSRAM · 16 MB flash</text>
+  <text x="550" y="168" text-anchor="middle" font-size="12" fill="#333333">1.75" AMOLED 466 × 466 + touch · QMI8658 IMU</text>
+  <text x="550" y="186" text-anchor="middle" font-size="12" fill="#333333">ES7210 (2 mics) · ES8311 codec + amp · AXP2101 PMIC</text>
+
+  <!-- Header block on the right edge of the board -->
+  <rect x="600" y="220" width="120" height="256" fill="#ffffff" stroke="#1f3a7a" stroke-width="1.5"/>
+  <text x="660" y="214" text-anchor="middle" font-weight="bold" fill="#1f3a7a">8-pin header</text>
+  <g fill="#222222">
+    <text x="612" y="246">1 IO18</text><text x="700" y="246" text-anchor="end" fill="#888888">free</text>
+    <text x="612" y="278">2 IO17</text><text x="700" y="278" text-anchor="end" fill="#888888">free</text>
+    <text x="612" y="310" font-weight="bold">3 IO16</text>
+    <text x="612" y="342">4 RXD</text><text x="700" y="342" text-anchor="end" fill="#888888">free</text>
+    <text x="612" y="374">5 TXD</text><text x="700" y="374" text-anchor="end" fill="#888888">free</text>
+    <text x="612" y="406" font-weight="bold">6 3V3</text>
+    <text x="612" y="438" font-weight="bold">7 GND</text>
+    <text x="612" y="470" font-weight="bold">8 VBUS</text>
+  </g>
+
+  <!-- Other board connectors on the left edge -->
+  <rect x="380" y="240" width="110" height="34" fill="#ffffff" stroke="#1f3a7a" stroke-width="1.5"/>
+  <text x="435" y="262" text-anchor="middle">BAT MX1.25</text>
+  <rect x="380" y="300" width="110" height="34" fill="#ffffff" stroke="#1f3a7a" stroke-width="1.5"/>
+  <text x="435" y="322" text-anchor="middle">SPK MX1.25</text>
+  <rect x="380" y="360" width="110" height="52" fill="#ffffff" stroke="#1f3a7a" stroke-width="1.5"/>
+  <text x="435" y="381" text-anchor="middle">PWR / BOOT</text>
+  <text x="435" y="400" text-anchor="middle" font-size="12" fill="#555555">SMD switches, rim</text>
+  <rect x="380" y="440" width="110" height="52" fill="#ffffff" stroke="#1f3a7a" stroke-width="1.5"/>
+  <text x="435" y="461" text-anchor="middle">board USB-C</text>
+  <text x="435" y="480" text-anchor="middle" font-size="12" fill="#555555">flashing, log</text>
+
+  <!-- Battery -->
+  <rect x="40" y="200" width="200" height="84" rx="8" fill="#fff8e6" stroke="#8a6d00" stroke-width="1.5"/>
+  <text x="140" y="226" text-anchor="middle" font-weight="bold">BT  Li-Po 1S 3500 mAh</text>
+  <text x="140" y="246" text-anchor="middle" font-size="12">JST-BEC plug</text>
+  <text x="140" y="266" text-anchor="middle" font-size="12">AD1 adapter JST-BEC ⇄ MX1.25</text>
+  <line x1="240" y1="250" x2="380" y2="250" stroke="#d62020" stroke-width="3"/>
+  <line x1="240" y1="264" x2="380" y2="264" stroke="#111111" stroke-width="3"/>
+  <text x="250" y="244" font-size="12" fill="#d62020">red +</text>
+  <text x="250" y="282" font-size="12" fill="#111111">black −</text>
+  <text x="140" y="196" text-anchor="middle" font-size="12" fill="#b00000">BAT polarity not confirmed: measure first</text>
+
+  <!-- Speaker -->
+  <rect x="40" y="300" width="200" height="50" rx="8" fill="#f4f4f4" stroke="#555555" stroke-width="1.5"/>
+  <text x="140" y="322" text-anchor="middle" font-weight="bold">SPK1 speaker</text>
+  <text x="140" y="340" text-anchor="middle" font-size="12">as supplied, ~1 W class</text>
+  <line x1="240" y1="317" x2="380" y2="317" stroke="#555555" stroke-width="3"/>
+
+  <!-- Switches -->
+  <rect x="40" y="370" width="200" height="66" rx="8" fill="#f6efff" stroke="#6a2bb5" stroke-width="1.5"/>
+  <text x="140" y="393" text-anchor="middle" font-weight="bold" font-size="13">SW1, SW2  TS12 (PWR, BOOT)</text>
+  <text x="140" y="413" text-anchor="middle" font-size="12">purple insulated, white to GND</text>
+  <text x="140" y="429" text-anchor="middle" font-size="12">see switches.svg</text>
+  <line x1="240" y1="392" x2="380" y2="392" stroke="#8e44ec" stroke-width="3" stroke-dasharray="8 6"/>
+  <text x="250" y="384" font-size="12" fill="#6a2bb5">purple: not connected</text>
+
+  <!-- Computer -->
+  <rect x="40" y="450" width="200" height="50" rx="8" fill="#f4f4f4" stroke="#555555" stroke-width="1.5"/>
+  <text x="140" y="480" text-anchor="middle">computer (flashing only)</text>
+  <line x1="240" y1="475" x2="380" y2="475" stroke="#555555" stroke-width="2" stroke-dasharray="4 4"/>
+
+  <!-- USB-C panel socket -->
+  <rect x="820" y="560" width="250" height="84" rx="8" fill="#fff0f0" stroke="#b00000" stroke-width="1.5"/>
+  <text x="945" y="586" text-anchor="middle" font-weight="bold">J1  USB-C panel socket</text>
+  <text x="945" y="606" text-anchor="middle" font-size="12">ZLUSB GNC-KAB1, rear wall, power only</text>
+  <text x="945" y="624" text-anchor="middle" font-size="12">2 leads, 150 mm, no CC resistors</text>
+
+  <!-- LED chain block -->
+  <rect x="820" y="230" width="250" height="230" rx="8" fill="#eefaf1" stroke="#1d7a3a" stroke-width="1.5"/>
+  <text x="945" y="256" text-anchor="middle" font-weight="bold">LED chain (WS2812B)</text>
+  <text x="945" y="278" text-anchor="middle" font-size="12">RL left ring 0–7</text>
+  <text x="945" y="296" text-anchor="middle" font-size="12">RT top ring 8–15</text>
+  <text x="945" y="314" text-anchor="middle" font-size="12">RR right ring 16–23</text>
+  <text x="945" y="336" text-anchor="middle" font-size="12">pads DI · 5V · GND · DO</text>
+  <text x="945" y="356" text-anchor="middle" font-size="12">powered from 3V3, not VBUS</text>
+  <text x="945" y="376" text-anchor="middle" font-size="12">see led-chains.svg</text>
+  <text x="945" y="430" text-anchor="middle" font-size="12">RR.GND: ground return of J1</text>
+
+  <!-- Header to LED chain -->
+  <line x1="720" y1="305" x2="820" y2="305" stroke="#c9a000" stroke-width="3" marker-end="url(#arr)"/>
+  <text x="730" y="298" font-size="12" fill="#8a6d00">data (yellow/green)</text>
+  <line x1="720" y1="401" x2="820" y2="401" stroke="#e05a00" stroke-width="3"/>
+  <text x="730" y="394" font-size="12" fill="#b04400">3V3 (red/orange)</text>
+  <line x1="720" y1="433" x2="820" y2="433" stroke="#111111" stroke-width="3"/>
+  <text x="730" y="426" font-size="12" fill="#111111">GND (black/brown)</text>
+
+  <!-- J1 wires -->
+  <polyline points="820,600 800,600 800,465 720,465" fill="none" stroke="#d62020" stroke-width="3"/>
+  <text x="726" y="486" font-size="12" fill="#d62020">J1 red + → VBUS</text>
+  <polyline points="900,560 900,500 940,500 940,460" fill="none" stroke="#111111" stroke-width="3"/>
+  <text x="948" y="518" font-size="12" fill="#111111">J1 black − spliced at RR.GND</text>
+
+  <!-- Notes -->
+  <rect x="24" y="560" width="750" height="140" rx="8" fill="#fffbe6" stroke="#c9a000" stroke-width="1.5"/>
+  <text x="40" y="586" font-weight="bold" fill="#5a4500">Drawn from the build notes; verify against the board before soldering.</text>
+  <text x="40" y="610" font-size="13" fill="#333333">Never plug J1 and the board's USB-C at the same time (one VBUS). Disconnect the battery before soldering.</text>
+  <text x="40" y="632" font-size="13" fill="#333333">No series resistor, bulk capacitor or level shifter is fitted. Header order from the Waveshare drawing and silkscreen.</text>
+  <text x="40" y="654" font-size="13" fill="#333333">The charge current from J1 returns through the ring GND chain: keep those GND wires short and thick.</text>
+  <text x="40" y="676" font-size="13" fill="#333333">Source: docs/hardware/README.md (netlist 2a). PWR and BOOT are not on the header.</text>
+</svg>
