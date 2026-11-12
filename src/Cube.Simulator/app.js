@@ -59,8 +59,22 @@ const foot = (text) => `<div class="foot">${text}</div>`;
 
 function row(icon, title, sub, right = '', opts = {}) {
   const cls = ['row', opts.isNew ? 'new' : '', opts.sel ? 'sel' : ''].filter(Boolean).join(' ');
+  // The first row's title may scroll (ticker, screen set v2); startTickers() keeps it only when it overflows.
+  const t = opts.ticker ? `<span class="tickbox"><span class="strip"><span>${esc(title)}</span><span class="sep">•</span><span>${esc(title)}</span></span></span>` : esc(title);
   const subHtml = opts.subHtml ?? esc(sub);
-  return `<div class="${cls}" data-i="${opts.i ?? ''}">${icon === null ? '' : `<span class="ic">${icon}</span>`}<span class="ttl">${esc(title)}<span class="sub">${subHtml}</span></span>${right}</div>`;
+  return `<div class="${cls}" data-i="${opts.i ?? ''}">${icon === null ? '' : `<span class="ic">${icon}</span>`}<span class="ttl">${t}<span class="sub">${subHtml}</span></span>${right}</div>`;
+}
+
+// 60 px/s, 1.5 s at rest before every loop, circular after a dim bullet; one ticker per screen.
+const TICKER_PX_S = 60; const TICKER_REST_MS = 1500;
+function startTickers() {
+  for (const box of screen.querySelectorAll('.tickbox')) {
+    const strip = box.firstElementChild; const first = strip.firstElementChild;
+    if (first.offsetWidth <= box.clientWidth) { box.replaceWith(first.textContent); continue; }
+    const d = strip.children[2].offsetLeft;
+    const run = d * 1000 / TICKER_PX_S; const total = TICKER_REST_MS + run;
+    strip.animate([{ transform: 'translateX(0)', offset: 0 }, { transform: 'translateX(0)', offset: TICKER_REST_MS / total }, { transform: `translateX(-${d}px)`, offset: 1 }], { duration: total, iterations: Infinity });
+  }
 }
 
 // The source could not deliver: "–", never "0" (ADR 0005), the reason, and how old the last data is.
@@ -102,7 +116,7 @@ const screens = {
     const icon = (st) => st === 'investigating' ? SPIN : st === 'needs_you' ? WARN('var(--red)') : CHECK();
     const stPill = (st) => st === 'investigating' ? pill('Investigating', 'blue') : st === 'needs_you' ? pill('Needs you', 'red') : pill('Resolved', 'green');
     return bbHdr('INVESTIGATIONS', `<span class="cnt">${s.total} total</span>${s.new ? pill(`${s.new} new`, 'blue') : ''}`)
-      + `<div class="list" style="top:104px">${s.items.map((i, k) => row(icon(i.status), i.title, `${i.entity ?? ''} · ${age(i.updatedAt)}`, stPill(i.status), { isNew: i.isNew, sel: k === state.sel, i: k })).join('')}</div>`
+      + `<div class="list" style="top:104px">${s.items.map((i, k) => row(icon(i.status), i.title, `${i.entity ?? ''} · ${age(i.updatedAt)}`, stPill(i.status), { isNew: i.isNew, sel: k === state.sel, i: k, ticker: k === 0 })).join('')}</div>`
       + foot('tap → report · hold → ask') + d;
   },
 
@@ -118,7 +132,7 @@ const screens = {
     const badge = (c) => { if (!c) return ''; const [text, fg = '#C9CDD6', bg = '#1E2236'] = BADGE[c] ?? BADGE.custom; return `<span style="background:${bg};color:${fg};border-radius:5px;padding:0 6px;font-size:12px;font-weight:600;letter-spacing:.06em">${text}</span> `; };
     const rows = [s.featured, ...s.items.filter((i) => i.id !== s.featured?.id)].filter(Boolean).slice(0, 2);
     return bbHdr('FINDINGS', `<span class="cnt">${s.total}</span>${s.new ? pill(`${s.new} new`, 'blue') : ''}`)
-      + `<div class="list" style="top:100px">${rows.map((i) => row(null, i.title, '', '', { subHtml: `${badge(i.category)}${esc(age(i.startedAt))}${i.entity ? ` · ${esc(i.entity)}` : ''}` })).join('')}</div>`
+      + `<div class="list" style="top:100px">${rows.map((i, k) => row(null, i.title, '', '', { ticker: k === 0, subHtml: `${badge(i.category)}${esc(age(i.startedAt))}${i.entity ? ` · ${esc(i.entity)}` : ''}` })).join('')}</div>`
       + (s.total > rows.length ? `<div class="foot" style="bottom:100px;color:var(--muted)">+${s.total - rows.length} more</div>` : '')
       + basis + (s.autoInvestigations ? `<div class="foot" style="bottom:56px;color:var(--green)">auto investigations: on</div>` : '') + d;
   },
@@ -154,7 +168,7 @@ const screens = {
     const sub = (p) => `${p.repo.split('/')[1]} #${p.number} · ${p.status === 'running' && p.checks ? `CI ${p.checks.n}/${p.checks.of}` : p.status === 'ready' && p.approvals ? `${p.approvals.n}/${p.approvals.of} · ${p.checks.n}/${p.checks.of}` : p.status.replace('_', ' ')}`;
     if (!prs.length) return repoHdr('PULL REQUESTS') + (t.sources.github.status === 'ok' ? emptyState('No open pull requests', 'Counts open pull requests in your repositories', t.sources.github.lastOkAt) : unavailable('source_error', t.sources.github.lastOkAt, 'GitHub')) + dots(GITHUB.length, 0);
     return repoHdr('PULL REQUESTS', `<span class="cnt">${prs.length}</span>`)
-      + `<div class="list">${prs.map((p, k) => row(icon(p.status), p.title, sub(p), right(p), { isNew: p.isNew, sel: k === state.sel, i: k })).join('')}</div>`
+      + `<div class="list">${prs.map((p, k) => row(icon(p.status), p.title, sub(p), right(p), { isNew: p.isNew, sel: k === state.sel, i: k, ticker: k === 0 })).join('')}</div>`
       + foot(t.autoMergePaused ? '<span style="color:var(--amber)">auto-merge paused · stand the cube up</span>' : 'green → hold to merge') + dots(GITHUB.length, 0);
   },
 
@@ -182,7 +196,7 @@ const screens = {
     const is = t.github.issues;
     if (!is.length) return repoHdr('ASSIGNED TO ME') + (t.sources.github.status === 'ok' ? emptyState('Nothing for you', 'Counts issues and review requests assigned to you', t.sources.github.lastOkAt) : unavailable('source_error', t.sources.github.lastOkAt, 'GitHub')) + dots(GITHUB.length, 1);
     return repoHdr('ASSIGNED TO ME', `<span class="cnt">${is.length}</span>`)
-      + `<div class="list">${is.map((i, k) => row(i.severity === 'high' || i.severity === 'critical' ? WARN('var(--red)') : DOC(i.kind === 'review_requested' ? 'var(--amber)' : 'var(--muted)'), i.title, `${i.repo.split('/')[1]} #${i.number} · ${i.kind === 'review_requested' ? 'review' : i.byBluebox ? 'by Bluebox' : 'assigned'} · ${age(i.updatedAt)}`, i.severity ? sevPill(i.severity) : '', { isNew: i.isNew, sel: k === state.sel, i: k })).join('')}</div>`
+      + `<div class="list">${is.map((i, k) => row(i.severity === 'high' || i.severity === 'critical' ? WARN('var(--red)') : DOC(i.kind === 'review_requested' ? 'var(--amber)' : 'var(--muted)'), i.title, `${i.repo.split('/')[1]} #${i.number} · ${i.kind === 'review_requested' ? 'review' : i.byBluebox ? 'by Bluebox' : 'assigned'} · ${age(i.updatedAt)}`, i.severity ? sevPill(i.severity) : '', { isNew: i.isNew, sel: k === state.sel, i: k, ticker: k === 0 })).join('')}</div>`
       + foot('tap → read · hold → reply') + dots(GITHUB.length, 1);
   },
 };
@@ -261,6 +275,7 @@ function render() {
     html = screens[list[state.index]](t);
   }
   screen.innerHTML = `<div class="scr${state.context === 'agents' && !state.detail ? ' agents' : ''}">${html}</div>`;
+  startTickers();
 
   for (const win of document.querySelectorAll('.win')) {
     const led = state.offline ? { color: 'off', pattern: 'solid' } : t.leds[win.dataset.face];
