@@ -685,6 +685,66 @@ static void fmt_k(int n, char *out, int cap)
     }
 }
 
+// Top 3 services (screen set v2, ADR 0021): status dot, name, a sparkline of requests per minute over the
+// last hour in the status colour (blue when ok), then requests per minute and the one signal that matters:
+// the error rate, or p95 when slow. "+N healthy - last hour" at the bottom.
+#define SVC_ROW_Y 96
+#define SVC_ROW_H 80
+#define SVC_SPARK_W 110
+#define SVC_SPARK_H 34
+static void environment_services(lv_obj_t *root, const cube_state_t *s)
+{
+    const typeof(s->environment.services) *sv = &s->environment.services;
+    for (int i = 0; i < sv->count; i++) {
+        const typeof(sv->items[0]) *it = &sv->items[i];
+        uint32_t color = it->status == CS_SERVICE_FAILING ? C_RED
+            : it->status == CS_SERVICE_SLOW               ? C_AMBER
+                                                          : C_GREEN;
+        int y = SVC_ROW_Y + i * SVC_ROW_H;
+        int line1 = lv_font_get_line_height(T_PRIMARY);
+        lv_obj_t *dot = theme_box(root, SAFE_X + 8, y + (line1 - 12) / 2, 12, 12);
+        lv_obj_set_style_radius(dot, 6, 0);
+        lv_obj_set_style_bg_color(dot, C(color), 0);
+        lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
+        int text_x = SAFE_X + 30, text_w = SAFE_W - 30 - SVC_SPARK_W - 12;
+        lv_obj_t *name = theme_line(root, it->name, T_PRIMARY, C_TEXT, text_w);
+        lv_obj_set_pos(name, text_x, y);
+
+        char rpm[16], buf[64];
+        fmt_k(it->requests_per_min, rpm, sizeof(rpm));
+        uint32_t signal_color = C_MUTED;
+        if (it->status == CS_SERVICE_SLOW && it->p95_ms >= 0) {
+            if (it->p95_ms >= 1000) {
+                snprintf(buf, sizeof(buf), "%s/min - p95 %d.%d s", rpm, it->p95_ms / 1000,
+                    (it->p95_ms % 1000) / 100);
+            } else {
+                snprintf(buf, sizeof(buf), "%s/min - p95 %d ms", rpm, it->p95_ms);
+            }
+            signal_color = C_AMBER;
+        } else {
+            int tenths = (int)(it->error_rate * 1000.0f + 0.5f); // per mille = tenths of a percent
+            snprintf(buf, sizeof(buf), "%s/min - %d.%d%% err", rpm, tenths / 10, tenths % 10);
+            signal_color = it->status == CS_SERVICE_FAILING ? C_RED : C_MUTED;
+        }
+        lv_obj_t *meta = theme_line(root, buf, T_BODY, signal_color, SAFE_W - 30);
+        lv_obj_set_pos(meta, text_x, y + line1 + 2);
+
+        float spark[CS_SPARK];
+        for (int k = 0; k < CS_SPARK; k++) {
+            spark[k] = it->spark[k] / 255.0f;
+        }
+        widget_sparkline(root, SAFE_X + SAFE_W - SVC_SPARK_W, y, SVC_SPARK_W, SVC_SPARK_H, spark, CS_SPARK,
+            it->status == CS_SERVICE_OK ? C_BLUE : color);
+    }
+    char foot[48];
+    if (sv->healthy > 0) {
+        snprintf(foot, sizeof(foot), "+%d healthy - last hour", sv->healthy);
+    } else {
+        snprintf(foot, sizeof(foot), "last hour");
+    }
+    theme_center(root, foot, T_BODY, C_MUTED, Y_MORE + 8);
+}
+
 screen_t screen_environment(lv_obj_t *parent, const cube_state_t *s, time_t now)
 {
     screen_t sc = ctx_base(parent);
@@ -694,6 +754,10 @@ screen_t screen_environment(lv_obj_t *parent, const cube_state_t *s, time_t now)
     bool traffic = e->traffic.state == CS_SECTION_OK;
     bool telemetry = e->telemetry.state == CS_SECTION_OK;
     theme_context_header(sc.root, "ENVIRONMENT");
+    if (e->services.state == CS_SECTION_OK && e->services.count > 0) {
+        environment_services(sc.root, s);
+        return sc;
+    }
     if (!att_ok && !traffic) {
         unavailable(sc.root, e->attention_services.reason, "No environment data.", "Dynatrace",
             s->sources.dynatrace.last_ok_at, now);

@@ -65,7 +65,8 @@ public sealed class Refresh(SourceFactory sources, TwinWriter twin, AgentStore a
         if (dt is not null)
         {
             dynatrace = await Poll(device, now, async () => new DynatraceSnapshot(
-                await dt.ListOpenProblemsAsync(ct), await dt.GetTrafficAsync(TimeSpan.FromHours(1), ct), await dt.GetTelemetryAsync(TimeSpan.FromHours(1), ct), await dt.GetEntitiesNeedingAttentionAsync(ct)), "dynatrace", ct);
+                await dt.ListOpenProblemsAsync(ct), await dt.GetTrafficAsync(TimeSpan.FromHours(1), ct), await dt.GetTelemetryAsync(TimeSpan.FromHours(1), ct), await dt.GetEntitiesNeedingAttentionAsync(ct),
+                await dt.GetServiceMetricsAsync(ct)), "dynatrace", ct);
         }
 
         var inputs = new Inputs(now, device.AwaySince, device.BlueboxWorkspaceName, bluebox, dynatrace, github, new DeviceReported(device.AutoMergePaused), await AgentsAsync(device, now, gitHubEvent ? CopilotRead.Now : CopilotRead.Interval, ct));

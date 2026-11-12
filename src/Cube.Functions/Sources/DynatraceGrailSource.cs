@@ -46,6 +46,20 @@ public sealed class DynatraceGrailSource(Func<string, CancellationToken, Task<Js
 
     public const string ServicesQuery = "fetch dt.entity.service | summarize n = count()";
 
+    /// <summary>
+    /// Per service over the last hour in 5-minute steps (ADR 0021): request count, failed requests and the 95th
+    /// percentile response time (microseconds), the busiest 50. Metric keys from the semantic dictionary; verify
+    /// them against the environment when a service shows no data.
+    /// </summary>
+    public const string ServiceMetricsQuery = """
+        timeseries { requests = sum(dt.service.request.count), failures = sum(dt.service.request.failure_count), p95 = percentile(dt.service.request.response_time, 95) }, by: { dt.entity.service }, interval: 5m, from: now() - 1h
+        | fieldsAdd name = entityName(dt.entity.service)
+        | sort arraySum(requests) desc
+        | limit 50
+        """;
+
+    public const int ServiceIntervalMinutes = 5;
+
     public const string HostsQuery = "fetch dt.entity.host | summarize n = count()";
 
     public const string KubernetesQuery = "fetch dt.entity.kubernetes_cluster | summarize n = count()";
@@ -152,6 +166,39 @@ public sealed class DynatraceGrailSource(Func<string, CancellationToken, Task<Js
 
         return Attention(affected!, services, hosts, kubernetes);
     }
+
+    public async Task<IReadOnlyList<DynatraceServiceMetrics>?> GetServiceMetricsAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await LoadProblemsAsync(cancellationToken);
+            return ParseServiceMetrics(await query(ServiceMetricsQuery, cancellationToken), affected!);
+        }
+        catch (GrailQueryException)
+        {
+            return null; // the rest of the tier still answers; the screen shows the services as a source error
+        }
+    }
+
+    /// <summary>One record per service; tolerant like every parse here. Response time comes in microseconds.</summary>
+    public static IReadOnlyList<DynatraceServiceMetrics> ParseServiceMetrics(JsonArray records, IReadOnlyList<string> affected) =>
+        records.OfType<JsonObject>()
+            .Select(r =>
+            {
+                var id = Str(r, "dt.entity.service") ?? "?";
+                var p95 = Series(r, "p95");
+                // The last complete step: the last one is still filling up.
+                var last = r["p95"] is JsonArray raw && raw.Count >= 2 && raw[^2] is not null ? p95[^2] : (double?)null;
+                return new DynatraceServiceMetrics(
+                    id,
+                    Str(r, "name") ?? id,
+                    Series(r, "requests"),
+                    Series(r, "failures").Sum(),
+                    last / 1000,
+                    ServiceIntervalMinutes,
+                    affected.Contains(id, StringComparer.Ordinal));
+            })
+            .ToList();
 
     private async Task LoadProblemsAsync(CancellationToken ct)
     {

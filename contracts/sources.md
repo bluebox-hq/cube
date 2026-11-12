@@ -47,6 +47,7 @@ Queries (DQL, preferred):
 | Requests/min | `timeseries requests = sum(dt.service.request.count), by:{} , interval: 1m, from: now()-1h` |
 | Telemetry events/min | `timeseries events = sum(dt.ingest.events), interval: 1m, from: now()-1h` (verify metric key) |
 | Entities needing attention | `fetch dt.entity.service`, `dt.entity.host`, `dt.entity.database` joined on open problems |
+| Top services (ADR 0021) | `timeseries { requests = sum(dt.service.request.count), failures = sum(dt.service.request.failure_count), p95 = percentile(dt.service.request.response_time, 95) }, by: { dt.entity.service }, interval: 5m, from: now() - 1h` (verify metric keys; response time in µs) |
 
 Scope names, metric keys and token UI paths must be verified against current Dynatrace docs before implementation.
 

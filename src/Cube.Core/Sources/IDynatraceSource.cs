@@ -12,7 +12,27 @@ public interface IDynatraceSource
     Task<DynatraceTelemetry> GetTelemetryAsync(TimeSpan window, CancellationToken cancellationToken);
 
     Task<DynatraceAttention> GetEntitiesNeedingAttentionAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Requests, failures and response time per service over the last hour (ADR 0021); null when the
+    /// environment cannot answer (the Environment screen then shows the section as a source error).
+    /// </summary>
+    Task<IReadOnlyList<DynatraceServiceMetrics>?> GetServiceMetricsAsync(CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<DynatraceServiceMetrics>?>(null);
 }
+
+/// <param name="Requests">Requests per interval over the last hour, oldest first; the last one is still filling up.</param>
+/// <param name="Failures">Failed requests over the hour.</param>
+/// <param name="P95Ms">95th percentile response time of the last complete interval, in milliseconds; null when not measured.</param>
+/// <param name="HasOpenProblem">An open Davis problem affects the service.</param>
+public sealed record DynatraceServiceMetrics(
+    string EntityId,
+    string Name,
+    IReadOnlyList<double> Requests,
+    double Failures,
+    double? P95Ms,
+    int IntervalMinutes,
+    bool HasOpenProblem);
 
 public sealed record DynatraceProblem(
     string Id,
