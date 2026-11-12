@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bluebox — Findings</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#8FB0FF}a:hover{color:#BFD2FF}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes pop{0%{opacity:0;transform:scale(.9)}100%{opacity:1;transform:none}}
+@keyframes newglow{0%,100%{color:#A9C2FF}50%{color:#73A8FF}}
+@keyframes ticker{0%,20%{transform:translateX(0)}100%{transform:translateX(-50%)}}
+.hero{animation:pop .5s ease-out both}
+.new{animation:newglow 3s ease-in-out infinite}
+.rows .row{animation:rise .5s ease-out both}
+.rows .row:nth-child(1){animation-delay:.15s}.rows .row:nth-child(2){animation-delay:.3s}
+.foot{animation:rise .5s ease-out .45s both}
+.run{animation:ticker 10.3s linear 1.5s infinite}
+@media (prefers-reduced-motion: reduce){.hero,.new,.rows .row,.foot,.run{animation:none}}
+</style>
+</helmet>
+<div style="width: 466px; height: 466px; border-radius: 50%; background: #000020; position: relative; overflow: hidden; font-family: Montserrat, sans-serif; color: #EEF0F5; box-sizing: border-box; border: 6px solid #0033C8">
+  <div style="position: absolute; left: 0; right: 0; top: 14px; text-align: center; font-size: 24px; font-weight: 700; letter-spacing: 4px; color: #73A8FF">BLUEBOX</div>
+  <div style="position: absolute; left: 0; right: 0; top: 48px; text-align: center; font-size: 24px; font-weight: 500; letter-spacing: 3px; color: #EEF0F5">FINDINGS</div>
+  <div class="hero" style="position: absolute; left: 0; right: 0; top: 82px; text-align: center; font-size: 48px; font-weight: 700">4 <span class="new" style="font-size: 28px; font-weight: 500; color: #A9C2FF">2 new</span></div>
+  <div class="rows" style="position: absolute; left: 47px; width: 360px; top: 154px; display: flex; flex-direction: column; gap: 14px">
+    <div class="row" style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
+      <div style="font-size: 28px; font-weight: 600; white-space: nowrap; overflow: hidden"><span class="run" style="display: inline-block">Browser monitor global outage<span style="display: inline-block; width: 48px; text-align: center; color: #5B6178">•</span>Browser monitor global outage<span style="display: inline-block; width: 48px; text-align: center; color: #5B6178">•</span></span></div>
+      <div style="display: flex; align-items: center; gap: 10px; white-space: nowrap">
+        <span style="flex: none; font-size: 24px; font-weight: 600; letter-spacing: 1px; line-height: 30px; padding: 0 8px; border-radius: 6px; background: #3A1820; color: #FF7A7A">AVAILABILITY</span>
+        <span style="font-size: 24px; color: #AEB3C2">2d</span>
+      </div>
+      <div style="font-size: 24px; color: #AEB3C2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">DynaRide - Request Ride Flow</div>
+    </div>
+    <div class="row" style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
+      <div style="font-size: 28px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Failure rate increase</div>
+      <div style="display: flex; align-items: center; gap: 10px; white-space: nowrap">
+        <span style="flex: none; font-size: 24px; font-weight: 600; letter-spacing: 1px; line-height: 30px; padding: 0 8px; border-radius: 6px; background: #3A2E0A; color: #F5C451">ERROR</span>
+        <span style="font-size: 24px; color: #AEB3C2">40 min</span>
+      </div>
+      <div style="font-size: 24px; color: #AEB3C2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">payment-api</div>
+    </div>
+  </div>
+  <div class="foot" style="position: absolute; left: 0; right: 0; top: 368px; text-align: center; font-size: 24px; color: #AEB3C2">+2 more</div>
+  <div style="position: absolute; left: 0; right: 0; top: 414px; display: flex; justify-content: center; gap: 8px">
+    <div style="width: 10px; height: 10px; border-radius: 5px; background: #2A2F45"></div>
+    <div style="width: 24px; height: 10px; border-radius: 5px; background: #73A8FF"></div>
+    <div style="width: 10px; height: 10px; border-radius: 5px; background: #2A2F45"></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":466,"height":466}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

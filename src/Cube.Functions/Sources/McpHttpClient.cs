@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 
 namespace Cube.Functions.Sources;
 
@@ -144,7 +145,9 @@ public sealed class McpHttpClient(HttpClient http)
         return request;
     }
 
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    // Null properties are left out, never sent as null: the server validates arguments against the tool's input
+    // schema first ("cursor": {"type": "string"}), and an explicit null fails the whole call with isError.
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
 }
 
 public sealed class McpException(string message) : Exception(message);

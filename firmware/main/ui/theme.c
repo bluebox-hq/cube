@@ -146,6 +146,21 @@ lv_obj_t *theme_header(lv_obj_t *parent, const char *text, uint32_t color)
     return l;
 }
 
+lv_obj_t *theme_context_header(lv_obj_t *parent, const char *text)
+{
+    // The context in words, not only in colour (screen set v2). One line ("BLUEBOX - INVESTIGATIONS")
+    // would not fit the circle at Y_HEADER, so the tag sits above the label.
+    const char *tag = s_ctx == &THEME_CTX_BLUEBOX ? "BLUEBOX" : s_ctx == &THEME_CTX_GITHUB ? "REPO" : NULL;
+    if (tag) {
+        lv_obj_t *t =
+            theme_center(parent, tag, T_BODY, s_ctx == &THEME_CTX_BLUEBOX ? C_BLUE_PALE : C_TEXT2, Y_CONTEXT);
+        lv_obj_set_style_text_letter_space(t, 4, 0);
+    }
+    lv_obj_t *l = theme_center(parent, text, T_BODY, tag ? C_TEXT : s_ctx->header, Y_HEADER);
+    lv_obj_set_style_text_letter_space(l, tag ? 3 : 1, 0);
+    return l;
+}
+
 void theme_hero(lv_obj_t *parent, const char *value, uint32_t value_color, const char *suffix,
     uint32_t suffix_color, int y)
 {

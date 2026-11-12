@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 using Cube.Core.Sources;
+using Microsoft.Extensions.Logging;
 
 namespace Cube.Functions.Sources;
 
@@ -9,10 +10,10 @@ namespace Cube.Functions.Sources;
 /// unknown fields are ignored, missing optional fields become null, unknown enum values map to
 /// the safest option (L8).
 /// </summary>
-public sealed class BlueboxMcpSource(McpHttpClient mcp) : IBlueboxSource
+public sealed class BlueboxMcpSource(McpHttpClient mcp, ILogger? log = null) : IBlueboxSource
 {
     private const int PageSize = 50;
-    private const int MaxPages = 6;
+    public const int MaxPages = 6;
 
     public async Task<IReadOnlyList<BlueboxInvestigation>> ListInvestigationsAsync(TimeSpan since, CancellationToken cancellationToken)
     {
@@ -20,15 +21,18 @@ public sealed class BlueboxMcpSource(McpHttpClient mcp) : IBlueboxSource
         string? cursor = null;
         for (var page = 0; page < MaxPages; page++)
         {
+            // The first page has no cursor key at all: the server refuses "cursor": null (McpHttpClient leaves nulls out).
             var node = await mcp.CallToolAsync("list_investigations", new { since = SinceArgument(since), limit = PageSize, cursor }, cancellationToken);
             result.AddRange(ParseInvestigations(node));
             cursor = node["next_cursor"]?.GetValue<string>() ?? node["cursor"]?.GetValue<string>();
             if (string.IsNullOrEmpty(cursor))
             {
-                break;
+                return result;
             }
         }
 
+        // Newest first (created_at): what is left out are the oldest investigations of the window.
+        log?.LogWarning("list_investigations has more than {Max} investigations in {Since}; the oldest are left out", MaxPages * PageSize, SinceArgument(since));
         return result;
     }
 
@@ -40,7 +44,8 @@ public sealed class BlueboxMcpSource(McpHttpClient mcp) : IBlueboxSource
 
     public async Task<IReadOnlyList<BlueboxService>> ListServicesAsync(bool withProblemsOnly, CancellationToken cancellationToken)
     {
-        var node = await mcp.CallToolAsync("list_services", withProblemsOnly ? new { has_problems = true, limit = PageSize } : new { has_problems = (bool?)null, limit = PageSize }, cancellationToken);
+        object arguments = withProblemsOnly ? new { has_problems = true, limit = PageSize } : new { limit = PageSize };
+        var node = await mcp.CallToolAsync("list_services", arguments, cancellationToken);
         return ParseServices(node);
     }
 
@@ -60,7 +65,9 @@ public sealed class BlueboxMcpSource(McpHttpClient mcp) : IBlueboxSource
             list.Add(new BlueboxInvestigation(
                 id,
                 Str(item, "title") ?? "(untitled)",
-                ParseStatus(Str(item, "investigation_status") ?? Str(item, "status")),
+                // Only the triage stage: "status" is the agent run's state (completed, failed, running), not whether
+                // the investigation is still open, so it is never used in its place.
+                ParseStatus(Str(item, "investigation_status")),
                 ParseSeverity(Str(item, "severity")),
                 item["signals_count"]?.GetValue<int>() ?? 0,
                 Time(item, "created_at") ?? DateTimeOffset.UnixEpoch,
