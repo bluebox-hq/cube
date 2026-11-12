@@ -21,6 +21,7 @@ static const char *TAG = "ui";
 #define HOLD_MS 1500
 #define QUIET_MS 10000 // still and untouched this long: the carousel starts
 #define CAROUSEL_TICK_MS 250
+#define CAROUSEL_TICKER_MAX_MS 16000 // longest a ticker may hold a carousel screen
 #define SLEEP_PERIOD_MS 50 // animation and refresh period while asleep (the sleep scene moves slowly)
 #define NOTICE_LOCK_MS 2000 // a notice waits this long for the screen, then is dropped
 
@@ -679,6 +680,15 @@ static void progress_show(void)
 {
     const app_config_t *cfg = app_config_get();
     uint32_t total = (uint32_t)cfg->carousel_s * 1000;
+    // A screen with a ticker stays until its title was read once: the rest, one loop and half a second,
+    // at most CAROUSEL_TICKER_MAX_MS (screen set v2). Never shorter than the panel's setting.
+    uint32_t ticker = widget_ticker_loop_ms();
+    if (ticker && ticker + 500 > total) {
+        uint32_t want = ticker + 500;
+        total = want < CAROUSEL_TICKER_MAX_MS ? want
+            : total > CAROUSEL_TICKER_MAX_MS  ? total
+                                              : CAROUSEL_TICKER_MAX_MS;
+    }
     uint32_t elapsed = lv_tick_elaps(s_progress_at);
     if (elapsed >= total) {
         elapsed = total - 1;
@@ -702,6 +712,7 @@ static void render(int slide)
     lv_obj_t *old = s_scr.root;
     s_holding = false;
     theme_set_entry_anim(slide != 0);
+    widget_ticker_reset();
     s_scr = build_content(parent);
     theme_set_entry_anim(false);
     if (s_carousel && on_rotation_screen()) {
@@ -830,6 +841,9 @@ static void wake(scr_t target)
     set_asleep(false);
     s_changed_at = lv_tick_get();
     if (target == SCR_NONE) {
+        if (s_have_state) {
+            screen_sleep_mark_seen(&s_state); // picked up or touched: the sleep clock's news is seen
+        }
         go_first();
     } else {
         go_to(target);
@@ -1642,6 +1656,9 @@ void ui_note_motion(bool lifted)
     s_motion_at = lv_tick_get();
     s_lifted = lifted;
     carousel_stop(); // back to manual; carousel_tick starts it again after QUIET_MS
+    if (lifted && s_have_state && !s_asleep) {
+        screen_sleep_mark_seen(&s_state); // looked at while awake: nothing new on the next sleep clock
+    }
     if (s_asleep) {
         // Any handling wakes, not only a strict lift: a gentle pick-up often never reaches one.
         // wake() restores the frame rate and, through on_sleep, the awake brightness; it resets

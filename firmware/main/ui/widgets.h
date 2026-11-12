@@ -12,6 +12,7 @@ typedef struct {
     uint32_t sub_color; // 0 = C_MUTED
     bool is_new;
     bool spin; // animated spinner instead of `icon`
+    bool ticker; // the title scrolls when it does not fit (the first row of a list only)
     bool no_icon; // no state icon: the text starts at the row's left edge
     // Fills the supporting line instead of `sub`: called with a flex row container (left to right,
     // vertically centred) at the line's place.
@@ -23,6 +24,14 @@ typedef struct {
 #define WIDGET_LIST_ROWS 2
 
 // A large row (SAFE_W x ROW_H) at y: state icon, title, one supporting line.
+// Ticker (screen set v2): a title that does not fit scrolls at WIDGET_TICKER_PX_S, resting
+// WIDGET_TICKER_REST_MS before every loop, and comes round again after a dim bullet. One per screen.
+#define WIDGET_TICKER_PX_S 60
+#define WIDGET_TICKER_REST_MS 1500
+// Length of one loop of the ticker on the screen built last, rest included; 0 when it has none. Reset it
+// before building a screen.
+uint32_t widget_ticker_loop_ms(void);
+void widget_ticker_reset(void);
 lv_obj_t *widget_row(lv_obj_t *parent, int y, const widget_row_t *r, lv_event_cb_t on_click, void *user_data);
 
 // Rounded surface card.
