@@ -61,7 +61,8 @@ static void handle_payload(const char *topic, const char *data, int len)
     if (!strncmp(topic, "$iothub/twin/res/", 17)) {
         int status = atoi(topic + 17);
         if (status >= 300) {
-            ESP_LOGW(TAG, "twin response %d", status);
+            // The body names the reason (e.g. the hub's daily quota); it never holds a key.
+            ESP_LOGW(TAG, "twin response %d %.*s", status, len > 160 ? 160 : len, data);
             return;
         }
         if (len <= 0) {
