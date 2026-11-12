@@ -766,6 +766,53 @@ static void list_hero(lv_obj_t *root, int count, const char *noun)
     theme_hero(root, buf, C_TEXT, noun, C_MUTED, Y_HERO);
 }
 
+// A speech bubble drawn from boxes (no third-party icons): a rounded outline and a small tail.
+static void comment_bubble(lv_obj_t *parent, uint32_t color)
+{
+    lv_obj_t *b = theme_box(parent, 0, 0, 22, 22);
+    lv_obj_t *body = theme_box(b, 0, 2, 22, 15);
+    lv_obj_set_style_radius(body, 5, 0);
+    lv_obj_set_style_border_width(body, 2, 0);
+    lv_obj_set_style_border_color(body, C(color), 0);
+    lv_obj_t *tail = theme_box(b, 5, 15, 5, 6);
+    lv_obj_set_style_bg_color(tail, C(color), 0);
+    lv_obj_set_style_bg_opa(tail, LV_OPA_COVER, 0);
+}
+
+// What GitHub shows under a pull request (screen set v2): checks "4/4" with a tick (green), a spinner
+// (amber, running) or a cross (red, failing); the comment count in a bubble, hidden at 0; "repo #n".
+static void pr_meta(lv_obj_t *line, const void *ctx)
+{
+    const cs_pr_t *pr = ctx;
+    char buf[CS_SHORT + 24]; // "repo #n" with the longest repo name
+    if (pr->checks_of > 0) {
+        // An older cloud sends no checksState: the PR status says whether checks run or failed.
+        const char *st = pr->checks_state;
+        bool failing = !strcmp(st, "failing") ||
+            (!st[0] && !strcmp(pr->status, "changes_requested") && pr->checks_n < pr->checks_of);
+        bool running = !failing && (!strcmp(st, "running") || (!st[0] && !strcmp(pr->status, "running")));
+        uint32_t c = failing ? C_RED : running ? C_AMBER : C_GREEN;
+        if (running) {
+            widget_spinner(line, 20, c);
+        }
+        snprintf(buf, sizeof(buf), "%s%d/%d",
+            running       ? ""
+                : failing ? LV_SYMBOL_CLOSE " "
+                          : LV_SYMBOL_OK " ",
+            pr->checks_n, pr->checks_of);
+        theme_label(line, buf, T_BODY, c);
+    }
+    if (pr->comments > 0) {
+        comment_bubble(line, C_MUTED);
+        snprintf(buf, sizeof(buf), "%d", pr->comments);
+        theme_label(line, buf, T_BODY, C_MUTED);
+    }
+    char repo[CS_SHORT];
+    short_repo(pr->repo, repo, sizeof(repo));
+    snprintf(buf, sizeof(buf), "%s #%d", repo, pr->number);
+    theme_label(line, buf, T_BODY, C_MUTED);
+}
+
 screen_t screen_prs(lv_obj_t *parent, const cube_state_t *s, time_t now, lv_event_cb_t on_row)
 {
     screen_t sc = ctx_base(parent);
@@ -781,13 +828,13 @@ screen_t screen_prs(lv_obj_t *parent, const cube_state_t *s, time_t now, lv_even
         int shown = 0;
         for (int i = 0; i < s->github.pr_count && i < WIDGET_LIST_ROWS; i++, shown++) {
             const cs_pr_t *pr = &s->github.prs[i];
-            char repo[CS_SHORT], sub[128], st[32];
-            short_repo(pr->repo, repo, sizeof(repo));
-            snprintf(sub, sizeof(sub), "%s - %s #%d", pr_state_text(pr, st, sizeof(st)), repo, pr->number);
-            widget_row_t r = {.title = pr->title, .sub = sub, .is_new = pr->is_new, .ticker = i == 0};
-            r.icon = status_icon(pr->status, &r.icon_color, &r.spin);
+            widget_row_t r = {.title = pr->title,
+                .is_new = pr->is_new,
+                .no_icon = true,
+                .meta = pr_meta,
+                .meta_ctx = pr,
+                .ticker = i == 0};
             if (!strcmp(pr->status, "ready")) {
-                r.sub_color = C_GREEN_TEXT;
                 top_ready = top_ready || i == 0;
             }
             widget_row(sc.root, Y_ROW1 + i * ROW_H, &r, on_row, (void *)(intptr_t)i);

@@ -97,14 +97,20 @@ lv_obj_t *widget_row(lv_obj_t *parent, int y, const widget_row_t *r, lv_event_cb
             widget_draw_in(ic, ROW_DELAY_MS(y) + 200);
         }
     }
-    x += ICON_W;
+    x += r->no_icon ? 0 : ICON_W;
 
     int text_w = SAFE_W - x - 8;
     if (!(r->ticker && ticker(row, x, 8, text_w, r->title))) {
         lv_obj_t *title = theme_line(row, r->title, T_PRIMARY, C_TEXT, text_w);
         lv_obj_set_pos(title, x, 8);
     }
-    if (r->sub && r->sub[0]) {
+    if (r->meta) {
+        lv_obj_t *line = theme_box(row, x, 8 + line1 + 2, text_w, lv_font_get_line_height(T_BODY));
+        lv_obj_set_flex_flow(line, LV_FLEX_FLOW_ROW);
+        lv_obj_set_flex_align(line, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_style_pad_column(line, 8, 0);
+        r->meta(line, r->meta_ctx);
+    } else if (r->sub && r->sub[0]) {
         lv_obj_t *sub = theme_line(row, r->sub, T_BODY, r->sub_color ? r->sub_color : C_MUTED, text_w);
         lv_obj_set_pos(sub, x, 8 + line1 + 2);
     }
