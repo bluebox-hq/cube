@@ -73,7 +73,8 @@ public sealed record GitHubIssue(
     BlueboxSeverity? Severity,
     GitHubIssueKind Kind,
     bool ByBluebox,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    string? Type = null);
 
 /// <param name="IssuesPerDay">Oldest first, last element is today.</param>
 /// <param name="PullRequestsMergedPerDay">Oldest first, last element is today.</param>

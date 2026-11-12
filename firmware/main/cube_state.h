@@ -105,6 +105,7 @@ typedef struct {
     int number;
     char title[CS_TITLE];
     char kind[CS_SHORT]; // assigned | review_requested
+    char type[24]; // the issue's type for its badge (Bug, Feature, Task, custom); "" = none
     cs_severity_t severity;
     bool by_bluebox;
     bool is_new;

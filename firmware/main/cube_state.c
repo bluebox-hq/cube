@@ -227,6 +227,7 @@ static void issue(const cJSON *o, cs_issue_t *d)
     d->number = num(o, "number", 0);
     str(o, "title", d->title, sizeof(d->title));
     str(o, "kind", d->kind, sizeof(d->kind));
+    str(o, "type", d->type, sizeof(d->type));
     char sev[CS_SHORT];
     str(o, "severity", sev, sizeof(sev));
     d->severity = cube_state_parse_severity(sev);

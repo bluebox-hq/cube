@@ -957,33 +957,79 @@ screen_t screen_merge(lv_obj_t *parent, const cs_pr_t *pr, bool paused)
     return sc;
 }
 
+// The type badge of an issue (ADR 0020): BUG red, FEATURE blue, TASK and custom types neutral; caps, at
+// most 10 characters.
+static void issue_type_badge(lv_obj_t *parent, const char *type)
+{
+    char caps[12];
+    int i = 0;
+    for (; type[i] && i < 10; i++) {
+        caps[i] = (char)((type[i] >= 'a' && type[i] <= 'z') ? type[i] - 32 : type[i]);
+    }
+    caps[i] = '\0';
+    bool bug = !strcmp(caps, "BUG"), feature = !strcmp(caps, "FEATURE");
+    lv_obj_t *l = theme_label(parent, caps, T_BODY, bug ? C_RED : feature ? C_BLUE_TEXT : C_TEXT2);
+    lv_obj_set_style_bg_color(l, C(bug ? C_RED_FILL : feature ? C_BLUE_FILL : C_CTX_GH_DOT_OFF), 0);
+    lv_obj_set_style_bg_opa(l, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(l, 6, 0);
+    lv_obj_set_style_pad_hor(l, 8, 0);
+    lv_obj_set_style_text_letter_space(l, 1, 0);
+}
+
+// "review - repo #n" in amber, or the issue's type badge and "repo #n" ("issue - repo #n" without a type).
+static void issue_meta(lv_obj_t *line, const void *ctx)
+{
+    const cs_issue_t *it = ctx;
+    char repo[CS_SHORT], buf[CS_SHORT + 32];
+    short_repo(it->repo, repo, sizeof(repo));
+    if (!strcmp(it->kind, "review_requested")) {
+        snprintf(buf, sizeof(buf), "review - %s #%d", repo, it->number);
+        theme_label(line, buf, T_BODY, C_AMBER);
+        return;
+    }
+    if (it->type[0]) {
+        issue_type_badge(line, it->type);
+        snprintf(buf, sizeof(buf), "%s #%d", repo, it->number);
+    } else {
+        snprintf(buf, sizeof(buf), "issue - %s #%d", repo, it->number);
+    }
+    theme_label(line, buf, T_BODY, C_MUTED);
+}
+
+// For you (screen set v2, was "Assigned to me"): review requests first (the cloud sorts them), then issues
+// with their type. The hero is the total with the reviews as its word ("5 - 1 review").
 screen_t screen_issues(lv_obj_t *parent, const cube_state_t *s, time_t now)
 {
     screen_t sc = ctx_base(parent);
-    theme_context_header(sc.root, "ASSIGNED TO ME");
+    theme_context_header(sc.root, "FOR YOU");
     if (!s->sources.github.ok && s->github.issue_count == 0) {
         unavailable(sc.root, CS_REASON_SOURCE_ERROR, "", "GitHub", s->sources.github.last_ok_at, now);
     } else if (s->github.issue_count == 0) {
         empty_state(sc.root, "Nothing for you", "Counts issues and review requests assigned to you",
             s->sources.github.last_ok_at, now);
     } else {
-        list_hero(sc.root, s->github.issue_count, "for you");
+        int reviews = 0;
+        for (int i = 0; i < s->github.issue_count; i++) {
+            reviews += !strcmp(s->github.issues[i].kind, "review_requested") ? 1 : 0;
+        }
+        char value[16], word[24];
+        snprintf(value, sizeof(value), s->github.issue_count >= CS_MAX_ITEMS ? "%d+" : "%d",
+            s->github.issue_count);
+        snprintf(word, sizeof(word), "%d review%s", reviews, reviews == 1 ? "" : "s");
+        theme_hero(
+            sc.root, value, C_TEXT, reviews > 0 ? word : "for you", reviews > 0 ? C_AMBER : C_MUTED, Y_HERO);
         int shown = 0;
         for (int i = 0; i < s->github.issue_count && i < WIDGET_LIST_ROWS; i++, shown++) {
             const cs_issue_t *it = &s->github.issues[i];
-            char repo[CS_SHORT], sub[128], ag[16];
-            short_repo(it->repo, repo, sizeof(repo));
-            age(it->updated_at, now, ag, sizeof(ag));
             bool review = !strcmp(it->kind, "review_requested");
-            snprintf(sub, sizeof(sub), "%s%s #%d%s%s", review ? "review - " : "", repo, it->number,
-                ag[0] ? " - " : "", ag);
-            widget_row_t r = {.title = it->title, .sub = sub, .is_new = it->is_new, .ticker = i == 0};
-            if (it->severity >= CS_SEV_HIGH) {
-                r.icon = LV_SYMBOL_WARNING;
-                r.icon_color = C_RED;
-            } else {
-                r.icon = LV_SYMBOL_FILE;
-                r.icon_color = review ? C_AMBER : C_MUTED;
+            widget_row_t r = {.title = it->title,
+                .is_new = it->is_new,
+                .meta = issue_meta,
+                .meta_ctx = it,
+                .ticker = i == 0};
+            if (review) {
+                r.icon = LV_SYMBOL_EYE_OPEN;
+                r.icon_color = C_AMBER;
             }
             widget_row(sc.root, Y_ROW1 + i * ROW_H, &r, NULL, NULL);
         }
