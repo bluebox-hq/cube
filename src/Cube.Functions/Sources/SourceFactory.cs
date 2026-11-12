@@ -5,6 +5,7 @@ using Azure;
 using Azure.Security.KeyVault.Secrets;
 using Cube.Core.Sources;
 using Cube.Functions.Infrastructure;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Cube.Functions.Sources;
@@ -14,7 +15,7 @@ namespace Cube.Functions.Sources;
 /// for the device at pairing wins; otherwise, for a cube paired by the install owner, the install-level
 /// one from <c>scripts/deploy.sh</c> is used. Other owners' cubes never see the install-level secrets.
 /// </summary>
-public sealed class SourceFactory(SecretClient secrets, IHttpClientFactory httpFactory, IOptions<SourcesOptions> sources, IOptions<GitHubOptions> gitHub, IOptions<OwnerOptions> owner)
+public sealed class SourceFactory(SecretClient secrets, IHttpClientFactory httpFactory, IOptions<SourcesOptions> sources, IOptions<GitHubOptions> gitHub, IOptions<OwnerOptions> owner, ILogger<BlueboxMcpSource> blueboxLog)
 {
     private GitHubAppAuth? gitHubAuth;
 
@@ -34,7 +35,7 @@ public sealed class SourceFactory(SecretClient secrets, IHttpClientFactory httpF
             http.DefaultRequestHeaders.Add("X-Workspace-Id", workspace);
         }
 
-        return new BlueboxMcpSource(new McpHttpClient(http));
+        return new BlueboxMcpSource(new McpHttpClient(http), blueboxLog);
     }
 
     public async Task<IGitHubSource> GitHubAsync(DeviceRecord device, CancellationToken ct)
