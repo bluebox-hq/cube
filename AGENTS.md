@@ -42,6 +42,7 @@ CI runs the same commands plus CodeQL. A PR is mergeable only when CI is green a
 ## Conventions
 
 - Conventional Commits; PR title = squash commit message.
+- Branches: `<type>/<short-kebab-name>`, type one of `feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `ci`. Branch from `main`; reach `main` only through a pull request.
 - C#: `dotnet format` clean, nullable enabled, no warnings.
 - Firmware: `clang-format` (file in `firmware/`), no business logic, no blocking calls in the LVGL task.
 - Docs: Markdown, one sentence per line is fine, no generated TOCs.
