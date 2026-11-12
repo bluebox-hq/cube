@@ -169,12 +169,21 @@ const screens = {
 
   prs(t) {
     const prs = t.github.prs;
-    const icon = (s) => ({ ready: CHECK(), running: SPIN, changes_requested: CROSS, draft: RING, review: CHECK(), conflict: CROSS })[s];
+    // Screen set v2: what GitHub shows, no status icon. Checks ✓ green / spinner amber / ✗ red, comments, repo #n.
+    const BUBBLE = '<svg width="16" height="15" viewBox="0 0 16 15" aria-hidden="true"><path d="M3 1.5h10a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H7l-3.5 3v-3H3a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+    const checksState = (p) => p.checksState ?? (p.status === 'running' ? 'running' : p.status === 'changes_requested' && p.checks && p.checks.n < p.checks.of ? 'failing' : 'passing');
+    const checks = (p) => {
+      if (!p.checks) return '';
+      const st = checksState(p);
+      const c = st === 'failing' ? 'var(--red)' : st === 'running' ? 'var(--amber)' : 'var(--green)';
+      return `<span style="color:${c}">${st === 'running' ? '<span class="spin" style="width:11px;height:11px"></span>' : st === 'failing' ? '✗' : '✓'} ${p.checks.n}/${p.checks.of}</span> `;
+    };
+    const meta = (p) => `${checks(p)}${p.comments ? `<span style="color:var(--muted)">${BUBBLE} ${p.comments}</span> ` : ''}${esc(p.repo.split('/')[1])} #${p.number}`;
     const right = (p) => p.status === 'ready' ? pill('ready', 'green') : p.status === 'review' ? pill('review', 'amber') : '';
     const sub = (p) => `${p.repo.split('/')[1]} #${p.number} · ${p.status === 'running' && p.checks ? `CI ${p.checks.n}/${p.checks.of}` : p.status === 'ready' && p.approvals ? `${p.approvals.n}/${p.approvals.of} · ${p.checks.n}/${p.checks.of}` : p.status.replace('_', ' ')}`;
     if (!prs.length) return repoHdr('PULL REQUESTS') + (t.sources.github.status === 'ok' ? emptyState('No open pull requests', 'Counts open pull requests in your repositories', t.sources.github.lastOkAt) : unavailable('source_error', t.sources.github.lastOkAt, 'GitHub')) + dots(GITHUB.length, 0);
     return repoHdr('PULL REQUESTS', `<span class="cnt">${prs.length}</span>`)
-      + `<div class="list">${prs.map((p, k) => row(icon(p.status), p.title, sub(p), right(p), { isNew: p.isNew, sel: k === state.sel, i: k, ticker: k === 0 })).join('')}</div>`
+      + `<div class="list">${prs.map((p, k) => row(null, p.title, sub(p), right(p), { isNew: p.isNew, sel: k === state.sel, i: k, ticker: k === 0, subHtml: meta(p) })).join('')}</div>`
       + foot(t.autoMergePaused ? '<span style="color:var(--amber)">auto-merge paused · stand the cube up</span>' : 'green → hold to merge') + dots(GITHUB.length, 0);
   },
 

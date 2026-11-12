@@ -645,6 +645,20 @@
               "checks": {
                 "$ref": "#/$defs/ratio"
               },
+              "checksState": {
+                "type": "string",
+                "enum": [
+                  "passing",
+                  "running",
+                  "failing"
+                ],
+                "description": "Check runs on the head commit: any failed, timed out or cancelled = `failing`; else any not completed = `running`; else `passing`. Absent when the commit has no check runs (ADR 0018)."
+              },
+              "comments": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Conversation comments plus review comments, as GitHub counts them on the pull request (ADR 0018)."
+              },
               "additions": {
                 "type": "integer",
                 "minimum": 0

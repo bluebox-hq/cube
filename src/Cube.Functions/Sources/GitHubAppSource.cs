@@ -19,6 +19,9 @@ public sealed class GitHubAppSource(GitHubClient client, string userLogin, IRead
                 var full = await client.PullRequest.Get(repo.Id, pr.Number);
                 var reviews = await client.PullRequest.Review.GetAll(repo.Id, pr.Number);
                 var checks = await client.Check.Run.GetAllForReference(repo.Id, full.Head.Sha);
+                // Octokit's PullRequest has `comments` (the conversation) but not `review_comments`; one page of
+                // review comments counts those (a PR with more than 100 shows 100).
+                var reviewComments = await client.PullRequest.ReviewComment.GetAll(repo.Id, pr.Number, new ApiOptions { PageSize = 100, PageCount = 1 });
                 var approvals = reviews.Where(r => r.State.Value == PullRequestReviewState.Approved).Select(r => r.User.Login).Distinct().Count();
                 var changesRequested = reviews.Any(r => r.State.Value == PullRequestReviewState.ChangesRequested);
                 var passed = checks.CheckRuns.Count(c => c.Conclusion?.Value is CheckConclusion.Success or CheckConclusion.Neutral or CheckConclusion.Skipped);
@@ -36,7 +39,9 @@ public sealed class GitHubAppSource(GitHubClient client, string userLogin, IRead
                     repo.FullName, pr.Number, pr.Title, status, full.Head.Sha,
                     approvals, Math.Max(1, approvals), passed, checks.TotalCount,
                     full.Additions, full.Deletions, full.ChangedFiles,
-                    Risk(full), blueboxLogins.Contains(pr.User.Login), pr.UpdatedAt));
+                    Risk(full), blueboxLogins.Contains(pr.User.Login), pr.UpdatedAt,
+                    ChecksState: checks.TotalCount == 0 ? null : failed ? GitHubChecksState.Failing : running ? GitHubChecksState.Running : GitHubChecksState.Passing,
+                    Comments: full.Comments + reviewComments.Count));
             }
         }
 

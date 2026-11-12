@@ -92,6 +92,8 @@ typedef struct {
     char risk[CS_SHORT];
     int approvals_n, approvals_of;
     int checks_n, checks_of;
+    char checks_state[CS_SHORT]; // passing | running | failing; "" = no check runs, or an older cloud
+    int comments; // conversation plus review comments
     int additions, deletions, files;
     bool by_bluebox;
     bool is_new;

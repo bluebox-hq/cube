@@ -251,6 +251,23 @@ public sealed class CubeProjectionTests
         Assert.Equal("Bug", issues[1].Type);
     }
 
+    public void Pull_requests_carry_their_checks_state_and_comment_count()
+    {
+        var running = Fixtures.Pr(4, GitHubPullRequestStatus.Running) with { ChecksState = GitHubChecksState.Running, Comments = 3 };
+        var noChecks = Fixtures.Pr(5, GitHubPullRequestStatus.Review);
+
+        var state = CubeProjection.Project(Fixtures.Inputs(github: SourceResult.Ok(Fixtures.GitHub(running, noChecks), Fixtures.Now)));
+        var json = CubeStateJson.Serialize(state);
+
+        var a = state.GitHub.Prs.Single(p => p.Number == 4);
+        var b = state.GitHub.Prs.Single(p => p.Number == 5);
+        Assert.Equal(ChecksState.Running, a.ChecksState);
+        Assert.Equal(3, a.Comments);
+        Assert.Null(b.ChecksState);
+        Assert.Equal(0, b.Comments);
+        Assert.Contains("\"checksState\":\"running\"", json, StringComparison.Ordinal);
+    }
+
     private static DynatraceServiceMetrics Svc(string name, double perInterval, double failures, double? p95, bool problem = false) =>
         new($"SERVICE-{name}", name, Enumerable.Repeat(perInterval, 12).ToList(), failures, p95, 5, problem);
 

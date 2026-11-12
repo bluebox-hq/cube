@@ -170,6 +170,8 @@
         "title": "Guard missing discountCode",
         "status": "ready",
         "sha": "a1f9c3e",
+        "checksState": "passing",
+        "comments": 3,
         "approvals": {
           "n": 2,
           "of": 2
@@ -192,6 +194,8 @@
         "title": "Bump express 4.21",
         "status": "running",
         "sha": "b2c4d6e",
+        "checksState": "running",
+        "comments": 1,
         "checks": {
           "n": 9,
           "of": 14
@@ -204,6 +208,8 @@
         "title": "Cache discount rules",
         "status": "changes_requested",
         "sha": "c3d5e7f",
+        "checksState": "failing",
+        "comments": 4,
         "updatedAt": "2026-11-04T09:00:00Z"
       },
       {
@@ -212,6 +218,7 @@
         "title": "Retry on 429 in cart",
         "status": "draft",
         "sha": "d4e6f80",
+        "comments": 2,
         "updatedAt": "2026-11-04T18:00:00Z"
       },
       {
@@ -220,6 +227,8 @@
         "title": "Renovate: lodash 4.17.21",
         "status": "review",
         "sha": "e5f7091",
+        "checksState": "passing",
+        "comments": 0,
         "updatedAt": "2026-11-03T08:00:00Z"
       }
     ],
