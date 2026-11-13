@@ -57,7 +57,7 @@ public sealed class GitHubAppSource(GitHubClient client, string userLogin, IRead
             var raw = await client.Connection.GetRaw(
                 new Uri($"repositories/{repo.Id}/issues", UriKind.Relative),
                 new Dictionary<string, string> { ["state"] = "open", ["assignee"] = userLogin, ["per_page"] = "20" });
-            result.AddRange(ParseIssues(raw.Body).Where(i => !i.IsPullRequest).Select(i => new GitHubIssue(
+            result.AddRange(ParseIssues(BodyBytes(raw.Body, raw.HttpResponse?.Body)).Where(i => !i.IsPullRequest).Select(i => new GitHubIssue(
                 repo.FullName, i.Number, i.Title, SeverityFromLabels(i.Labels), GitHubIssueKind.Assigned, blueboxLogins.Contains(i.UserLogin), i.UpdatedAt,
                 Type: IssueType(i.TypeName, i.Labels))));
 
@@ -186,6 +186,19 @@ public sealed class GitHubAppSource(GitHubClient client, string userLogin, IRead
         < 300 => GitHubRisk.Medium,
         _ => GitHubRisk.High,
     };
+
+    /// <summary>
+    /// The bytes of a <c>GetRaw</c> response. Octokit hands a body over as <c>byte[]</c> only for binary content
+    /// types; GitHub answers the issues list with <c>application/json</c>, which Octokit reads as a string and
+    /// <c>GetRaw</c> then reports as a null body. Without this, every assigned issue silently disappeared.
+    /// </summary>
+    public static byte[]? BodyBytes(byte[]? body, object? httpBody) =>
+        body ?? (httpBody switch
+        {
+            byte[] bytes => bytes,
+            string text => System.Text.Encoding.UTF8.GetBytes(text),
+            _ => null,
+        });
 
     /// <summary>An open issue as the REST API lists it, with only what the cube uses.</summary>
     public sealed record RestIssue(int Number, string Title, IReadOnlyList<string> Labels, string UserLogin, DateTimeOffset UpdatedAt, bool IsPullRequest, string? TypeName);

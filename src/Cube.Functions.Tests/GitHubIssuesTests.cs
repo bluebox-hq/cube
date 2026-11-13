@@ -40,6 +40,15 @@ public sealed class GitHubIssuesTests
         Assert.Empty(GitHubAppSource.ParseIssues(Encoding.UTF8.GetBytes("{\"message\":\"Not Found\"}")));
     }
 
+    [Fact]
+    public void A_json_body_that_Octokit_read_as_text_still_parses()
+    {
+        // What GitHub really sends: application/json, which Octokit keeps as a string, so GetRaw's Body is null.
+        var issues = GitHubAppSource.ParseIssues(GitHubAppSource.BodyBytes(null, Payload));
+
+        Assert.NotEmpty(issues);
+    }
+
     [Theory]
     [InlineData("Bug", new string[0], "Bug")]
     [InlineData("SRE investigation", new[] { "bug" }, "SRE investigation")]
