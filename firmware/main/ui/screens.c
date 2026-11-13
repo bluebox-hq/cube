@@ -996,12 +996,12 @@ static void issue_meta(lv_obj_t *line, const void *ctx)
     theme_label(line, buf, T_BODY, C_MUTED);
 }
 
-// For you (screen set v2, was "Assigned to me"): review requests first (the cloud sorts them), then issues
+// Issues (screen set v2, was "Assigned to me", header ISSUES since ADR 0024): review requests first (the cloud sorts them), then issues
 // with their type. The hero is the total with the reviews as its word ("5 - 1 review").
 screen_t screen_issues(lv_obj_t *parent, const cube_state_t *s, time_t now)
 {
     screen_t sc = ctx_base(parent);
-    theme_context_header(sc.root, "FOR YOU");
+    theme_context_header(sc.root, "ISSUES");
     if (!s->sources.github.ok && s->github.issue_count == 0) {
         unavailable(sc.root, CS_REASON_SOURCE_ERROR, "", "GitHub", s->sources.github.last_ok_at, now);
     } else if (s->github.issue_count == 0) {

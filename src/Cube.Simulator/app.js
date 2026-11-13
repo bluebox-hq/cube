@@ -211,14 +211,14 @@ const screens = {
   },
 
   issues(t) {
-    // FOR YOU (screen set v2): reviews first (the cloud sorts), then issues with their type badge (ADR 0020).
+    // ISSUES (screen set v2, header renamed by ADR 0024): reviews first (the cloud sorts), then issues with their type badge (ADR 0020).
     const is = t.github.issues;
     const reviews = is.filter((i) => i.kind === 'review_requested').length;
     const EYE = '<svg width="24" height="18" viewBox="0 0 24 18" aria-hidden="true"><path d="M2 9s4-7 10-7 10 7 10 7-4 7-10 7S2 9 2 9Z" fill="none" stroke="var(--amber)" stroke-width="2.2"/><circle cx="12" cy="9" r="3" fill="var(--amber)"/></svg>';
     const typeBadge = (ty) => { const c = ty.toUpperCase().slice(0, 10); const [fg, bg] = c === 'BUG' ? ['var(--red)', '#3A1820'] : c === 'FEATURE' ? ['#A9C2FF', '#172E6E'] : ['#C9CDD6', '#2E3038']; return `<span style="background:${bg};color:${fg};border-radius:5px;padding:0 6px;font-size:12px;font-weight:600;letter-spacing:.06em">${esc(c)}</span> `; };
     const meta = (i) => { const where = `${esc(i.repo.split('/')[1])} #${i.number}`; return i.kind === 'review_requested' ? `<span style="color:var(--amber)">review · ${where}</span>` : i.type ? `${typeBadge(i.type)}${where}` : `issue · ${where}`; };
-    if (!is.length) return repoHdr('FOR YOU') + (t.sources.github.status === 'ok' ? emptyState('Nothing for you', 'Counts issues and review requests assigned to you', t.sources.github.lastOkAt) : unavailable('source_error', t.sources.github.lastOkAt, 'GitHub')) + dots(GITHUB.length, 1);
-    return repoHdr('FOR YOU', `<span class="cnt">${is.length}</span>${reviews ? pill(`${reviews} review${reviews === 1 ? '' : 's'}`, 'amber') : ''}`)
+    if (!is.length) return repoHdr('ISSUES') + (t.sources.github.status === 'ok' ? emptyState('Nothing for you', 'Counts issues and review requests assigned to you', t.sources.github.lastOkAt) : unavailable('source_error', t.sources.github.lastOkAt, 'GitHub')) + dots(GITHUB.length, 1);
+    return repoHdr('ISSUES', `<span class="cnt">${is.length}</span>${reviews ? pill(`${reviews} review${reviews === 1 ? '' : 's'}`, 'amber') : ''}`)
       + `<div class="list">${is.map((i, k) => row(i.kind === 'review_requested' ? EYE : '', i.title, '', '', { isNew: i.isNew, sel: k === state.sel, i: k, ticker: k === 0, subHtml: meta(i) })).join('')}</div>`
       + foot('reply on GitHub') + dots(GITHUB.length, 1);
   },
