@@ -17,7 +17,7 @@ A desk cube that renders Bluebox and GitHub state pushed from Azure and sends ge
 | `infra/` | Bicep for IoT Hub, DPS, Functions, Key Vault, Storage |
 | `firmware/` | ESP-IDF + LVGL for the Waveshare board |
 | `hardware/` | Enclosure, dock, print profiles |
-| `docs/design` | UX and device design, exported from the design project |
+| `docs/design` | Design, exported from the design project: `system/` is the design system and screens, `briefs/` the engineering briefs |
 | `docs/adr` | Architecture decision records |
 
 ## Rules
@@ -27,7 +27,7 @@ A desk cube that renders Bluebox and GitHub state pushed from Azure and sends ge
 3. **Secrets stay in Azure.** The device holds Wi-Fi credentials and its own device identity and key only; it registers itself through the cloud (ADR 0014).
 4. **Tests go with the code.** `Cube.Core` is pure and fully unit-tested; Functions are tested with synthetic payloads in `src/Cube.Functions.Tests/payloads/`. Never commit real Bluebox or Dynatrace responses.
 5. **Data comes only from documented APIs** (ADR 0005). No undocumented Bluebox endpoints, no scraping.
-6. **Don't invent product behaviour.** Screen content, status names and colours come from `docs/design`. If the design doesn't cover something, ask.
+6. **Don't invent product behaviour.** Screen content, status names and colours come from the design system in `docs/design/system`. If the design doesn't cover something, ask.
 7. **English everywhere** — code, comments, docs, commits, UI strings.
 
 ## Build and test

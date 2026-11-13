@@ -19,7 +19,7 @@ All logic lives in Azure. The cube only renders the state it receives and report
 
 | Part | Where | Status |
 | --- | --- | --- |
-| Design (screens, device, wiring) | [`docs/design`](docs/design) | done |
+| Design system (screens, web panel, LEDs, enclosure top) | [`docs/design`](docs/design/README.md) | done |
 | Decisions | [`docs/adr`](docs/adr) | ongoing |
 | Architecture diagrams (cloud, firmware, hardware, CI/CD) | [`docs/architecture`](docs/architecture) | current |
 | User guide: pairing a cube, configuring it and its sources, updating the cloud | [`docs/user-guide.md`](docs/user-guide.md) | written |

@@ -12,7 +12,7 @@ Review in this order and stop at the first blocker.
 3. **Where the logic lives.** Business decisions in `firmware/` or `src/Cube.Simulator` block. They belong in `src/Cube.Core`.
 4. **Security.** Webhook signature checked before parsing? No token on the device path? Merge path requires the hold token? Secrets in `local.settings.json`, Bicep params or tests block.
 5. **Tests.** New behaviour in `Cube.Core` without a unit test blocks. Recorded webhook payloads for new event types belong in `src/Cube.Functions.Tests/payloads/`.
-6. **Design fidelity.** UI strings, statuses and colours must match `docs/design`. Point to the screen name when they do not.
+6. **Design fidelity.** UI strings, statuses and colours must match the design system in `docs/design/system`. Point to the screen name when they do not.
 7. **Everything else** (naming, structure, docs) is a suggestion, marked as such.
 
 Write findings as: file:line, what is wrong, why it matters, what to do. Say explicitly whether the PR is approved, needs changes, or you only left comments.
