@@ -1,68 +1,57 @@
 # Bill of materials
 
-Parts that are in the cube, parts that are owned but spare, parts still to buy, and ideas.
-Wiring is in [README.md](README.md).
+Everything for one cube in its current build: enclosure v4.2 with two side rings and the 9-LED top strip ([README.md](README.md)).
 
 **Claude never buys anything; the owner orders.**
-Agents write or update this list and say what is missing; the owner decides and buys.
+Agents keep this list up to date and say what is missing; the owner decides and buys.
 
-## In the cube (owned, in use)
+The last column is the owner's own cube: **have** is in hand, **buy** is still to order.
 
-| Part | Exact | Qty | Shop | Since |
+## Electronics
+
+| Part | Exact | Qty | Shop | Owner |
 | --- | --- | --- | --- | --- |
-| Board | Waveshare ESP32-S3-Touch-AMOLED-1.75 | 1 | Kamami | 2026-11-03 (ADR 0003) |
-| LED rings | WCMCU-2812B-8 (8 × WS2812B) | 3 wired (variant 2a); 2 in variant 2b | Botland / Allegro | 2026-10-30 |
-| Battery | Akyga Li-Pol 3500 mAh 1S, 68 × 55 × 6.7 mm, JST-BEC | 1 | Botland / Allegro | 2026-10-30 |
-| Rear USB-C socket | ZLUSB GNC-KAB1 panel socket, 2 leads 150 mm | 1 | — | 2026-11-06 |
-| Tact switches | TS12-050 (TYP-63) | 2 wired, unused (5 owned) | — | 2026-11-06 |
-| Heat-set inserts | M3 × 4, OD 5 | 7 needed (count what is left) | — | — |
-| Dupont wires | F-F and F-M, 10 and 20 cm | packs | Botland / Allegro | 2026-10-30 |
-| MX1.25 cable | came with the board order | 1 | Kamami | 2026-11-03 (use unclear) |
-| Filament | Fiberlogy Easy PLA Navy Blue; a clear filament (PLA or PETG, not confirmed); white PLA | spools | — | — |
+| Board | Waveshare ESP32-S3-Touch-AMOLED-1.75 (speaker included) | 1 | Kamami | have |
+| LED rings | WCMCU-2812B-8 (8 × WS2812B 5050) | 2 | Botland / Allegro | have |
+| LED strip | WS2812B, 144 LED/m, 5 V, 3 pads (+5V · DIN · GND), bare (IP20/IP30); 9 LEDs used, uncut | 1 m | Botland / Allegro | buy |
+| Battery | Akyga Li-Pol 3500 mAh 1S, 68 × 55 × 6.7 mm, JST-BEC | 1 | Botland / Allegro | have |
+| Battery adapter | MX1.25 (Micro JST 1.25 / PicoBlade) 2-pin cable plug with leads, about 15 cm | 1 (+1 spare) | Allegro, TME | buy |
+| Rear USB-C socket | ZLUSB GNC-KAB1 panel socket, 2 leads 150 mm | 1 | Allegro | have |
+| Dupont wires | F-F and F-M, 10 and 20 cm | 1 pack each | Botland / Allegro | have |
+| Heat shrink | set with 1.5, 2.5 and 4 mm | 1 set | Allegro | buy |
+| Solder with flux | — | — | any | check |
 
-Tools owned: soldering iron, multimeter, wire-wrap tool (useless on SMD pads).
+**Strip width.** The carrier channel in part C is 10.6 mm wide.
+A 10 mm strip fits as printed; most 144 LED/m strips are 12 mm and need the channel widened to ≥ 12.6 mm and C reprinted ([README.md, open questions](README.md#open-questions)).
 
-## Owned, spare (from the first XIAO design, 2026-10-30)
+## Fasteners
 
-| Part | Qty | Note |
-| --- | --- | --- |
-| Seeed XIAO ESP32-S3 + pin headers | 1 (maybe 2) | earmarked for other projects |
-| GC9A01 1.28" round display | 1 | superseded by the AMOLED |
-| LIS3DH accelerometer (Adafruit 2809) + Qwiic→Dupont cable | 1 | superseded by the QMI8658 |
-| WCMCU-2812B-8 ring | 1 (4 bought, 3 found) | the top ring becomes spare in variant 2b |
-| D4184 MOSFET modules | 2 | the dock that needed them was dropped |
-| HW-373 (TP4056) charger | 1 | **do not use**: the AXP2101 charges the cell |
-| 330 Ω resistor, 47 µF capacitor | — | unused |
-| Magnets | 8 | the magnetic bottom lid was dropped |
-| TS12-050 | 3 | spare |
+| Part | Exact | Qty | Use | Owner |
+| --- | --- | --- | --- | --- |
+| Heat-set inserts | brass M3 × 4, OD 5 | 7 | in A's bosses | check how many are left |
+| Screws | M3 × 8 button head, **ISO 7380**, hex 2 mm (not DIN 912) | 7 (+2) | A, B and C into the inserts | buy |
+| Screws | M2 × 5, DIN 912 A2 | 3 (+2) | board to its standoffs | buy |
 
-Not bought: pogo pins and dock parts (dock dropped 2026-11-06); ReSpeaker Lite was chosen on 2026-10-30 and superseded by the Waveshare board on 2026-11-03 (whether it was bought is unclear).
+## Filament
 
-## To buy for v4.2
+Bambu Lab A1 with AMS lite, 0.4 mm nozzle ([enclosure](../enclosure/README.md#print-settings)).
+Grams are solid bodies at 1.24 g/cm³ from the v4.2 print files (`docs/enclosure/v4.2-print.md`, PR #109); real use is lower for the bodies (infill) and higher overall (AMS purge, brim, the test coupon).
 
-List of 2026-11-09 (electronics handoff); nothing on it is confirmed bought.
+| Filament | Exact | For | Grams | Owner |
+| --- | --- | --- | --- | --- |
+| Navy | Fiberlogy Easy PLA Navy Blue | A, B, C, carrier, coupon | about 120 (+6 coupon) | have |
+| White | white PLA | diffusers, icon and word inlays | about 5 | have |
+| Clear | transparent PLA | the two "b" logos | about 5 | have |
 
-| # | Part | Exact | Qty | Why | Shop (suggested) | Status |
-| --- | --- | --- | --- | --- | --- | --- |
-| 1 | WS2812B strip | 144 LED/m, 5 V, 10 mm, 3 pads, IP30 (or IP65 with the sleeve removed) | 1 m (9 LEDs used) | top fields | Botland | the owner has a 4-wire strip; type not confirmed (WS2813?) |
-| 1-alt | WS2813 strip | 144 LED/m, 12 mm, 4 pads | 1 m | same | Botland | needs the carrier channel widened to ≥ 12.6 mm |
-| 2 | Molex PicoBlade 2P pigtail (MX1.25) | 15134-0201, 100 mm, 28 AWG, cut in half | 1 | battery adapter AD1 | RS, TME, Allegro | unknown |
-| 3 | Screws M3 × 8 button head | **ISO 7380**, hex 2 mm, head Ø 5.7 × 1.65 (not DIN 912) | 7 (+2) | parts A/B/C into the inserts | RS, Allegro | to check |
-| 4 | Screws M2 × 5 | DIN 912 A2, head Ø 3.8 × 2.0 | 3 (+2) | board to its standoffs | any | to check |
-| 5 | Heat shrink | 1.5 / 2.5 (+4) mm | 1 set | joints | Gotronik or any | to check |
-| 6 | Pin header 1 × 8 male 2.54 | straight | 1 | only if the header has no pins | any | only if needed |
-| 7 | Solder with flux | — | — | — | — | check |
+A 1 kg navy spool makes several cubes; any small spool of white and clear is enough.
 
-## Proposed, not decided
+## Tools
 
-Do not buy these without the owner's decision.
+Soldering iron, multimeter, side cutters, heat gun or lighter for the heat shrink, a paper clip for PWR and BOOT.
 
-| Part | Why | Waits for |
-| --- | --- | --- |
-| 40 mm full-range speaker, 4 Ω 3 W | louder, fuller voice | testing PR #69; an enclosure chamber and grille |
-| Clear PLA | if the clear filament is PETG (strings, bonds poorly to PLA) | the owner confirming the filament |
-| 1.51" transparent OLED (SSD1309) | an add-on display idea | a use case |
-| 330 Ω resistor, 100 µF / 6.3 V capacitor | only if the strip flickers | wiring variant 2b |
+## Not in the build
+
+Proposed only, do not buy without the owner's decision: a 40 mm full-range 4 Ω 3 W speaker (needs a chamber and grille in a reprinted enclosure); 330 Ω and 100 µF / 6.3 V only if the strip flickers.
 
 ## Running costs
 

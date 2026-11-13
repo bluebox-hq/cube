@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1160" height="720" viewBox="0 0 1160 720" font-family="Helvetica, Arial, sans-serif" font-size="14">
-  <title>Bluebox Cube: system overview (variant 2a, current build)</title>
+  <title>Bluebox Cube: system overview (enclosure v4.2)</title>
   <rect x="0" y="0" width="1160" height="720" fill="#ffffff"/>
   <defs>
     <marker id="arr" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto" markerUnits="userSpaceOnUse">
@@ -8,7 +8,7 @@
   </defs>
 
   <text x="24" y="36" font-size="22" font-weight="bold" fill="#111111">Bluebox Cube: system overview</text>
-  <text x="24" y="60" fill="#444444">Variant 2a (current build, 2026-11-11): three rings, rear USB-C panel socket, battery, speaker, two TS12 switches.</text>
+  <text x="24" y="60" fill="#444444">Enclosure v4.2: two side rings and a 9-LED top strip, rear USB-C panel socket, battery, speaker. No extra switches.</text>
 
   <!-- Board -->
   <rect x="380" y="100" width="340" height="420" rx="14" fill="#f2f5fb" stroke="#1f3a7a" stroke-width="2.5"/>
@@ -60,14 +60,6 @@
   <text x="140" y="340" text-anchor="middle" font-size="12">as supplied, ~1 W class</text>
   <line x1="240" y1="317" x2="380" y2="317" stroke="#555555" stroke-width="3"/>
 
-  <!-- Switches -->
-  <rect x="40" y="370" width="200" height="66" rx="8" fill="#f6efff" stroke="#6a2bb5" stroke-width="1.5"/>
-  <text x="140" y="393" text-anchor="middle" font-weight="bold" font-size="13">SW1, SW2  TS12 (PWR, BOOT)</text>
-  <text x="140" y="413" text-anchor="middle" font-size="12">purple insulated, white to GND</text>
-  <text x="140" y="429" text-anchor="middle" font-size="12">see switches.svg</text>
-  <line x1="240" y1="392" x2="380" y2="392" stroke="#8e44ec" stroke-width="3" stroke-dasharray="8 6"/>
-  <text x="250" y="384" font-size="12" fill="#6a2bb5">purple: not connected</text>
-
   <!-- Computer -->
   <rect x="40" y="450" width="200" height="50" rx="8" fill="#f4f4f4" stroke="#555555" stroke-width="1.5"/>
   <text x="140" y="480" text-anchor="middle">computer (flashing only)</text>
@@ -76,19 +68,19 @@
   <!-- USB-C panel socket -->
   <rect x="820" y="560" width="250" height="84" rx="8" fill="#fff0f0" stroke="#b00000" stroke-width="1.5"/>
   <text x="945" y="586" text-anchor="middle" font-weight="bold">J1  USB-C panel socket</text>
-  <text x="945" y="606" text-anchor="middle" font-size="12">ZLUSB GNC-KAB1, rear wall, power only</text>
+  <text x="945" y="606" text-anchor="middle" font-size="11">ZLUSB GNC-KAB1, back wall (C), power only</text>
   <text x="945" y="624" text-anchor="middle" font-size="12">2 leads, 150 mm, no CC resistors</text>
 
   <!-- LED chain block -->
   <rect x="820" y="230" width="250" height="230" rx="8" fill="#eefaf1" stroke="#1d7a3a" stroke-width="1.5"/>
   <text x="945" y="256" text-anchor="middle" font-weight="bold">LED chain (WS2812B)</text>
   <text x="945" y="278" text-anchor="middle" font-size="12">RL left ring 0–7</text>
-  <text x="945" y="296" text-anchor="middle" font-size="12">RT top ring 8–15</text>
-  <text x="945" y="314" text-anchor="middle" font-size="12">RR right ring 16–23</text>
-  <text x="945" y="336" text-anchor="middle" font-size="12">pads DI · 5V · GND · DO</text>
+  <text x="945" y="296" text-anchor="middle" font-size="12">RR right ring 8–15</text>
+  <text x="945" y="314" text-anchor="middle" font-size="12">ST top strip, 9 LEDs, 16–24</text>
+  <text x="945" y="336" text-anchor="middle" font-size="11">ring DI·5V·GND·DO · strip +5V·DIN·GND</text>
   <text x="945" y="356" text-anchor="middle" font-size="12">powered from 3V3, not VBUS</text>
   <text x="945" y="376" text-anchor="middle" font-size="12">see led-chains.svg</text>
-  <text x="945" y="430" text-anchor="middle" font-size="12">RR.GND: ground return of J1</text>
+  <text x="945" y="430" text-anchor="middle" font-size="12">RR → strip GND: ground return of J1</text>
 
   <!-- Header to LED chain -->
   <line x1="720" y1="305" x2="820" y2="305" stroke="#c9a000" stroke-width="3" marker-end="url(#arr)"/>
@@ -102,7 +94,7 @@
   <polyline points="820,600 800,600 800,465 720,465" fill="none" stroke="#d62020" stroke-width="3"/>
   <text x="726" y="486" font-size="12" fill="#d62020">J1 red + → VBUS</text>
   <polyline points="900,560 900,500 940,500 940,460" fill="none" stroke="#111111" stroke-width="3"/>
-  <text x="948" y="518" font-size="12" fill="#111111">J1 black − spliced at RR.GND</text>
+  <text x="948" y="518" font-size="12" fill="#111111">J1 black − spliced into the strip GND</text>
 
   <!-- Notes -->
   <rect x="24" y="560" width="750" height="140" rx="8" fill="#fffbe6" stroke="#c9a000" stroke-width="1.5"/>
@@ -110,5 +102,5 @@
   <text x="40" y="610" font-size="13" fill="#333333">Never plug J1 and the board's USB-C at the same time (one VBUS). Disconnect the battery before soldering.</text>
   <text x="40" y="632" font-size="13" fill="#333333">No series resistor, bulk capacitor or level shifter is fitted. Header order from the Waveshare drawing and silkscreen.</text>
   <text x="40" y="654" font-size="13" fill="#333333">The charge current from J1 returns through the ring GND chain: keep those GND wires short and thick.</text>
-  <text x="40" y="676" font-size="13" fill="#333333">Source: docs/hardware/README.md (netlist 2a). PWR and BOOT are not on the header.</text>
+  <text x="40" y="676" font-size="13" fill="#333333">Source: docs/hardware/README.md. PWR and BOOT are the board's own rim switches (paper clip through the bottom); they are not on the header.</text>
 </svg>

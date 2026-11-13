@@ -24,7 +24,7 @@ Review the diff (`git diff origin/main...HEAD -- firmware/`) against these rules
 4. **LVGL.** No blocking call and no display lock outside the LVGL task; other tasks post (`ui_voice_post` pattern). No new LVGL timers that run faster than needed.
 5. **Fonts.** Generated fonts are `lv_font_conv --no-compress`, with the command in the file header (`ui/font_clock_112.c`; an RLE font rendered as garbage on the device, `c702861`). Only the glyphs needed.
 6. **NVS.** Keys ≤ 15 characters, unique within the namespace, listed in `firmware/README.md` or the panel docs.
-7. **LEDs.** Brightness cap 30 % default; chain layout only in `hw/leds.c` and Kconfig (ADR 0010, ADR 0011). The owner's cube is still wired with three rings (`docs/hardware/README.md`, variant 2a) while the default on `main` is `CUBE_LED_TOP_RING=n`: flag any change that assumes either without saying so.
+7. **LEDs.** Brightness cap 30 % default; chain layout only in `hw/leds.c` and Kconfig (ADR 0010, ADR 0011). The cube is wired as two rings and the top strip (`docs/hardware/README.md`), matching the default `CUBE_LED_TOP_RING=n`: flag any change that assumes another chain without saying so.
 8. **Kconfig / sdkconfig.** New options in `main/Kconfig.projbuild`; `sdkconfig.defaults` changes explained in a comment.
 9. **Format and build.** Run `clang-format --dry-run -Werror $(git ls-files 'firmware/**/*.c' 'firmware/**/*.h')`. If ESP-IDF is installed, `cd firmware && sh tools/seed-kconfig.sh && idf.py build merge-bin`; report the app size against the 6 MB OTA slot.
 10. **Managed components.** Versions in `main/idf_component.yml`; no vendored copies; a new component is a new dependency → owner must approve.
