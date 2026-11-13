@@ -18,7 +18,7 @@ The firmware tokens in [`firmware/main/ui/theme.h`](../../../firmware/main/ui/th
 | Context | Background | Edge ring | Accent | Screens |
 | --- | --- | --- | --- | --- |
 | Bluebox (observability) | `#000020` navy | `#0033C8` | `#2E7BFF` / `#73A8FF` | Environment (default), Findings, Investigations |
-| Repo (GitHub) | `#000000` black | `#4A4D57` | `#C9CDD6` | Pull requests, For you |
+| Repo (GitHub) | `#000000` black | `#4A4D57` | `#C9CDD6` | Pull requests, Issues |
 | Coding agents | `#1C0C03` dark orange | `#E8692A` | `#E8692A`, amber `#F5C451` for "needs you" | Sessions waiting, working, done |
 | Sleep | `#000000` | none | rainbow digits, grey shimmer | Sleep clock |
 
@@ -28,7 +28,7 @@ The 6 px ring at the edge carries the context, so black GitHub never looks like 
 ![Bluebox: Findings](screens/Findings.png)
 ![Bluebox: Investigations](screens/Main.png)
 ![Repo: Pull requests](screens/GitHub.png)
-![Repo: For you](screens/GitHubIssues.png)
+![Repo: Issues](screens/GitHubIssues.png)
 ![Coding agents](screens/ClaudeDeep.png)
 
 ## Colour tokens (`theme.h`)
@@ -76,7 +76,7 @@ Every screen says its context in words, not only in colour.
 | Context | Tag (y 20) | Screen labels (y 54) |
 | --- | --- | --- |
 | Bluebox | `BLUEBOX`, `#73A8FF` | ENVIRONMENT, FINDINGS, INVESTIGATIONS |
-| Repo | `REPO`, `#C9CDD6` | PULL REQUESTS, FOR YOU |
+| Repo | `REPO`, `#C9CDD6` | PULL REQUESTS, ISSUES |
 | Coding agents | none: one screen, its name is the header | CODING AGENTS, ring orange |
 
 - Tag: `T_BODY` (24 px) Bold, 4 px tracking, context accent, at y 20 (new `Y_CONTEXT`).
@@ -113,7 +113,7 @@ One rule for every screen that shows how old its data is (Environment always, th
 
 - **Pull requests:** no status icon. The meta line is what GitHub shows: checks `✓ 4/4` (green when all pass, amber spinner and `2/4` while running, red `✗ 3/4` when one fails), a speech bubble with the comment count (hidden at 0), then `repo #n`. Drawn icons, no GitHub logos.
 - **Findings:** title, then a category badge and the age, then the entity. Badge: 24 px SemiBold caps, 1 px tracking, 30 px tall, radius 6. AVAILABILITY red (`C_RED` on `C_RED_FILL`), ERROR amber (`C_AMBER` on `C_AMBER_FILL`), SLOWDOWN, RESOURCE, CUSTOM neutral (`C_TEXT2` on `C_LINE`). Any other category shows as CUSTOM; none, no badge.
-- **For you:** review requests first, eye icon, amber meta `review · repo #n`. Issues after them, with their type as a badge: BUG red, FEATURE blue (`C_BLUE_TEXT` on `C_BLUE_FILL`), TASK and custom types neutral (caps, cut at 10 characters). No type: no badge, meta `issue · repo #n`, never a "?". The hero is the total with the reviews as its word ("5 · 1 review"); it does not split by type.
+- **Issues** (header `ISSUES`, ADR 0024; was FOR YOU): review requests first, eye icon, amber meta `review · repo #n`. Issues after them, with their type as a badge: BUG red, FEATURE blue (`C_BLUE_TEXT` on `C_BLUE_FILL`), TASK and custom types neutral (caps, cut at 10 characters). No type: no badge, meta `issue · repo #n`, never a "?". The hero is the total with the reviews as its word ("5 · 1 review"); it does not split by type.
 
 ### Environment: top 3 services
 
@@ -184,7 +184,7 @@ The owner wants the sleeping cube to say "pick me up, something arrived". Two va
 | `Main` | Bluebox: investigations, first title in the ticker |
 | `Carousel` | Findings in the carousel, with the countdown arc |
 | `GitHub` | Repo: pull requests with checks and comments (tap, then hold to merge) |
-| `GitHubIssues` | Repo: for you, reviews first, issue type badges (replaces "Assigned to me: bugs and tasks") |
+| `GitHubIssues` | Repo: issues, reviews first, issue type badges (replaces "Assigned to me: bugs and tasks") |
 | `Ticker` | Static frames of the ticker: start, middle, seam |
 | `Badges` | Finding categories and issue types |
 | `Empty` | Empty and unavailable states |
