@@ -15,12 +15,16 @@ The decision to treat each version as a versioned artefact: ADR [0017](../adr/00
 | v3 / v3.1 | 2026-11-08 | CAD, no knife edges, 0.4 mm chamfers, slim ring rails, third ring under a round top window, buttons dropped | CAD model, not in the repository |
 | v4 | 2026-11-09 | three parts with hidden M3 screws; lid with a clear "neural network" decor | CAD model, not in the repository |
 | v4.1 | 2026-11-09 | **A** front + left, **B** bottom + right, **C** top + back as one L piece sliding on from the back; 7 inserts, 7 screws | draft PR #19 (`v41_build.py`) |
-| **v4.2** | 2026-11-10 | cockpit top: three dead-front LED fields, tub + carrier for a 9-LED strip, icon + word inlays | **not in the repository** |
+| **v4.2** | 2026-11-10 | cockpit top: three dead-front LED fields, tub + carrier for a 9-LED strip, icon + word inlays | print files (STL + 3MF) in [`hardware/print/v4.2`](../../hardware/print/v4.2), see [v4.2 print files](v4.2-print.md) |
 
-**Gap:** v4.2, the version being printed now, is not in the repository: no build script, no exports, no notes besides this page and the inlay SVGs in [`docs/design/system/enclosure`](../design/system/enclosure).
-Getting it in is an open owner decision.
+The print files of v4.2, the version being printed now, are in the repository: [v4.2 print files](v4.2-print.md) (files, orientation, print notes, renders, checksums).
+**Gap:** the model itself is not: no build script and no CAD model, only the exports, this page and the inlay SVGs in [`docs/design/system/enclosure`](../design/system/enclosure).
+Getting the model in is an open owner decision.
 
 ## Parts of v4.2
+
+Print files, orientation table, renders and a geometry check: [v4.2 print files](v4.2-print.md).
+
 
 | Part | Body | Colour | Volume (cm³) | Print orientation |
 | --- | --- | --- | --- | --- |
@@ -103,14 +107,14 @@ A 3MF per part with one body per colour does the same in one file; colours are s
 
 | What | Where |
 | --- | --- |
-| Exports of 2026-11-10 | on the owner's machine, folder `bluebox-print-v42/final/`: 11 STL, 5 3MF and a `README.txt` with orientation and filament per file; screenshots in `bluebox-print-v42/screens/` |
+| Exports of 2026-11-10 | [`hardware/print/v4.2`](../../hardware/print/v4.2): 11 STL and 5 3MF; orientation, filament per file and print notes on [v4.2 print files](v4.2-print.md), which replaces the export's `README.txt`. Originals in the owner's export folder `bluebox-print-v42/final/`, screenshots in `bluebox-print-v42/screens/` |
 | Earlier exports | folder `bluebox-print-v42/` (superseded by `final/`) |
 | Inlay SVGs and the top layout | [`docs/design/system/enclosure`](../design/system/enclosure) |
 
 
 ## Open
 
-- Put v4.2 into the repository (script or build log, exports, notes) and decide on draft PR #19.
+- Put the v4.2 model into the repository (script or build log; the exports and notes are in [`hardware/print/v4.2`](../../hardware/print/v4.2)) and decide on draft PR #19.
 - Reprint A, B and the carrier one per plate (start with B); check that C's inlays read well and that white does not bleed into the windows (the Bluebox icon is only 0.17 mm inside the keep-out; move it 0.5 mm forward if it bleeds).
 - Side logo walls as separate slide-in panels (5 parts), so a rebrand reprints only two panels — asked 2026-11-10.
 - Per-LED lamps (3 per field): probably dropped in favour of alternating colours.
