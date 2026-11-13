@@ -996,8 +996,9 @@ static void issue_meta(lv_obj_t *line, const void *ctx)
     theme_label(line, buf, T_BODY, C_MUTED);
 }
 
-// Issues (screen set v2, was "Assigned to me", header ISSUES since ADR 0024): review requests first (the cloud sorts them), then issues
-// with their type. The hero is the total with the reviews as its word ("5 - 1 review").
+// Issues (screen set v2, was "Assigned to me", header ISSUES since ADR 0024): review requests first (the
+// cloud sorts them), then issues with their type. The hero is the total with the reviews as its word ("5 - 1
+// review").
 screen_t screen_issues(lv_obj_t *parent, const cube_state_t *s, time_t now)
 {
     screen_t sc = ctx_base(parent);
