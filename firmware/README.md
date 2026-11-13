@@ -89,7 +89,7 @@ The name is set under **Your name** on the setup page or in the web panel (**Set
 
 ## Navigation
 
-Swipe left/right within a context, up/down between Bluebox, GitHub and coding agents (ADR 0007; shown only while the twin has agent sessions), any swipe leaves a detail screen. Tap an investigation for its report (`get_report` → `report`), tap a PR for the merge screen; on a ready PR, hold 1.5 s (`issue_hold_token` → `hold_token` → `hold_merge` → `merge_result`). Cube on its side pauses auto-merge (reported property) and dims the UI.
+Swipe left/right within a context, up/down between Bluebox, GitHub and coding agents (ADR 0007; shown only while the twin has agent sessions), any swipe leaves a detail screen. Tap an investigation for its report (`get_report` → `report`), tap a PR for the merge screen; on a ready PR, hold 1.5 s (`issue_hold_token` → `hold_token` → `hold_merge` → `merge_result`). Cube on its side pauses auto-merge (reported property) and dims the UI. Reported properties go out on connect and when orientation or rotation changes; a screen change alone is reported at most every 5 minutes, because each twin patch counts against the hub's daily message quota.
 
 ## LEDs
 

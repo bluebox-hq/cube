@@ -14,6 +14,7 @@
 #include "esp_log.h"
 #include "esp_mac.h"
 #include "esp_system.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
 #include "freertos/queue.h"
@@ -368,9 +369,22 @@ static void send_simple(const char *type)
     send_event(o);
 }
 
-static void report_properties(void)
+// A twin patch counts against the hub's daily message quota (8 000 on the free tier), and the carousel
+// changes screen every few seconds. So a screen change alone is reported at most this often; anything
+// else in the report (orientation, rotation, a new connection) still goes out at once.
+#define SCREEN_REPORT_MIN_S 300
+static char s_reported[256]; // the last report sent on this connection
+static int64_t s_reported_at; // esp_timer time of it
+static bool s_screen_unreported;
+
+// `now` = false: only the screen changed, so the report may wait (EV_TICK sends it later).
+static void report_properties(bool now)
 {
     if (s_demo) {
+        return;
+    }
+    if (!now && s_reported[0] && esp_timer_get_time() - s_reported_at < SCREEN_REPORT_MIN_S * 1000000LL) {
+        s_screen_unreported = true;
         return;
     }
     cJSON *o = cJSON_CreateObject();
@@ -384,7 +398,12 @@ static void report_properties(void)
     char *json = cJSON_PrintUnformatted(o);
     cJSON_Delete(o);
     if (json) {
-        iothub_report(json);
+        // The hub already has an identical report: nothing to send.
+        if (strcmp(json, s_reported) != 0 && iothub_report(json)) {
+            strlcpy(s_reported, json, sizeof(s_reported));
+            s_reported_at = esp_timer_get_time();
+        }
+        s_screen_unreported = false;
         cJSON_free(json);
     }
 }
@@ -734,7 +753,8 @@ static void handle(const ev_t *ev)
             s_offline_s = 0;
             ui_set_offline(false);
             ui_boot_step(UI_BOOT_SIGNALS);
-            report_properties();
+            s_reported[0] = '\0'; // a new connection always reports
+            report_properties(true);
         } else if (!s_have_state && s_wifi_up) {
             ui_boot_problem(UI_BOOT_CLOUD, "Azure isn't answering yet - trying again"); // MQTT reconnects
         }
@@ -866,7 +886,7 @@ static void handle(const ev_t *ev)
         break;
     case EV_SCREEN:
         if (s_hub_up) {
-            report_properties();
+            report_properties(false);
         }
         break;
     case EV_SLEEP:
@@ -909,7 +929,7 @@ static void handle(const ev_t *ev)
             cJSON_AddStringToObject(o, "type", "orientation");
             cJSON_AddStringToObject(o, "orientation", motion_orientation_name(ev->motion.orientation));
             send_event(o);
-            report_properties();
+            report_properties(true);
             ui_set_paused(ev->motion.orientation == MOTION_SIDE, ready_pr_count());
             if (ev->motion.orientation == MOTION_SIDE) {
                 leds_all(CS_LED_AMBER, CS_PAT_BREATHE);
@@ -969,6 +989,9 @@ static void handle(const ev_t *ev)
         }
         break;
     case EV_TICK:
+        if (s_screen_unreported && s_hub_up) {
+            report_properties(false);
+        }
         if (s_screen_try && --s_screen_try_s <= 0) {
             s_screen_try = 0; // nobody moved the slider for a minute
             apply_screen_brightness();
