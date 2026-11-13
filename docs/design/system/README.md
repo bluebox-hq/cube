@@ -4,7 +4,7 @@ The cube's look since the "colour is the context" redesign, kept in the repo so 
 The design project (Claude Design) stays the place to change designs; re-export here after a change.
 The firmware tokens in [`firmware/main/ui/theme.h`](../../../firmware/main/ui/theme.h) are the implementation and win where they differ.
 
-**Screen set v2** (2026-11-12, after the owner lived with the cube) is designed here but not built yet: Bluebox is Environment → Findings → Investigations, every screen names its context, long titles scroll, PR rows show checks and comments, findings and issues carry badges. The firmware on `main` still has Pickup, Routines and History. What each element needs from the cloud and the contract: [`../briefs/screens-v2-engineering.md`](../briefs/screens-v2-engineering.md).
+**Screen set v2** (2026-11-12, after the owner lived with the cube) is designed here and built in the firmware (issues #83–#89): Bluebox is Environment → Findings → Investigations, every screen names its context, long titles scroll, PR rows show checks and comments, findings and issues carry badges. What each element needs from the cloud and the contract: [`../briefs/screens-v2-engineering.md`](../briefs/screens-v2-engineering.md).
 
 | Folder | What |
 | --- | --- |

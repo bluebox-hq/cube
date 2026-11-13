@@ -239,7 +239,7 @@ grep "bbcube-functions-$v.zip" SHA256SUMS | sha256sum -c -   # shasum -a 256 -c 
 az functionapp deployment source config-zip -g <rg> -n <functions-name> --src "bbcube-functions-$v.zip"
 ```
 
-Without `gh`, download the two files from the release page. Infrastructure changes still need `scripts/deploy.sh` (or the `az deployment group create` line below); the release notes say when a release needs one.
+Without `gh`, download the two files from the release page. The same procedure step by step, with verification and what to do when it fails, is in the [user guide](user-guide.md#updating-the-cloud-to-a-new-release-with-the-azure-cli). Infrastructure changes still need `scripts/deploy.sh` (or the `az deployment group create` line below); the release notes say when a release needs one.
 
 Or build and deploy the code yourself (either way):
 
@@ -264,7 +264,11 @@ az iot hub show -n <hub-name> --query properties.eventHubEndpoints.events.path -
 
 Your user needs Key Vault Secrets User, IoT Hub Data Contributor and (if you replace `UseDevelopmentStorage=true` with `AzureWebJobsStorage__accountName=<storage-name>`) Storage Blob Data Owner + Table Data Contributor; otherwise run Azurite. The local and cloud `DeviceEvents` both read the `$Default` consumer group — stop the cloud app (`az functionapp stop`) while debugging locally. `PairingClaim` has no Easy Auth locally; send `X-MS-CLIENT-PRINCIPAL: <base64 of {"claims":[{"typ":"oid","val":"<your-oid>"},{"typ":"tid","val":"<tenant-id>"}]}>`.
 
-## 7. DPS enrollment for the first cube
+## 7. DPS enrollment for the first cube (manual path only)
+
+**Most cubes skip steps 7 and 8.** The normal path is self-registration (ADR [0014](adr/0014-self-registration-without-dps.md)): the cube makes its own device key, registers through the Functions, and gets its IoT Hub identity when the owner approves it on the pairing page.
+The user guide walks through it: [Pairing a cube](user-guide.md#pairing-a-cube).
+Use the DPS enrollment below and the walkthrough in step 8 only for the manual `pair/start` path, which needs a function key.
 
 The hub is linked by Bicep (step 4). One individual enrollment, symmetric key, registration id = device id (`firmware/main/net/dps.c` falls back to the registration id when DPS returns no `deviceId`; set both anyway):
 
