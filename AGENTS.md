@@ -17,7 +17,7 @@ A desk cube that renders Bluebox and GitHub state pushed from Azure and sends ge
 | `infra/` | Bicep for IoT Hub, DPS, Functions, Key Vault, Storage |
 | `firmware/` | ESP-IDF + LVGL for the Waveshare board |
 | `hardware/` | Enclosure, dock, print profiles |
-| `docs/design` | Design, exported from the design project: `system/` is the design system and screens, `briefs/` the engineering briefs, `archive/` the superseded first design |
+| `docs/design` | Design, exported from the design project: `system/` is the design system and screens, `briefs/` the engineering briefs |
 | `docs/adr` | Architecture decision records |
 
 ## Rules

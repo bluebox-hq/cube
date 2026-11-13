@@ -13,7 +13,6 @@ The firmware tokens in [`firmware/main/ui/theme.h`](../../firmware/main/ui/theme
 | [`system/enclosure/`](system/enclosure) | Top panel inlays of enclosure v4.2 (OBSERVE / REPO / CODING), print-checked SVGs |
 | [`briefs/`](briefs) | Engineering briefs: what a design needs from the cloud, the contract and the firmware. [Screen set v2](briefs/screens-v2-engineering.md) |
 | [`src/logo.py`](src/logo.py) | Geometry of the Bluebox mark; the source for `firmware/main/ui/logo.c` and `hardware/export.py` |
-| [`archive/`](archive/README.md) | The first design (before "colour is the context"): kept for history, do not build against it |
 
 Related pages:
 
