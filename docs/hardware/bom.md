@@ -11,10 +11,9 @@ Agents write or update this list and say what is missing; the owner decides and 
 | Part | Exact | Qty | Shop | Since |
 | --- | --- | --- | --- | --- |
 | Board | Waveshare ESP32-S3-Touch-AMOLED-1.75 | 1 | Kamami | 2026-11-03 (ADR 0003) |
-| LED rings | WCMCU-2812B-8 (8 × WS2812B) | 3 wired (variant 2a); 2 in variant 2b | Botland / Allegro | 2026-10-30 |
+| LED rings | WCMCU-2812B-8 (8 × WS2812B) | 2 wired (left, right) | Botland / Allegro | 2026-10-30 |
 | Battery | Akyga Li-Pol 3500 mAh 1S, 68 × 55 × 6.7 mm, JST-BEC | 1 | Botland / Allegro | 2026-10-30 |
 | Rear USB-C socket | ZLUSB GNC-KAB1 panel socket, 2 leads 150 mm | 1 | — | 2026-11-06 |
-| Tact switches | TS12-050 (TYP-63) | 2 wired, unused (5 owned) | — | 2026-11-06 |
 | Heat-set inserts | M3 × 4, OD 5 | 7 needed (count what is left) | — | — |
 | Dupont wires | F-F and F-M, 10 and 20 cm | packs | Botland / Allegro | 2026-10-30 |
 | MX1.25 cable | came with the board order | 1 | Kamami | 2026-11-03 (use unclear) |
@@ -29,12 +28,12 @@ Tools owned: soldering iron, multimeter, wire-wrap tool (useless on SMD pads).
 | Seeed XIAO ESP32-S3 + pin headers | 1 (maybe 2) | earmarked for other projects |
 | GC9A01 1.28" round display | 1 | superseded by the AMOLED |
 | LIS3DH accelerometer (Adafruit 2809) + Qwiic→Dupont cable | 1 | superseded by the QMI8658 |
-| WCMCU-2812B-8 ring | 1 (4 bought, 3 found) | the top ring becomes spare in variant 2b |
+| WCMCU-2812B-8 ring | 2 (4 bought) | the top ring of the old builds is spare |
 | D4184 MOSFET modules | 2 | the dock that needed them was dropped |
 | HW-373 (TP4056) charger | 1 | **do not use**: the AXP2101 charges the cell |
 | 330 Ω resistor, 47 µF capacitor | — | unused |
 | Magnets | 8 | the magnetic bottom lid was dropped |
-| TS12-050 | 3 | spare |
+| TS12-050 | 5 | spare; the cube has no extra switches |
 
 Not bought: pogo pins and dock parts (dock dropped 2026-11-06); ReSpeaker Lite was chosen on 2026-10-30 and superseded by the Waveshare board on 2026-11-03 (whether it was bought is unclear).
 
@@ -62,7 +61,7 @@ Do not buy these without the owner's decision.
 | 40 mm full-range speaker, 4 Ω 3 W | louder, fuller voice | testing PR #69; an enclosure chamber and grille |
 | Clear PLA | if the clear filament is PETG (strings, bonds poorly to PLA) | the owner confirming the filament |
 | 1.51" transparent OLED (SSD1309) | an add-on display idea | a use case |
-| 330 Ω resistor, 100 µF / 6.3 V capacitor | only if the strip flickers | wiring variant 2b |
+| 330 Ω resistor, 100 µF / 6.3 V capacitor | only if the strip flickers | the strip being soldered |
 
 ## Running costs
 
