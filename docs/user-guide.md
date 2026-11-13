@@ -3,6 +3,12 @@
 For someone who runs a cube and its cloud, not someone who changes the code.
 Setting the cloud up for the first time is in [deploy.md](deploy.md); this guide covers what you do afterwards.
 
+| Chapter | Status |
+| --- | --- |
+| Pairing a cube | to be written; until then [deploy.md, step 8](deploy.md#8-pairing-walkthrough) |
+| Configuring the cube and its sources | to be written; until then [deploy.md](deploy.md) |
+| [Updating the cloud to a new release](#updating-the-cloud-to-a-new-release-with-the-azure-cli) | written |
+
 ## Updating the cloud to a new release with the Azure CLI
 
 Every [GitHub release](https://github.com/pawel-siwek/bluebox-cube/releases) carries `bbcube-functions-vX.Y.Z.zip`: the Functions built from the same commit as that release's firmware.

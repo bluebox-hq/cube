@@ -22,6 +22,7 @@ All logic lives in Azure. The cube only renders the state it receives and report
 | Design (screens, device, wiring) | [`docs/design`](docs/design) | done |
 | Decisions | [`docs/adr`](docs/adr) | ongoing |
 | Architecture diagrams (cloud, firmware, hardware, CI/CD) | [`docs/architecture`](docs/architecture) | current |
+| User guide: running a cube and its cloud (updates today; pairing and configuration to come) | [`docs/user-guide.md`](docs/user-guide.md) | started |
 | Docs index: hardware, enclosure, history, agents | [`docs`](docs/README.md) | current |
 | State contract (cloud ↔ cube) | `contracts/` | v1 |
 | Cloud: Functions, infra (Bicep) | `src/`, `infra/` | built, not deployed |
