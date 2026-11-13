@@ -1,27 +1,24 @@
 # Design
 
-The source of truth is the design project (Claude Design, private). Exports here are what agents and contributors build against.
+What the cube, its web panel and its enclosure look like, and where each part of that lives.
+The design project (Claude Design, private) is where designs change; after a change, re-export into this folder.
+The firmware tokens in [`firmware/main/ui/theme.h`](../../firmware/main/ui/theme.h) are the implementation and win where they differ from the exports.
 
-**Current design system** (contexts by colour, all screens, web panel, sleep clock, enclosure top): [`system/`](system/README.md). The files below are the earlier v2 exports.
-
-| File | What |
+| Path | What |
 | --- | --- |
-| `screens-v2.png` | All cube screens at 466×466: boot, Bluebox carousel, GitHub, global states, first boot (Wi-Fi → pairing → optional Dynatrace) |
-| `flow.png` | Navigation map and gestures |
-| `wiring.png` | Electrical connections: header, LED rings, battery, dock |
-| `dock.png` | Pogo-pin dock: top view and section |
-| `device.png` | Enclosure views: isometric and face roles |
+| [`system/`](system/README.md) | **The design system** ("colour is the context"): contexts, colour and type tokens, list layout, header, ticker, freshness, rows, motion and burn-in, content rules, sleep clock, web panel, enclosure top, LED language, print graphics. Screen set v2 is designed there and built in the firmware (issues #83–#89). |
+| [`system/screens/`](system/screens) | Every artboard rendered to PNG |
+| [`system/src/`](system/src) | The design project's artboards (`*.dc.html`) and `canvas.json` |
+| [`system/firmware/`](system/firmware) | Screens rendered from the real LVGL code: sleep clock, start-up |
+| [`system/enclosure/`](system/enclosure) | Top panel inlays of enclosure v4.2 (OBSERVE / REPO / CODING), print-checked SVGs |
+| [`briefs/`](briefs) | Engineering briefs: what a design needs from the cloud, the contract and the firmware. [Screen set v2](briefs/screens-v2-engineering.md) |
+| [`src/logo.py`](src/logo.py) | Geometry of the Bluebox mark; the source for `firmware/main/ui/logo.c` and `hardware/export.py` |
+| [`archive/`](archive/README.md) | The first design (before "colour is the context"): kept for history, do not build against it |
 
-## Style
+Related pages:
 
-Matches the Bluebox app: background `#000020`, text `#EEF0F5`, muted `#8B90A0`, brand blues `#0052FF / #2E7BFF / #73A8FF / #0033C8`. Inter for UI, JetBrains Mono for the wordmark, IDs, versions and code. Pills with a 1 px border in the text colour: Resolved green, Investigating blue, HIGH / WARN amber, errors red. The same colours drive the LED windows.
+- Wiring, pins and schematics: [`docs/hardware`](../hardware/README.md).
+- Enclosure versions and print files: [`docs/enclosure`](../enclosure/README.md).
+- Data each screen shows and where it comes from: [`contracts/`](../../contracts) and [`docs/architecture`](../architecture/README.md).
 
-## Interaction
-
-- Swipe ← → moves within a context, ↑ ↓ switches Bluebox ↔ GitHub, swipe from the left edge goes back.
-- Tap a row for detail; hold 1.5 s is the only action that changes the world (merge).
-- Lift to wake, put down to sleep; cube on its side pauses auto-merge.
-- Voice: "Read aloud" plays the report, hold "Reply" to speak.
-- Sections backed by Bluebox or Dynatrace have an `unavailable` state (see `contracts/`); Routines shows it until Bluebox exposes routines.
-
-Changing anything above is a design change: update the design project first, re-export, then implement.
+Changing what the cube shows is a design change: update the design project first, re-export into `system/`, then implement (AGENTS.md rule 6).

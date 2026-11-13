@@ -136,4 +136,4 @@ Parts named "C" or a "carrier" do not appear in the repository on any branch rea
 - [`hardware/SPEC.md`](../../hardware/SPEC.md), [`docs/HANDOFF.md`](../HANDOFF.md), [`firmware/README.md`](../../firmware/README.md) (LEDs, Not yet)
 - [`firmware/main/hw/leds.c`](../../firmware/main/hw/leds.c), [`firmware/main/Kconfig.projbuild`](../../firmware/main/Kconfig.projbuild)
 - ADRs [0003](../adr/0003-waveshare-esp32-s3-touch-amoled-1.75.md), [0010](../adr/0010-top-led-fields.md)
-- [`docs/design`](../design/README.md) for the device and wiring drawings
+- [`docs/hardware`](../hardware/README.md) for wiring and schematics; [`docs/design/system`](../design/system/README.md) for the enclosure top and LED language

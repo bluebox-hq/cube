@@ -7,8 +7,8 @@
 | [hardware/](hardware/README.md) | Electronics: board, pins, wiring netlists, schematics, power; [bill of materials](hardware/bom.md) |
 | [enclosure/](enclosure/README.md) | Printed enclosure: versions, parts, colours, print settings |
 | [enclosure/v4.2-print.md](enclosure/v4.2-print.md) | Enclosure v4.2 print files: STL + 3MF, orientation on the bed, print notes, renders, checksums |
+| [design/](design/README.md) | Design: entry point to the design system, engineering briefs and the archived first design |
 | [design/system/](design/system/README.md) | Current design system: contexts, tokens, screens, web panel, LED language, print graphics |
-| [design/](design/README.md) | Earlier v2 design exports (historical) |
 | [history/](history/README.md) | Timeline and discovery logs: firmware, cloud and web, enclosure |
 | [agents/](agents/README.md) | Agents we worked with, failure patterns, guard agents |
 | [migration-to-claude-code.md](migration-to-claude-code.md) | Continuing the work in Claude Code: context, environment, rules, open items |
