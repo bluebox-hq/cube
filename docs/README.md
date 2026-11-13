@@ -6,6 +6,7 @@
 | [architecture/](architecture/README.md) | Diagrams drawn from the code: cloud, firmware, hardware, CI/CD |
 | [hardware/](hardware/README.md) | Electronics: board, pins, wiring netlists, schematics, power; [bill of materials](hardware/bom.md) |
 | [enclosure/](enclosure/README.md) | Printed enclosure: versions, parts, colours, print settings |
+| [enclosure/v4.2-print.md](enclosure/v4.2-print.md) | Enclosure v4.2 print files: STL + 3MF, orientation on the bed, print notes, renders, checksums |
 | [design/system/](design/system/README.md) | Current design system: contexts, tokens, screens, web panel, LED language, print graphics |
 | [design/](design/README.md) | Earlier v2 design exports (historical) |
 | [history/](history/README.md) | Timeline and discovery logs: firmware, cloud and web, enclosure |
