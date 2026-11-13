@@ -7,7 +7,7 @@ Anything the diagrams could not confirm in code is marked **(not verified)**.
 | Page | What it shows |
 | --- | --- |
 | this page | deployment picture, system context, Azure containers, trust boundaries |
-| [cloud.md](cloud.md) | components inside the Functions app, and five sequence diagrams: GitHub webhook, pairing, voice, firmware update, Claude Code hook |
+| [cloud.md](cloud.md) | components inside the Functions app, every cache in the cloud and on the cube, and five sequence diagrams: GitHub webhook, pairing, voice, firmware update, Claude Code hook |
 | [firmware.md](firmware.md) | FreeRTOS tasks, event flow, UI and voice state machines, internal RAM versus PSRAM |
 | [hardware.md](hardware.md) | board, LED chain, power, enclosure parts |
 | [ci-cd.md](ci-cd.md) | workflows, self-hosted runners on Azure Container Apps, release to OTA |
