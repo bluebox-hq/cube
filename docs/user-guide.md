@@ -102,6 +102,12 @@ Anyone else can add Dynatrace for one cube only through the claim API from a lap
 - The cube, within a few seconds: the start-up checklist again ("Connected to Azure", "Catching up on your signals", "Got your signals"), then "All caught up. Let's build." and the live screens.
 - The screens fill in from the first refresh; the cloud polls every minute after that.
 
+| Reaching Azure | All caught up |
+| --- | --- |
+| ![Start-up checklist while the cube reaches the control plane in Azure](design/system/firmware/boot-2-azure.png) | ![Start-up checklist done: "All caught up. Let's build."](design/system/firmware/boot-5-final.png) |
+
+The pictures are rendered from the firmware; your cube greets you by your name and shows your Wi-Fi.
+
 Below the pairing form, the same page has **Connect Claude Code** for the coding agents context; see [Configuring the cube and its sources](#configuring-the-cube-and-its-sources).
 The cube's web panel links back to this page: **Status → Connection → Pairing page → Open the cloud pairing page**.
 
@@ -177,10 +183,18 @@ Later visits open on **Cube panel** ("Sign in to this cube"): **Password**, then
 A sign-in lasts 12 hours; **Sign out** ends it.
 After five wrong passwords the panel refuses for a minute ("too many attempts - wait a minute").
 
+![The web panel's sign-in page](design/system/screens/PanelSignIn.png)
+
 ### What you should see
 
 At the top: the screen the cube shows now, **Device**, **Firmware** and **Up**, and a chip per source, **Bluebox**, **GitHub** and **Coding agents**, each `ok`, `error`, `not connected` or `no data yet`.
 Below, four tabs: **Status**, **Logs**, **Lights** and **Settings**.
+
+| On a computer | On a phone |
+| --- | --- |
+| ![The web panel's Status tab](design/system/screens/PanelStatus.png) | ![The web panel on a phone](design/system/screens/PanelPhone.png) |
+
+The panel pictures come from the design project; labels follow the firmware where they differ, and the **Lights** tab is newer than the drawings.
 
 ### Status
 
@@ -194,6 +208,8 @@ Read-only.
 The cube's log, live, newest at the bottom, with `I` info, `W` warning and `E` error lines.
 **Pause** / **Resume** stops the view, **Copy** copies it, **Clear view** empties the view (not the cube's log).
 Copy the log when you report a problem.
+
+![The web panel's live log](design/system/screens/PanelLogs.png)
 
 ### Lights
 
@@ -210,6 +226,8 @@ The cloud decides which state the LEDs show; the panel only changes how a state 
 
 The cards **Screen**, **Carousel and sleep**, **Voice** and **Network** are one form: change what you need, then tap **Save** at the bottom of **Network**.
 The panel says "Saved.", "Nothing changed." or, after a Wi-Fi or cloud change, "Saved. The cube restarts; reload this page in a minute."
+
+![The web panel's Settings tab](design/system/screens/PanelSettings.png)
 
 | Card | Setting | Choices | What it does |
 | --- | --- | --- | --- |
@@ -265,6 +283,12 @@ The context is shown only while there are sessions.
 - **Merging** (ADR 0004). Tap a pull request for its merge screen. On a ready pull request it says "Hold 1.5 s to merge": hold the screen until it merges. Lifting cancels. Putting the cube on its side pauses auto-merge ("Auto-merge paused", the REPO field amber) until you stand it up.
 - **Talking** (ADR 0008, ADR 0009). With **Talk when picked up** on, pick the cube up: it chimes and shows "Listening" with "Put down to stop"; speak, it answers and listens again until you put it down. Or hold the screen for 0.4 s anywhere except the merge screen, speak and let go. The microphone is on only while "Listening" shows.
 - **Sleep.** After **Sleep after quiet** the cube shows the sleep clock; touching or picking it up wakes it.
+
+![How you move between contexts and screens](design/system/screens/Swipe.png)
+
+| Bluebox: Environment | Repo: pull requests | Coding agents | Sleep clock |
+| --- | --- | --- | --- |
+| ![Environment screen](design/system/screens/Environment.png) | ![Pull requests screen](design/system/screens/GitHub.png) | ![Coding agents screen](design/system/screens/ClaudeDeep.png) | ![Sleep clock](design/system/firmware/sleep-clock.png) |
 
 ### If something is off
 
