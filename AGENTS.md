@@ -24,7 +24,7 @@ A desk cube that renders Bluebox and GitHub state pushed from Azure and sends ge
 
 1. **Contract first.** Any new screen or field starts in `contracts/`, then the simulator, then the firmware.
 2. **Nothing on the device decides.** If you find yourself putting business logic in `firmware/`, stop and move it to `src/Cube.Core`.
-3. **Secrets stay in Azure.** The device holds Wi-Fi credentials and its own DPS key only.
+3. **Secrets stay in Azure.** The device holds Wi-Fi credentials and its own device identity and key only; it registers itself through the cloud (ADR 0014).
 4. **Tests go with the code.** `Cube.Core` is pure and fully unit-tested; Functions are tested with synthetic payloads in `src/Cube.Functions.Tests/payloads/`. Never commit real Bluebox or Dynatrace responses.
 5. **Data comes only from documented APIs** (ADR 0005). No undocumented Bluebox endpoints, no scraping.
 6. **Don't invent product behaviour.** Screen content, status names and colours come from `docs/design`. If the design doesn't cover something, ask.

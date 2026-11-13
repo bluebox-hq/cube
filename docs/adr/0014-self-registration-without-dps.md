@@ -1,6 +1,6 @@
 # 14. Cubes self-register in IoT Hub; DPS only on the manual path
 
-Date: 2026-11-12 · Status: proposed
+Date: 2026-11-12 · Status: accepted (by the owner, 2026-11-13)
 
 ## Context
 
@@ -21,7 +21,7 @@ Supersedes the "DPS identity" clause of ADR 0002; the rest of ADR 0002 stands.
 
 - Device routes (firmware, voice) authenticate with the same device key hash.
 - A factory reset creates a new identity; the cloud recovers soft-deleted Key Vault secrets (PR #31).
-- `AGENTS.md` rule 3 should say "its own device identity and key"; that wording change waits for the owner.
+- `AGENTS.md` rule 3 says "its own device identity and key" (changed when the owner accepted this ADR, 2026-11-13).
 - Whether DPS is removed later is a separate decision.
 
 ## Evidence
