@@ -21,13 +21,15 @@ flowchart TB
 
     subgraph refresh["Refresh (one cube)"]
         poll["Poll per source<br/>failure keeps last good read"]
-        cache["LastGoodCache<br/>in memory, per instance"]
+        cache["LastGoodCache<br/>in memory, per instance<br/>sources, inputs, Copilot, reports"]
+        brief["Briefing<br/>VoiceBriefing.Build"]
     end
 
     subgraph sources["Sources via SourceFactory"]
         bbs["BlueboxMcpSource<br/>McpHttpClient"]
         ghs["GitHubAppSource<br/>GitHubAppAuth, Octokit"]
         dts["DynatraceGrailSource<br/>GrailQueryClient"]
+        tcache["Telemetry cache<br/>in memory, 15 min<br/>per environment + token"]
         ags["AgentStore<br/>table agents"]
         cop["Copilot work<br/>GitHubAppSource.ListCopilotWorkAsync"]
     end
@@ -42,6 +44,7 @@ flowchart TB
     store["DeviceStore<br/>table cube"]
     kv["Key Vault"]
     hub["IoT Hub<br/>desired.cube"]
+    bstore["BriefingStore<br/>table briefings, row per cube"]
 
     timer --> poll
     webhook --> poll
@@ -56,6 +59,8 @@ flowchart TB
     proj --> tw
     tw -- "GetTwin + UpdateTwin with ETag" --> hub
     tw --> store
+    dts -- "log scans" --> tcache
+    cache -- "Inputs + reports" --> brief --> bstore
 ```
 
 Notes:
@@ -63,7 +68,7 @@ Notes:
 - The Bluebox read is `list_investigations` over 30 days plus `list_services`; GitHub is open pull requests, issues for the owner and a 30-day history; Dynatrace only when the cube or the install owner has a credential ([`Refresh.cs`](../../src/Cube.Functions/Functions/Refresh.cs)).
 - Copilot work is re-read at once on a webhook, on its own interval on the timer (`GitHub__CopilotPollInterval`, 5 min by default per [`contracts/sources.md`](../../contracts/sources.md)), and never on a hook event.
 - The twin hash prefix `twin-v2:` changes whenever the way the patch is written changes, so every twin is rewritten once after such a deployment. `agents` is sent as `null` when absent and the leftover `ValueKind` is always nulled, because twin patches merge ([`TwinWriter.cs`](../../src/Cube.Functions/Infrastructure/TwinWriter.cs)).
-- `LastGoodCache` is in memory: a fresh instance shows a source as failed until it answers once.
+- `LastGoodCache` is in memory: a fresh instance shows a source as failed until it answers once. Every cache, its key, lifetime and fallback: [Caches](#caches).
 
 ## Components: what the cube calls
 
@@ -115,6 +120,46 @@ flowchart LR
 ```
 
 Merging from the cube is not in a sequence below; it follows ADR [0004](../adr/0004-merge-requires-a-physical-hold.md): `issue_hold_token` → `hold_token` (30 s), a 1.5 s hold, `hold_merge` with the displayed head SHA → `merge_result`, all as D2C events and C2D messages ([`DeviceEvents.cs`](../../src/Cube.Functions/Functions/DeviceEvents.cs)).
+
+## Caches
+
+Every cache on `main`, in the cloud and on the cube, as of 2026-11-13.
+No distributed cache (Redis or similar) exists: what is not in a table lives in the memory of one Functions instance.
+The Flex Consumption app scales out to at most 40 instances (`infra/main.bicep`), so an in-memory cache is per instance: a cold or new instance starts empty, and two instances can hold different copies.
+
+### In the cloud
+
+| What | Where | Key | Lifetime and invalidation | Why | Stale or missing |
+| --- | --- | --- | --- | --- | --- |
+| Last good read of every source: Bluebox, GitHub, Dynatrace, Claude Code, Copilot ([`LastGoodCache.cs`](../../src/Cube.Functions/Functions/LastGoodCache.cs)) | memory, field of the `Refresh` singleton | device id, source name and the pairing: owner id, owner login, GitHub installation id, Bluebox workspace id | overwritten by every successful read (an older read never replaces a newer one); no expiry; a new pairing uses a new key, so the old owner's data is never served | a failed or slow source must not blank the cube (`contracts/sources.md`: "last good state kept with its timestamp") | a failed read projects the kept value as `source_error` with its `lastOkAt`; with nothing kept (fresh instance) the source shows as failed until it answers once |
+| Last projection inputs (`"inputs"` in the same cache) | memory, `LastGoodCache` | as above | replaced by every full refresh | a Claude Code hook reprojects within a second without reading Bluebox, GitHub or Dynatrace (ADR [0007](../adr/0007-coding-agents-on-the-cube.md)) | none on this instance: the hook falls back to a full refresh |
+| Copilot work (`"copilot-result"`) | memory, `LastGoodCache` | as above | re-read on a GitHub webhook; on the timer only after `GitHub__CopilotPollInterval` (5 min); never on a hook | two GitHub calls per repository on every refresh would be too many | a reused result keeps its status, so a failed read stays `error` until a real read succeeds; a hook with nothing kept reports Copilot as failed until the next timer or webhook |
+| Bluebox investigation reports (`"report:<id>"`) | memory, `LastGoodCache` | as above plus the investigation id | read again when the listed investigation's `updatedAt` is newer than when the report was read, or after 15 min (`ReportTtl` in [`Refresh.cs`](../../src/Cube.Functions/Functions/Refresh.cs)); hook reprojections use the cache only | one `get_investigation` per open investigation every minute is slow and loads Bluebox; a slow report (10 s deadline) delays the briefing, never the twin | a failed read keeps the last report; none kept: the briefing has no report for that investigation |
+| Voice briefing ([`BriefingStore.cs`](../../src/Cube.Functions/Infrastructure/BriefingStore.cs), ADR [0011](../adr/0011-voice-briefing.md)) | Table storage, table `briefings`, one row per cube | partition `briefing`, row = device id; the row carries the pairing it was built for | overwritten by every refresh (every minute); unused when older than `Voice__BriefingMaxAge` (10 min) or built for an earlier pairing | the voice endpoint may run on another instance than `Refresh`, so the text must be in storage; reading it is faster than rebuilding it | the answer is built from the twin instead (`VoiceContext`), without reports; the log says "answering from the twin" |
+| Dynatrace telemetry (log scans) ([`DynatraceGrailSource.cs`](../../src/Cube.Functions/Sources/DynatraceGrailSource.cs)) | memory, static, shared by all cubes on the instance | environment host plus the first 16 hex characters of the SHA-256 of the token ([`SourceFactory.cs`](../../src/Cube.Functions/Sources/SourceFactory.cs)): a rotated token never reads another's entry | 15 min (`TelemetryInterval`), started by a failure too; concurrent refreshes wait for the read in flight | log queries are billed by data scanned (up to 1 GB per query); worst case one pair of scans per instance per 15 min | during the interval the last good value is served; a failed read with no earlier value fails without a new scan until the interval ends, and Refresh then falls back to the last good Dynatrace read |
+| GitHub release list ([`FirmwareCatalog.cs`](../../src/Cube.Functions/Firmware/FirmwareCatalog.cs)) | memory, `FirmwareCatalog` singleton | one list per instance | `Firmware__CacheFor` (5 min) | every cube asks for updates; GitHub API rate limits | a new release reaches cubes up to 5 min late; a failed read is not cached and the next check tries again |
+| `SHA256SUMS` per asset | memory, `FirmwareCatalog` | GitHub asset id (a re-uploaded asset gets a new id) | life of the instance | the sums of a published asset do not change | read again on a new instance |
+| GitHub App installation tokens ([`GitHubAppAuth.cs`](../../src/Cube.Functions/Sources/GitHubAppAuth.cs)) | memory, held by the `SourceFactory` singleton | installation id | renewed when less than 5 min of the token's life remain (GitHub tokens live 1 h) | one token request per GitHub call would double the calls | a fresh instance asks GitHub for a token on first use |
+| Conversation turns ([`ConversationMemory.cs`](../../src/Cube.Functions/Voice/ConversationMemory.cs), ADR [0009](../adr/0009-conversation-on-pickup.md)) | memory, singleton | device id and `X-Cube-Conversation` | 6 turns, forgotten 3 min after the last turn, 64 conversations per instance (least recently used goes first); never stored or logged | follow-up questions ("and the other one?") | a question answered by another instance is answered on its own |
+| Last twin written (`LastTwinHash` on the device row) ([`TwinWriter.cs`](../../src/Cube.Functions/Infrastructure/TwinWriter.cs)) | Table storage, table of `DeviceStore` | device id | replaced on every twin write; the `twin-v2:` prefix changes when the patch format changes, which rewrites every twin once | IoT Hub F1 counts every patch; an unchanged state is not sent | a missing or different hash only costs one extra patch |
+
+Not caches, but kept state with a lifetime: Claude Code sessions in table `agents` (dropped 24 h after the last event, see sequence (e)), pairing codes (10 min).
+
+Gaps seen while writing this (not verified as problems): `LastGoodCache` and the telemetry locks are never pruned, so keys of closed investigations and old pairings stay until the instance stops; `contracts/sources.md` still says GitHub is re-read every 15 min to heal missed webhooks, while the timer re-reads every minute.
+
+### On the cube
+
+| What | Where | Lifetime | Stale or missing |
+| --- | --- | --- | --- |
+| The current state (`desired.cube`) | RAM (`s_state` in [`main.c`](../../firmware/main/main.c)) | replaced by every twin patch; the full twin is fetched once per MQTT connection ([`net/iothub.c`](../../firmware/main/net/iothub.c)) | offline overlay over the last state with its time (see [firmware.md](firmware.md)); nothing is kept across a reboot, so a cube that boots offline waits for the cloud |
+| The IoT Hub host name | NVS key `hub` ([`app_config.c`](../../firmware/main/app_config.c)) | written after self-registration or DPS; cleared when a new identity is set | empty: the cube registers again before it connects |
+
+The cube's own web pages send `Cache-Control: no-store`, as do the firmware image responses of the cloud.
+
+### In flight
+
+No open pull request adds a cache (searched 2026-11-13: open PRs, recent branches and issues).
+PR #106 (not merged; ADR 0023 is added in that PR) stores the last prompt and answer of a Claude Code session on its row in table `agents` and copies them into the voice briefing; ADR 0023 says "no cache service". When it merges, the briefing row above also carries that text.
 
 ## Sequences
 
