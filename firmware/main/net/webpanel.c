@@ -922,6 +922,9 @@ esp_err_t webpanel_start(webpanel_status_fn status_fn)
     cfg.stack_size = 8192; // PBKDF2 and cJSON
     cfg.max_uri_handlers = 18 + WEBPANEL_EXTRA_ROUTES;
     cfg.lru_purge_enable = true;
+    // A browser keeps up to 6 connections alive. Cap the panel below that so it can never take the
+    // sockets the cloud calls need (CONFIG_LWIP_MAX_SOCKETS); the oldest connection is purged instead.
+    cfg.max_open_sockets = 5;
     esp_err_t err = httpd_start(&s_httpd, &cfg);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "server not started: %s", esp_err_to_name(err));

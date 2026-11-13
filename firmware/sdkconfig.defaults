@@ -46,6 +46,10 @@ CONFIG_ESP_WIFI_DYNAMIC_TX_BUFFER_NUM=24
 CONFIG_LWIP_TCP_SND_BUF_DEFAULT=32768
 CONFIG_LWIP_TCP_WND_DEFAULT=32768
 CONFIG_LWIP_SNTP_UPDATE_DELAY=3600000
+# Sockets: the web panel's server keeps 3 for itself plus one per browser connection, MQTT holds one,
+# and a voice question, an update check or the hello call each need one more. The default of 10 was
+# used up by an open panel tab, and the voice request then failed with "Failed to create socket".
+CONFIG_LWIP_MAX_SOCKETS=16
 
 # LVGL 9
 CONFIG_LV_COLOR_DEPTH_16=y
