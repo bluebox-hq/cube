@@ -25,6 +25,9 @@ public static partial class VoiceBriefing
     /// <summary>Budget of all reports together; the state gets the rest of <see cref="MaxChars"/>.</summary>
     public const int MaxReportsChars = 4000;
 
+    /// <summary>Budget of the Claude Code session context (ADR 0023); the state gets what is left.</summary>
+    public const int MaxAgentContextChars = 2400;
+
     /// <summary>Each report section (summary, impact, root cause, recommendation) is cut to this.</summary>
     public const int MaxSectionChars = 350;
 
@@ -62,8 +65,9 @@ public static partial class VoiceBriefing
         var header = string.Create(CultureInfo.InvariantCulture, $"Facts as of {local:yyyy-MM-dd HH:mm}; every age below is relative to that time.\n");
         var reportText = Reports(ReportsWanted(inputs), reports, inputs.Now);
         // Titles and names reach the state part too, so it is redacted like the reports.
-        var facts = CutAtLine(Redact(VoiceContext.Facts(state, inputs.Now, zone)), MaxChars - header.Length - reportText.Length, StateCutNote);
-        var briefing = header + facts + reportText;
+        var agentText = AgentContext(state, inputs.Agents, inputs.Now);
+        var facts = CutAtLine(Redact(VoiceContext.Facts(state, inputs.Now, zone)), MaxChars - header.Length - reportText.Length - agentText.Length, StateCutNote);
+        var briefing = header + facts + agentText + reportText;
         return briefing.Length <= MaxChars ? briefing : briefing[..MaxChars];
     }
 
@@ -111,6 +115,51 @@ public static partial class VoiceBriefing
         text = KnownToken().Replace(text, Redacted);
         text = Assignment().Replace(text, m => $"{m.Groups["name"].Value}{m.Groups["sep"].Value} {Redacted}");
         return LongRun().Replace(text, m => m.Value.Any(char.IsAsciiDigit) && m.Value.Any(char.IsAsciiLetter) ? Redacted : m.Value);
+    }
+
+    /// <summary>
+    /// What the Claude Code sessions on the cube are about (ADR 0023): per session the owner's last request and
+    /// Claude's last answer, as the hook sent them (already shortened and redacted). Same sessions and order as the
+    /// cube shows. Empty when no session carries any.
+    /// </summary>
+    private static string AgentContext(CubeState state, AgentInputs? agents, DateTimeOffset asOf)
+    {
+        if (agents is null || state.Agents is not Section<Agents>.Available { Value: var shown })
+        {
+            return string.Empty;
+        }
+
+        var text = new StringBuilder("What the Claude Code sessions are about (the owner's words and Claude's, shortened):\n");
+        var header = text.Length;
+        foreach (var session in shown.Sessions.Where(s => s.Source == AgentSource.ClaudeCode))
+        {
+            if (agents.ClaudeCode.FirstOrDefault(c => c.Id == session.Id) is not { } stored || (stored.Prompt is null && stored.Answer is null))
+            {
+                continue;
+            }
+
+            var one = new StringBuilder();
+            var title = session.Title is { } t ? $" \"{Clean(t)}\"" : string.Empty;
+            one.Append(CultureInfo.InvariantCulture, $"- {Clean(session.Project)}{title}, last activity {Ago(session.UpdatedAt, asOf)}:\n");
+            if (stored.Prompt is { } prompt)
+            {
+                one.Append(CultureInfo.InvariantCulture, $"  Owner asked: {Excerpt(prompt, ClaudeCodeEvents.MaxPrompt)}\n");
+            }
+
+            if (stored.Answer is { } answer)
+            {
+                one.Append(CultureInfo.InvariantCulture, $"  Claude's last answer: {Excerpt(answer, ClaudeCodeEvents.MaxAnswer)}\n");
+            }
+
+            if (text.Length + one.Length > MaxAgentContextChars)
+            {
+                break;
+            }
+
+            text.Append(one);
+        }
+
+        return text.Length == header ? string.Empty : text.ToString();
     }
 
     private static bool IsOpen(BlueboxInvestigation i) =>
@@ -216,11 +265,11 @@ public static partial class VoiceBriefing
         return (end >= 0 ? text[..(end + 1)] : string.Empty) + (max >= note.Length ? note : string.Empty);
     }
 
-    [GeneratedRegex(@"(?:\bgh[pousr]_|\bgithub_pat_|\bcubecc_|\bdt0[a-z][0-9]{2}\.|\bsk-|\bxox[abpors]-|\bAKIA)[A-Za-z0-9._\-]{8,}")]
+    [GeneratedRegex(@"(?:\bgh[pousr]_|\bgithub_pat_|\bcubecc_|\bdt0[a-z][0-9]{2}\.|\bsk-|\bxox[abpors]-|\bAKIA)[A-Za-z0-9._\-]{8,}|\beyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]*|-----BEGIN [A-Z ]*PRIVATE KEY-----")]
     private static partial Regex KnownToken();
 
     // "Bearer <value>", or a credential name followed by ":" or "=" and a value; "the token expired" stays.
-    [GeneratedRegex(@"(?:(?<name>\bbearer)(?<sep>)\s+|(?<name>\b(?:token|password|passwd|secret|api[_-]?key|access[_-]?key))(?<sep>\s*[:=])\s*)[^\s,;]{6,}", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?:(?<name>\bbearer)(?<sep>)\s+|(?<name>\b(?:token|password|passwd|secret|api[_-]?key|access[_-]?key|account[_-]?key|shared[_-]?access[_-]?key))(?<sep>\s*[:=])\s*)[^\s,;]{6,}", RegexOptions.IgnoreCase)]
     private static partial Regex Assignment();
 
     // No "/": "owner/repository" names may be long; base64 with slashes still splits into long runs.

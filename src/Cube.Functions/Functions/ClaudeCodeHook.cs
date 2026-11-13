@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Cube.Core.Projection;
 using Cube.Core.State;
+using Cube.Core.Voice;
 using Cube.Functions.Infrastructure;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -12,13 +13,15 @@ namespace Cube.Functions.Functions;
 /// <summary>
 /// Claude Code hook events (ADR 0007), sent by docs/hooks/cube-hook.sh or .ps1. Authenticated with the owner's
 /// hook token (not App Service authentication; this route is excluded from it). Accepts only the fields the
-/// script sends, so a hook that forwards Claude Code's whole payload (prompts, commands) is refused, not stored.
+/// script sends, so a hook that forwards Claude Code's whole payload (commands, tool input) is refused, not stored.
+/// With the owner's opt-in the script also sends a title, the last prompt and the last answer (ADR 0023); they are
+/// shortened and redacted here and kept only for the voice briefing.
 /// </summary>
 public sealed class ClaudeCodeHook(AgentStore agents, DeviceStore devices, Refresh refresh, ILogger<ClaudeCodeHook> log)
 {
-    public const int MaxBody = 2048;
+    public const int MaxBody = 8192;
 
-    private static readonly HashSet<string> Fields = ["event", "session", "project", "tool", "notification", "kind", "at"];
+    private static readonly HashSet<string> Fields = ["event", "session", "project", "tool", "notification", "kind", "at", "title", "prompt", "answer"];
 
     [Function(nameof(ClaudeCodeHook))]
     public async Task<IActionResult> Run([HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = "agents/claude-code/events")] HttpRequest request, CancellationToken ct)
@@ -89,7 +92,8 @@ public sealed class ClaudeCodeHook(AgentStore agents, DeviceStore devices, Refre
 
     /// <summary>
     /// The body the hook script sends: <c>{"event","session","project","tool"?,"notification"?,"kind"?,"at"?}</c>,
-    /// strings only (<c>at</c>: milliseconds since the epoch when the hook fired, for ordering). Any other field is an error.
+    /// plus <c>"title"?,"prompt"?,"answer"?</c> (ADR 0023), strings only (<c>at</c>: milliseconds since the epoch when
+    /// the hook fired, for ordering). Any other field is an error.
     /// </summary>
     public static (HookRequest? Request, string? Error) Parse(string body)
     {
@@ -152,7 +156,10 @@ public sealed class ClaudeCodeHook(AgentStore agents, DeviceStore devices, Refre
                 name,
                 ClaudeCodeEvents.Clean(values.GetValueOrDefault("tool")),
                 ClaudeCodeEvents.Clean(values.GetValueOrDefault("notification")),
-                ClaudeCodeEvents.Clean(values.GetValueOrDefault("kind"))), at), null);
+                ClaudeCodeEvents.Clean(values.GetValueOrDefault("kind")),
+                VoiceBriefing.Excerpt(values.GetValueOrDefault("title"), ClaudeCodeEvents.MaxTitle),
+                VoiceBriefing.Excerpt(values.GetValueOrDefault("prompt"), ClaudeCodeEvents.MaxPrompt),
+                VoiceBriefing.Excerpt(values.GetValueOrDefault("answer"), ClaudeCodeEvents.MaxAnswer)), at), null);
         }
     }
 

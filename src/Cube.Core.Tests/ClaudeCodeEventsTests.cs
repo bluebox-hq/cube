@@ -132,4 +132,63 @@ public sealed class ClaudeCodeEventsTests
     {
         Assert.Equal(MaxText, Clean(new string('x', 100))!.Length);
     }
+
+    // ---- ADR 0023: title, prompt and answer ----------------------------------------------------
+
+    [Fact]
+    public void A_title_sticks_until_a_newer_one_arrives()
+    {
+        var named = After(Session(AgentState.Working) with { Title = "Repo familiarization" }, new ClaudeCodeEvent("PreToolUse", "Bash"))!;
+        var renamed = After(named, new ClaudeCodeEvent("UserPromptSubmit", Title: "Public repo prep"))!;
+
+        Assert.Equal("Repo familiarization", named.Title);
+        Assert.Equal("Public repo prep", renamed.Title);
+    }
+
+    [Fact]
+    public void A_title_is_cut_to_the_cubes_limit()
+    {
+        var session = After(null, new ClaudeCodeEvent("SessionStart", Title: new string('a', 200)))!;
+
+        Assert.Equal(MaxTitle, session.Title!.Length);
+    }
+
+    [Fact]
+    public void Without_a_title_the_first_prompt_stands_in_and_a_real_title_replaces_it()
+    {
+        var first = After(null, new ClaudeCodeEvent("UserPromptSubmit", Prompt: "Prepare the repository for going public\nand check the docs"))!;
+        var second = After(first, new ClaudeCodeEvent("UserPromptSubmit", Prompt: "Now the license"))!;
+        var named = After(second, new ClaudeCodeEvent("UserPromptSubmit", Title: "Public repo prep", Prompt: "More"))!;
+
+        Assert.Equal("Prepare the repository for going public", first.Title);
+        Assert.Equal("Prepare the repository for going public", second.Title);
+        Assert.Equal("Public repo prep", named.Title);
+    }
+
+    [Fact]
+    public void The_prompt_is_kept_until_the_next_one_and_the_answer_belongs_to_the_exchange_it_ends()
+    {
+        var asked = After(Session(AgentState.Idle) with { Answer = "Old answer." }, new ClaudeCodeEvent("UserPromptSubmit", Prompt: "Fix the build"))!;
+        var working = After(asked, new ClaudeCodeEvent("PreToolUse", "Bash"))!;
+        var done = After(working, new ClaudeCodeEvent("Stop", Answer: "The build is fixed."))!;
+        var noAnswer = After(done, new ClaudeCodeEvent("Notification", Notification: "permission_prompt"))!;
+
+        Assert.Equal("Fix the build", asked.Prompt);
+        Assert.Null(asked.Answer);
+        Assert.Equal("Fix the build", working.Prompt);
+        Assert.Equal("The build is fixed.", done.Answer);
+        Assert.Equal("The build is fixed.", noAnswer.Answer);
+    }
+
+    [Fact]
+    public void A_title_fits_the_cubes_byte_buffer_and_is_never_cut_inside_a_character()
+    {
+        var polish = new string('ł', 60) + "ą";
+
+        var session = After(null, new ClaudeCodeEvent("SessionStart", Title: polish))!;
+
+        Assert.True(System.Text.Encoding.UTF8.GetByteCount(session.Title!) <= MaxTitleBytes);
+        Assert.Equal(47, session.Title!.Length);
+        Assert.All(session.Title, c => Assert.Equal('ł', c));
+    }
 }

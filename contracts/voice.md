@@ -1,6 +1,6 @@
 # Talking to the cube
 
-Per ADR 0008, ADR 0009 and ADR 0011. One HTTP endpoint on `src/Cube.Functions`, called by the cube only.
+Per ADR 0008, ADR 0009, ADR 0011 and ADR 0023. One HTTP endpoint on `src/Cube.Functions`, called by the cube only.
 The owner holds the screen, speaks, lets go; or picks the cube up and talks, question after question, until he puts it down (ADR 0009). The cube posts each question's recording and plays the answer.
 The cube never talks to Azure AI services and never holds a key or token for them.
 
@@ -53,6 +53,8 @@ Plain text, at most 8 000 characters, in this order:
 2. The state's facts, exactly what the twin-based context holds (`VoiceContext`): source health, incident, investigations, findings, environment, pull requests, issues and agent sessions, first items only. Cut at a line, with a note, when the briefing would be too long.
 3. For the open investigations (open, investigating or escalated; newest update first; at most 3): title, entity, status, severity, ages, and from the Bluebox report the summary, impact, root cause and recommendation, each at most 350 characters, all reports together at most 4 000. An investigation whose report cannot be read says so; a report Bluebox cut short says so.
 
+4. For the Claude Code sessions the cube shows (at most 4; [ADR 0023](../docs/adr/0023-session-titles-and-context-for-voice.md)): title and project, the owner's last prompt and Claude's last answer as the hook sent them (only with `CUBE_HOOK_CONTEXT=1`), at most 2 400 characters in all. The state gets what is left of the 8 000.
+
 Nothing else: no ids, SHAs, URLs (link texts are kept, bare URLs become "(link)"), markdown, tracking issues, other report sections or Bluebox service lists.
 Text that looks like a credential (known token prefixes of GitHub, Dynatrace, the hook token and cloud keys; `token: …`, `password=…` and `Bearer …`; runs of 40 or more letters and digits) becomes "(redacted)".
 Reports are read again only when their investigation changed or after 15 minutes.
@@ -93,6 +95,7 @@ A cube that gets no answer within 35 s, or cannot connect, shows "Cloud unreacha
 Audio exists only in memory for the length of the request.
 Without `X-Cube-Conversation`, nothing of the question is kept.
 With it, the transcript and the answer are kept in the memory of the Functions instance that answered, for the next question of the same conversation (ADR 0009): at most 6 turns per conversation, forgotten 3 minutes after the last turn, at most 64 conversations per instance. They are never written to storage or logged. A question answered by another instance does not see them.
+The last prompt and last answer of a Claude Code session are kept in table `agents` on the session's row (24 h after its last event, deleted on Revoke) and copied into the briefing; they never reach the twin or a log (ADR 0023).
 The briefing (above) is one row per cube in table `briefings` of the host storage account, overwritten every minute; it is never logged. Reports are cached in the memory of the Functions instance that read them.
 The log has, per question: the device id, the audio length in and out, the recognised language, the character counts of question, context and answer, whether the context came from the briefing or the twin, the number of earlier turns used, and the time of each step.
 

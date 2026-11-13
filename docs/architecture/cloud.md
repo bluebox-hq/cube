@@ -340,12 +340,12 @@ sequenceDiagram
     participant PT as PollTimer
 
     CC->>S: hook event (e.g. PermissionRequest), JSON on stdin
-    S->>S: keep event, session, project, tool, notification, kind, at
+    S->>S: keep event, session, project, tool, notification, kind, at<br/>(with CUBE_HOOK_CONTEXT=1 also title, prompt, answer: ADR 0023)
     S-)HK: POST /api/agents/claude-code/events, Bearer hook token (background, 3 s)
     HK->>AS: FindOwnerAsync(SHA-256 of token)
     alt unknown token
         HK-->>S: 401
-    else body over 2 KB or a field outside the list
+    else body over 8 KB or a field outside the list
         HK-->>S: 413 or 400
     else
         HK->>AS: ApplyAsync(owner, hashed session, at), ClaudeCodeEvents.Apply
@@ -366,5 +366,6 @@ sequenceDiagram
     PT->>R: every minute, full refresh
 ```
 
-Sources: [`docs/hooks`](../hooks/README.md), [`ClaudeCodeHook.cs`](../../src/Cube.Functions/Functions/ClaudeCodeHook.cs), [`AgentStore.cs`](../../src/Cube.Functions/Infrastructure/AgentStore.cs), [`ClaudeCodeEvents.cs`](../../src/Cube.Core/Projection/ClaudeCodeEvents.cs), ADR [0007](../adr/0007-coding-agents-on-the-cube.md).
+Sources: [`docs/hooks`](../hooks/README.md), [`ClaudeCodeHook.cs`](../../src/Cube.Functions/Functions/ClaudeCodeHook.cs), [`AgentStore.cs`](../../src/Cube.Functions/Infrastructure/AgentStore.cs), [`ClaudeCodeEvents.cs`](../../src/Cube.Core/Projection/ClaudeCodeEvents.cs), ADRs [0007](../adr/0007-coding-agents-on-the-cube.md), [0023](../adr/0023-session-titles-and-context-for-voice.md).
+With the owner's opt-in the session row also holds the title (on the twin), and the last prompt and answer (voice briefing only, never the twin).
 Only hook-relevant changes write the twin at once because IoT Hub F1 counts every patch.

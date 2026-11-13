@@ -29,6 +29,7 @@ idf_component_register(
         "ui/font_clock_112.c"
         "ui/font_greet_48.c"
         "ui/font_greet_32.c"
+        "ui/font_greet_28.c"
         "ui/ui.c"
     INCLUDE_DIRS "."
     EMBED_TXTFILES
@@ -55,5 +56,5 @@ idf_component_register(
         driver)
 
 # Generated fonts (see their headers): they include "lvgl.h" the simple way only with this definition.
-set_source_files_properties("ui/font_clock_112.c" "ui/font_greet_48.c" "ui/font_greet_32.c"
+set_source_files_properties("ui/font_clock_112.c" "ui/font_greet_48.c" "ui/font_greet_32.c" "ui/font_greet_28.c"
     PROPERTIES COMPILE_DEFINITIONS LV_LVGL_H_INCLUDE_SIMPLE)

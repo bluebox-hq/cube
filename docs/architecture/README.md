@@ -73,7 +73,7 @@ flowchart TB
 Notes:
 
 - GitHub is real-time through webhooks; Bluebox has no outbound webhooks, so it is polled every minute (ADR [0005](../adr/0005-data-sources-public-apis-only.md), limitation L5).
-- The GitHub Copilot coding agent has no hook: its sessions are derived from pull requests and issues the GitHub App already reads (ADR [0007](../adr/0007-coding-agents-on-the-cube.md)).
+- The GitHub Copilot coding agent has no hook: its sessions are derived from pull requests and issues the GitHub App already reads (ADR [0007](../adr/0007-coding-agents-on-the-cube.md)). With `CUBE_HOOK_CONTEXT=1` the hook also sends a session title (shown on the cube) and the last prompt and answer (voice briefing only; ADR [0023](../adr/0023-session-titles-and-context-for-voice.md)).
 - The web panel is served by the cube itself on the local network and never reaches the cloud ([`firmware/main/net/webpanel.c`](../../firmware/main/net/webpanel.c)).
 - The browser simulator ([`src/Cube.Simulator`](../../src/Cube.Simulator)) renders the same twin from [`contracts/examples`](../../contracts/examples); it is not connected to the cloud.
 

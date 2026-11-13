@@ -270,7 +270,8 @@ public static class VoiceContext
                 AgentState.Done => "done",
                 _ => "idle",
             };
-            text.Line($"- {source} on {Clip(session.Project)}: {state}, for {text.Ago(session.Since).Replace(" ago", string.Empty, StringComparison.Ordinal)}{(session.Detail is { } detail ? $" ({Clip(detail)})" : string.Empty)}.");
+            var title = session.Title is { } t ? $" \"{Clip(t)}\"" : string.Empty;
+            text.Line($"- {source} on {Clip(session.Project)}{title}: {state}, for {text.Ago(session.Since).Replace(" ago", string.Empty, StringComparison.Ordinal)}{(session.Detail is { } detail ? $" ({Clip(detail)})" : string.Empty)}.");
         }
 
         More(text, agents.Sessions.Count, MaxAgentSessions);

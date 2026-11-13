@@ -6,8 +6,10 @@ namespace Cube.Core.Sources;
 // storage (Claude Code hook events) and the GitHub App (Copilot), the projection decides what the cube shows.
 
 /// <summary>
-/// A Claude Code session as stored after its last hook event. Only what the contract may carry:
-/// a hashed session id, the project folder name, the state, a tool name or error kind, and times.
+/// A Claude Code session as stored after its last hook event: a hashed session id, the project folder name,
+/// the state, a tool name or error kind, times, and (ADR 0023) the session's title. The owner's last prompt
+/// and Claude's last answer, shortened and redacted, are kept only for the voice briefing; they never reach
+/// the twin or the cube.
 /// </summary>
 public sealed record ClaudeCodeSession(
     string Id,
@@ -15,7 +17,10 @@ public sealed record ClaudeCodeSession(
     AgentState State,
     DateTimeOffset Since,
     DateTimeOffset UpdatedAt,
-    string? Detail = null);
+    string? Detail = null,
+    string? Title = null,
+    string? Prompt = null,
+    string? Answer = null);
 
 /// <summary>A pull request opened by the Copilot coding agent, as the GitHub REST API lists it.</summary>
 /// <param name="Repo">owner/name</param>
