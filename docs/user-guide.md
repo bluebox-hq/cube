@@ -6,7 +6,7 @@ Setting the cloud up for the first time is in [deploy.md](deploy.md); this guide
 | Chapter | Status |
 | --- | --- |
 | [Pairing a cube](#pairing-a-cube) | written |
-| Configuring the cube and its sources | to be written; until then [deploy.md](deploy.md) |
+| [Configuring the cube and its sources](#configuring-the-cube-and-its-sources) | written |
 | [Updating the cloud to a new release](#updating-the-cloud-to-a-new-release-with-the-azure-cli) | written |
 
 Placeholders: `<cloud-code>` is the three-character cloud code that `scripts/deploy.sh` printed, `<functions-host>` is `bbcube-<cloud-code>.azurewebsites.net`, `<code>` is a pairing code shown on the cube, `<device-id>` is the cube's id (`cube-` and twelve hex digits), `<cube-ip>` is the cube's address in your network.
@@ -147,6 +147,145 @@ The next poll, within a minute, uses the new token.
 - **Removing a cube from the cloud.** The cloud has no unpair action; a reset only clears the cube. The cube's identity in IoT Hub and its record in the cloud stay.
 - **The manual DPS path** (a pairing start URL and an enrollment key typed under **Advanced**): [deploy.md, steps 7 and 8](deploy.md#7-dps-enrollment-for-the-first-cube).
 - **Setting the cloud up**: [deploy.md](deploy.md).
+
+## Configuring the cube and its sources
+
+The cube's own settings live in its web panel, served by the cube in your network.
+What the cube shows comes from the sources connected in the cloud: Bluebox, GitHub, Dynatrace (optional) and coding agents.
+How each screen looks is in the [design system](design/system/README.md); this chapter covers what you can set.
+
+### 1. Find the panel's address
+
+At every start, once the cube has joined Wi-Fi, it shows "Admin panel" and its address for 15 s.
+Open `http://<cube-ip>/` in a browser on a computer or phone in the same network.
+The panel is plain `http` and is served only inside your network.
+
+### 2. Set the panel password (first time only)
+
+The panel opens on **First start** ("Set a panel password").
+
+1. Tap **Show a code on the cube**. The cube shows "Web panel code" with six digits for 5 minutes.
+2. Type them into **Code from the screen**.
+3. Type a password into **New password (8 characters or more)** (up to 64) and tap **Set password**.
+
+The cube shows "password set" and the panel opens on **Status**.
+A code can be tried once; after a wrong guess ask for a new one.
+
+### 3. Sign in
+
+Later visits open on **Cube panel** ("Sign in to this cube"): **Password**, then **Sign in**.
+A sign-in lasts 12 hours; **Sign out** ends it.
+After five wrong passwords the panel refuses for a minute ("too many attempts - wait a minute").
+
+### What you should see
+
+At the top: the screen the cube shows now, **Device**, **Firmware** and **Up**, and a chip per source, **Bluebox**, **GitHub** and **Coding agents**, each `ok`, `error`, `not connected` or `no data yet`.
+Below, four tabs: **Status**, **Logs**, **Lights** and **Settings**.
+
+### Status
+
+Read-only.
+
+- **Connection**: **Wi-Fi** (with signal strength), **IP address**, **IoT Hub**, **Cloud**, and **Pairing page** with the link **Open the cloud pairing page** (pairing and **Connect Claude Code**).
+- **Device**: **Firmware** (and **Last update**), **Device id**, **Screen**, **Orientation**, **Rotation now**, **Uptime**, **Free memory**.
+
+### Logs
+
+The cube's log, live, newest at the bottom, with `I` info, `W` warning and `E` error lines.
+**Pause** / **Resume** stops the view, **Copy** copies it, **Clear view** empties the view (not the cube's log).
+Copy the log when you report a problem.
+
+### Lights
+
+| Card | Control | What it does |
+| --- | --- | --- |
+| **Try a colour** | **Colour**, **Level**, **Show on** (**All LEDs**, **Side rings**, **Left ring**, **Right ring**, **All top fields**, **OBSERVE field**, **REPO field**, **CODING field**) | shows the colour on the cube at once; nothing is saved; **Stop preview**, leaving the tab or a minute without a change brings the normal LEDs back |
+| **Brightness** | **LED brightness** (5–60 %, default 30 %), **Screen brightness** (10–100 %, default 80 %) | the sliders show at once; **Save** keeps them; the sleep screen dims to 25 %, or lower if the screen is set lower |
+| **State colours** | one colour per LED state: blue, white, green, amber, red, grey, neutral | **Show** plays the colour with its usual pattern on the LEDs picked under **Show on**; **Save** keeps the colours on the cube; **Reset to defaults** goes back to the defaults |
+
+What each LED state means, and the default palette, is in the design system's [LED language](design/system/README.md#led-language).
+The cloud decides which state the LEDs show; the panel only changes how a state looks.
+
+### Settings
+
+The cards **Screen**, **Carousel and sleep**, **Voice** and **Network** are one form: change what you need, then tap **Save** at the bottom of **Network**.
+The panel says "Saved.", "Nothing changed." or, after a Wi-Fi or cloud change, "Saved. The cube restarts; reload this page in a minute."
+
+| Card | Setting | Choices | What it does |
+| --- | --- | --- | --- |
+| **Screen** | **Your name** | up to 16 characters, Polish letters work | the start-up greeting "Hi, <name>!", from the next start; empty: "Hi there!" |
+| | **Screen rotation** | 0°, 90° (v2 enclosure), 180°, 270° | set it while the cube stands upright; it also teaches the cube its upright pose |
+| | **Auto-rotation** | **Follow gravity**, **Follow gravity, mirrored**, **Fixed** | turns the picture when the cube rests on its left or right side; pick "mirrored" if it turns the wrong way |
+| | **Boot sound** | **Off**, **Low**, **Medium**; **Play** tries it | plays after a power-on only |
+| **Carousel and sleep** | **Carousel** | **On** (default), **Off** | when the cube lies still and untouched for 10 s, it moves through the screens on its own |
+| | **Time per screen** | 6 s, 8 s (default), 12 s | |
+| | **Sleep after quiet** | 5 min, 15 min (default), 30 min, **Never** | with nothing new and nobody touching it, the cube dims to the sleep clock |
+| | **Wake on new event** | **On** (default), **Off** | news that needs you wakes the cube; picking it up always does |
+| **Voice** | **Talk when picked up** | **On** (default), **Off** | on: pick the cube up and talk (below); off: hold the screen to talk |
+| **Network** | **Cloud code or URL** | empty keeps the current one | used only until the cube is registered with your cloud |
+| | **Wi-Fi network**, **Wi-Fi password**, **Open network (no password)** | an empty password keeps the saved one | the cube restarts and joins the new network; if it cannot join within 45 s it opens its setup network again (see [Pairing, step 2](#2-join-the-cubes-network)) |
+
+The other cards act at once, without **Save**:
+
+- **Firmware**: the running version and slot. **Check for update** asks your cloud for a newer release on the channel; **Install <version>** downloads it, checks it, restarts into it and goes back to the previous version if the new one does not connect within a few minutes. **Automatic updates** (**On - at night, when nobody uses the cube**, default, or **Off**) and **Channel** (**Pre-releases (every release so far)**, default, or **Stable releases only**) are saved when you change them. Details: [firmware/README.md, Updates](../firmware/README.md#updates) and ADR 0006.
+- **Panel password**: **Current password**, **New password**, **Change password**; other browsers are signed out.
+- **Restart**: **Restart now** restarts the cube; settings and pairing stay.
+
+The panel has no setting for the language, the voice or the context order.
+
+### Sources
+
+| Source | Where it shows on the cube | How it is connected | How to change or remove it |
+| --- | --- | --- | --- |
+| Bluebox | Bluebox context: Findings, Investigations (a tap opens the report) | the Bluebox access token: the cloud-wide one from `scripts/deploy.sh`, or one stored for the cube at pairing | [Pairing again](#pairing-again-and-a-cube-that-changes-hands); revoking the token in Bluebox makes the cloud report Bluebox as not connected |
+| Dynatrace (optional) | Bluebox context: Environment (top services); Findings also use its problems | the Dynatrace URL and platform token of `scripts/deploy.sh` ([Install parameters](deploy.md#install-parameters)), for the install owner's cubes; for one cube, the claim API ([Pairing, step 7](#7-fill-in-the-pairing-page-and-pair)) | run `scripts/deploy.sh` again; without Dynatrace, Environment is hidden and Bluebox opens on Findings |
+| GitHub | Repo context: Pull requests, For you; merging (below) | the GitHub App installation chosen at pairing; the repositories it covers are the ones the cube shows | add or remove repositories in the App's installation on GitHub (`github.com/settings/installations` → Configure) |
+| Claude Code | Coding agents context: each session working, waiting for you, done or failed | **Connect Claude Code** on the pairing page and a hook on your laptop (below) | **Replace the token** or **Revoke** on the pairing page |
+| GitHub Copilot coding agent | Coding agents context | automatic, from the same GitHub App: Copilot pull requests and issues assigned to Copilot | the cloud setting `GitHub__CopilotDetection=false` turns it off ([contracts/sources.md](../contracts/sources.md#github-copilot-coding-agent)) |
+
+A source that is not connected hides its screens; one that fails keeps them, with "-" and the reason ([design system, Content rules](design/system/README.md#content-rules)).
+The panel chips show the same.
+What each source reads, and how often, is in [contracts/sources.md](../contracts/sources.md).
+
+### Connecting Claude Code
+
+1. Open the pairing page (**Status → Pairing page → Open the cloud pairing page**, or `https://<functions-host>/api/pair`) and sign in.
+2. Under **Connect Claude Code**, tap **Connect Claude Code**.
+3. Copy **Hook token (shown once)** and **Events URL**. The token is a secret: keep it out of repositories and command lines.
+4. Put them in `~/.config/bluebox-cube/hook.env` as `CUBE_HOOK_TOKEN` and `CUBE_HOOK_URL`, or set the two environment variables.
+5. Install the hook as [docs/hooks/README.md](hooks/README.md) describes: for every project on a laptop, or for Claude Code sessions in the cloud (an allowed domain and the two variables in the cloud environment).
+
+What you should see: the pairing page says "Connected, …"; a new Claude Code session appears in the Coding agents context within a minute, and a session that starts waiting for your permission or an answer wakes the cube and jumps to it, marked amber.
+Only the state, the project folder name, tool names and times leave your laptop (ADR 0007).
+The context is shown only while there are sessions.
+
+### Using the cube, as far as the settings go
+
+- **Contexts.** Swipe up and down between Bluebox (navy), Repo (black with a grey ring) and Coding agents (dark orange ring); swipe left and right between the screens of a context ([design system, Contexts](design/system/README.md#contexts-colour-tells-where-you-are)).
+- **Merging** (ADR 0004). Tap a pull request for its merge screen. On a ready pull request it says "Hold 1.5 s to merge": hold the screen until it merges. Lifting cancels. Putting the cube on its side pauses auto-merge ("Auto-merge paused", the REPO field amber) until you stand it up.
+- **Talking** (ADR 0008, ADR 0009). With **Talk when picked up** on, pick the cube up: it chimes and shows "Listening" with "Put down to stop"; speak, it answers and listens again until you put it down. Or hold the screen for 0.4 s anywhere except the merge screen, speak and let go. The microphone is on only while "Listening" shows.
+- **Sleep.** After **Sleep after quiet** the cube shows the sleep clock; touching or picking it up wakes it.
+
+### If something is off
+
+| Symptom | What to do |
+| --- | --- |
+| You missed the "Admin panel" address | look for `bluebox-cube` in your router's list of devices, or restart the cube (to be confirmed: how to power-cycle a cube with a battery) and watch the screen once it has joined Wi-Fi |
+| "ask for a new code" or "wrong code - ask for a new one" on **First start** | tap **Show a code on the cube** again and type the new code |
+| "screen busy - the cube's display is stuck" | restart the cube (to be confirmed, as above) |
+| You forgot the panel password | only a reset clears it, and a reset also clears the pairing ([Pairing again](#pairing-again-and-a-cube-that-changes-hands)) |
+| **Firmware** says "This is the newest version on the channel." | nothing to install; **Stable releases only** offers nothing while every release is a pre-release |
+| **Firmware** shows "failed" with a message, or **Last update** shows a rollback | copy the **Logs**; a rolled-back version is not installed automatically again |
+| The **Coding agents** chip stays `no data yet` | test the hook as in [docs/hooks/README.md, Checking it works](hooks/README.md#checking-it-works) (`202`, `401`, `400`) |
+| The cube says "Voice not set up" | the cloud was deployed without voice ([deploy.md, Voice](deploy.md#voice-adr-0008)) |
+| "Cloud unreachable", "Cloud busy" or "Didn't catch that" | tap to close it and try again |
+| A source chip shows `error` | the cloud keeps trying and shows the last good data; if it stays, [deploy.md, Troubleshooting](deploy.md#10-troubleshooting) |
+
+### What configuring does not cover
+
+- **Cloud settings** (app settings, Key Vault secrets, which GitHub App the cloud uses): [deploy.md](deploy.md).
+- **Building or flashing firmware by USB**: [firmware/README.md](../firmware/README.md).
+- **Every screen and state in detail**: the [design system](design/system/README.md).
 
 ## Updating the cloud to a new release with the Azure CLI
 
