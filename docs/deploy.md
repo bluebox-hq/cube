@@ -239,7 +239,7 @@ grep "bbcube-functions-$v.zip" SHA256SUMS | sha256sum -c -   # shasum -a 256 -c 
 az functionapp deployment source config-zip -g <rg> -n <functions-name> --src "bbcube-functions-$v.zip"
 ```
 
-Without `gh`, download the two files from the release page. Infrastructure changes still need `scripts/deploy.sh` (or the `az deployment group create` line below); the release notes say when a release needs one.
+Without `gh`, download the two files from the release page. The same procedure step by step, with verification and what to do when it fails, is in the [user guide](user-guide.md#updating-the-cloud-to-a-new-release-with-the-azure-cli). Infrastructure changes still need `scripts/deploy.sh` (or the `az deployment group create` line below); the release notes say when a release needs one.
 
 Or build and deploy the code yourself (either way):
 
