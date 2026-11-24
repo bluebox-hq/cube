@@ -10,7 +10,7 @@ Names used below: `<rg>` resource group, `<name>` the Bicep prefix (default `bbc
 In Azure Cloud Shell (Bash), with the GitHub App created (section 3) and its private key uploaded to `~`:
 
 ```sh
-git clone https://github.com/pawel-siwek/bluebox-cube.git ~/bluebox-cube 2>/dev/null; cd ~/bluebox-cube && git pull -q
+git clone https://github.com/bluebox-hq/cube.git ~/bluebox-cube 2>/dev/null; cd ~/bluebox-cube && git pull -q
 GH_APP_ID=<github-app-id> bash scripts/deploy.sh
 ```
 
@@ -222,7 +222,7 @@ Settings the code reads (`Infrastructure/Options.cs`, `Program.cs`, `Functions/D
 | `Sources__BlueboxMcpUrl`, `Sources__Timeout` | no (defaults) | Bicep / hand | MCP endpoint, 10 s timeout |
 | `Owner__GitHubLogin`, `Owner__GitHubInstallationId` | no | Bicep (`deploy.sh`) | defaults for pairing; `0` / empty = the pairing page asks |
 | `Owner__BlueboxWorkspaceId`, `Owner__BlueboxWorkspaceName` | no | Bicep (`deploy.sh`) | default Bluebox workspace |
-| `Firmware__Repository`, `Firmware__InstallationId` | no | Bicep param / hand | firmware updates (ADR 0006): repository whose releases are offered (default `pawel-siwek/bluebox-cube`) and the installation that covers it (default `Owner__GitHubInstallationId`); the App needs Contents: Read there |
+| `Firmware__Repository`, `Firmware__InstallationId` | no | Bicep param / hand | firmware updates (ADR 0006): repository whose releases are offered (default `bluebox-hq/cube`) and the installation that covers it (default `Owner__GitHubInstallationId`); the App needs Contents: Read there |
 | `Firmware__GitHubTimeout`, `Firmware__ImageIdleTimeout`, `Firmware__ImageTimeout` | no (defaults `00:00:30`, `00:00:30`, `00:10:00`) | hand | firmware body-read deadlines: the whole release list or a `SHA256SUMS`; the longest gap between image bytes from GitHub; one image download, GitHub to cube |
 
 The two settings the trigger refers to have flat names on purpose.
@@ -234,7 +234,7 @@ On Linux the host cannot resolve a binding setting whose name contains `__` (`'%
 
 ```sh
 v=vX.Y.Z   # the release whose firmware the cubes run, or newer
-gh release download "$v" -R pawel-siwek/bluebox-cube -p "bbcube-functions-$v.zip" -p SHA256SUMS
+gh release download "$v" -R bluebox-hq/cube -p "bbcube-functions-$v.zip" -p SHA256SUMS
 grep "bbcube-functions-$v.zip" SHA256SUMS | sha256sum -c -   # shasum -a 256 -c - on macOS
 az functionapp deployment source config-zip -g <rg> -n <functions-name> --src "bbcube-functions-$v.zip"
 ```

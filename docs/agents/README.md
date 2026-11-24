@@ -88,4 +88,4 @@ Not covered yet: rendering screens on a host build (the LVGL host harness is not
 
 ## How work continues
 
-See [`docs/migration-to-claude-code.md`](../migration-to-claude-code.md): where the context lives now, the cloud environment, the owner's rules, open items and a starter prompt.
+Rules for every agent are in [`AGENTS.md`](../../AGENTS.md), then [`CLAUDE.md`](../../CLAUDE.md). The contribution workflow is in [`CONTRIBUTING.md`](../../CONTRIBUTING.md).

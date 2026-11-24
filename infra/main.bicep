@@ -49,7 +49,7 @@ param ownerGitHubLogin string = ''
 param ownerGitHubInstallationId int = 0
 
 @description('Repository (owner/repo) whose releases are offered to the cubes as firmware updates (ADR 0006). The GitHub App needs Contents: Read on it.')
-param firmwareRepository string = 'pawel-siwek/bluebox-cube'
+param firmwareRepository string = 'bluebox-hq/cube'
 
 // Talking to the cube (ADR 0008): one Azure AI Services resource for speech and the answer model.
 @description('Create the Azure AI Services resource for talking to the cube (speech to text, the answer model, text to speech).')

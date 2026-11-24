@@ -10,6 +10,6 @@
     "GitHub__AppId": "<app id>",
     "Pairing__TenantId": "<tenant id>",
     "Sources__BlueboxMcpUrl": "https://app.bluebox.ai/v1/mcp",
-    "Firmware__Repository": "pawel-siwek/bluebox-cube"
+    "Firmware__Repository": "bluebox-hq/cube"
   }
 }

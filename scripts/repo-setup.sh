@@ -8,7 +8,7 @@
 # needs Advanced Security while private). Secret scanning / push protection and
 # private vulnerability reporting are likewise public-only without GHAS.
 set -euo pipefail
-REPO="${1:-pawel-siwek/bluebox-cube}"
+REPO="${1:-bluebox-hq/cube}"
 
 echo "▸ repository settings (private until the data-source question in docs/HANDOFF.md is answered)"
 gh api -X PATCH "repos/$REPO" \

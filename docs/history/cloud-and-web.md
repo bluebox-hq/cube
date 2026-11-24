@@ -129,4 +129,4 @@ The cube serves one self-contained page on the LAN (`firmware/main/net/webpanel.
 - Fine-grained PAT for the runners expires; rerun `scripts/runner/setup-runner.sh` with a new one.
 - Voice with a full owner-state snapshot and tools, and a CNN-style ticker line: approved 2026-11-11, not built; needs an ADR changing ADR 0008 point 4 and a contract change.
 - Monthly runner-image rebuild: offered, not done.
-- Dynatrace log-scan cost decision and the GitHub App `contents: write` / `actions: read` check on the first real merge (HANDOFF of 2026-11-09): unclear whether settled.
+- Dynatrace log-scan cost decision and the GitHub App `contents: write` / `actions: read` check on the first real merge (handoff of 2026-11-09): unclear whether settled.

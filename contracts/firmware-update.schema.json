@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/pawel-siwek/bluebox-cube/contracts/firmware-update.schema.json",
+  "$id": "https://github.com/bluebox-hq/cube/contracts/firmware-update.schema.json",
   "title": "Bluebox Cube firmware update",
   "description": "Body of `200` from `GET /api/devices/{deviceId}/firmware` (ADR 0006, `firmware.md`). Written by Cube.Functions from a GitHub release; the cube downloads `image` and switches to it only when the written bytes match `size` and `sha256`.",
   "type": "object",

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/pawel-siwek/bluebox-cube/contracts/cube-state.schema.json",
+  "$id": "https://github.com/bluebox-hq/cube/contracts/cube-state.schema.json",
   "title": "Bluebox Cube state",
   "description": "Desired properties of the IoT Hub device twin (`properties.desired.cube`). Written only by Cube.Functions, read by the simulator and the firmware. The device never computes any of this; it renders it. Ages are computed on the device from the ISO timestamps. Keep the serialized object under 8 KB.",
   "type": "object",

@@ -75,7 +75,7 @@ Built versus planned:
 
 | Item | State |
 | --- | --- |
-| Three 8-LED rings, wired to the header (DI → IO16) | built, in the v2 enclosure ([`docs/HANDOFF.md`](../HANDOFF.md)) |
+| Three 8-LED rings, wired to the header (DI → IO16) | built, in the v2 enclosure |
 | Top 9-LED field strip | firmware and contract on `main`; enclosure v4.2 not printed (not verified on hardware) |
 | Ring supply | the handoff says the rings take the header's 3V3; ADR 0003 describes VBUS through a 1N4007 — the wiring on the desk follows the handoff (not verified) |
 
@@ -133,7 +133,7 @@ Parts named "C" or a "carrier" do not appear in the repository on any branch rea
 
 ## Sources
 
-- [`hardware/SPEC.md`](../../hardware/SPEC.md), [`docs/HANDOFF.md`](../HANDOFF.md), [`firmware/README.md`](../../firmware/README.md) (LEDs, Not yet)
+- [`hardware/SPEC.md`](../../hardware/SPEC.md), [`firmware/README.md`](../../firmware/README.md) (LEDs, Not yet)
 - [`firmware/main/hw/leds.c`](../../firmware/main/hw/leds.c), [`firmware/main/Kconfig.projbuild`](../../firmware/main/Kconfig.projbuild)
 - ADRs [0003](../adr/0003-waveshare-esp32-s3-touch-amoled-1.75.md), [0010](../adr/0010-top-led-fields.md)
 - [`docs/hardware`](../hardware/README.md) for wiring and schematics; [`docs/design/system`](../design/system/README.md) for the enclosure top and LED language

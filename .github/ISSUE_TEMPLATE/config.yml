@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Security vulnerability
-    url: https://github.com/pawel-siwek/bluebox-cube/security/advisories/new
+    url: https://github.com/bluebox-hq/cube/security/advisories/new
     about: Report privately, not as an issue.
   - name: Question
-    url: https://github.com/pawel-siwek/bluebox-cube/discussions
+    url: https://github.com/bluebox-hq/cube/discussions
     about: Ask in Discussions.

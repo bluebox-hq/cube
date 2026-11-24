@@ -56,7 +56,7 @@ Each discovery entry reads: symptom → what we tried → root cause → fix (PR
 - Wiring kept as built (three rings, switches insulated); Lights tab #66; clock font #67; hostname #68; smooth voice #69; architecture diagrams #70; friendly boot #71; design system in the repo #72; pairing link #73.
 - Releases v0.20.0, v0.21.0, v0.21.1.
 - Voice with full context and a ticker approved, not built.
-- Work moves from the claude.ai chat into Claude Code ([`docs/migration-to-claude-code.md`](../migration-to-claude-code.md)).
+- Work moves from the claude.ai chat into Claude Code.
 
 ## Ten things we learned
 

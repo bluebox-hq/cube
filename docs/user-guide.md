@@ -313,7 +313,7 @@ The context is shown only while there are sessions.
 
 ## Updating the cloud to a new release with the Azure CLI
 
-Every [GitHub release](https://github.com/pawel-siwek/bluebox-cube/releases) carries `bbcube-functions-vX.Y.Z.zip`: the Functions built from the same commit as that release's firmware.
+Every [GitHub release](https://github.com/bluebox-hq/cube/releases) carries `bbcube-functions-vX.Y.Z.zip`: the Functions built from the same commit as that release's firmware.
 Uploading it replaces the code of your Function App.
 You need the Azure CLI only, no .NET SDK and no `func`.
 
@@ -337,7 +337,7 @@ Or, with the GitHub CLI:
 
 ```sh
 v=vX.Y.Z
-gh release download "$v" -R pawel-siwek/bluebox-cube -p "bbcube-functions-$v.zip" -p SHA256SUMS
+gh release download "$v" -R bluebox-hq/cube -p "bbcube-functions-$v.zip" -p SHA256SUMS
 ```
 
 Safari on macOS unpacks a downloaded zip by default and leaves a folder.

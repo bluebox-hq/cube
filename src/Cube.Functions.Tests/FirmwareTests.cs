@@ -421,7 +421,7 @@ public sealed class GitHubReleaseClientTests
         Assert.True(release.Prerelease);
         Assert.Equal(new ReleaseAsset(7, "bluebox-cube-v0.11.0-app.bin", 1024, "sha256:ab"), Assert.Single(release.Assets));
         var request = Assert.Single(handler.Requests);
-        Assert.Equal("https://api.github.com/repos/pawel-siwek/bluebox-cube/releases?per_page=100", request.RequestUri!.ToString());
+        Assert.Equal("https://api.github.com/repos/bluebox-hq/cube/releases?per_page=100", request.RequestUri!.ToString());
         Assert.Equal("Bearer", request.Headers.Authorization?.Scheme);
         Assert.Equal("installation-token", request.Headers.Authorization?.Parameter);
     }
@@ -508,7 +508,7 @@ public sealed class GitHubReleaseClientTests
         using var response = await Client(handler).OpenAssetAsync(7, "bytes=100-", TestContext.Current.CancellationToken);
 
         var request = Assert.Single(handler.Requests);
-        Assert.Equal("https://api.github.com/repos/pawel-siwek/bluebox-cube/releases/assets/7", request.RequestUri!.ToString());
+        Assert.Equal("https://api.github.com/repos/bluebox-hq/cube/releases/assets/7", request.RequestUri!.ToString());
         Assert.Equal("application/octet-stream", Assert.Single(request.Headers.Accept).MediaType);
         Assert.Equal("bytes=100-", request.Headers.Range?.ToString());
     }

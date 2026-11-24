@@ -1,1 +1,1 @@
-Read `AGENTS.md` first; it applies to every agent. The current state and the ordered list of open work are in `docs/HANDOFF.md`; what must be green before a PR is in `.claude/skills/ci-gate/SKILL.md`. One concern per PR, Conventional Commits with the folder as scope, English only, no secrets, contract first.
+Read `AGENTS.md` first; it applies to every agent. What must be green before a PR is in `.claude/skills/ci-gate/SKILL.md`. One concern per PR, Conventional Commits with the folder as scope, English only, no secrets, contract first.

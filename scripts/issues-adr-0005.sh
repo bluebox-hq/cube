@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Opens one issue per known limitation in ADR 0005. Run once: gh auth login && ./scripts/issues-adr-0005.sh
 set -euo pipefail
-REPO="${1:-pawel-siwek/bluebox-cube}"
+REPO="${1:-bluebox-hq/cube}"
 gh label create upstream --repo "$REPO" --color 5319e7 --description "Needs a change in Bluebox" --force >/dev/null
 gh label create local --repo "$REPO" --color 0e8a16 --description "Can be solved in this repo" --force >/dev/null
 

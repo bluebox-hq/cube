@@ -89,7 +89,7 @@ public sealed class FirmwareOptions
     public const long MaxImageBytes = 0x600000;
 
     /// <summary><c>owner/repo</c> whose releases are offered to the cubes.</summary>
-    public string Repository { get; set; } = "pawel-siwek/bluebox-cube";
+    public string Repository { get; set; } = "bluebox-hq/cube";
 
     /// <summary>GitHub App installation that covers <see cref="Repository"/>; 0 = <see cref="OwnerOptions.GitHubInstallationId"/>.</summary>
     public long InstallationId { get; set; }

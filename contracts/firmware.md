@@ -80,7 +80,7 @@ Error bodies are `{ "error": "<one sentence>" }`, as elsewhere in the Functions.
 
 | Setting | Default | |
 | --- | --- | --- |
-| `Firmware__Repository` | `pawel-siwek/bluebox-cube` | `owner/repo` whose releases are offered |
+| `Firmware__Repository` | `bluebox-hq/cube` | `owner/repo` whose releases are offered |
 | `Firmware__InstallationId` | `Owner__GitHubInstallationId` | GitHub App installation that covers the repository |
 | `Firmware__CacheFor` | `00:05:00` | how long the release list is cached |
 

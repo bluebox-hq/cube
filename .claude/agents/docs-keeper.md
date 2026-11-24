@@ -1,6 +1,6 @@
 ---
 name: docs-keeper
-description: After a change that alters behaviour, finds every doc that now says something false and updates it - firmware/README.md, docs/architecture, docs/design/system, contracts/*.md, README.md, HANDOFF. Use proactively at the end of a feature or fix branch, before the PR is opened, and when asked to refresh the handoff.
+description: After a change that alters behaviour, finds every doc that now says something false and updates it - firmware/README.md, docs/architecture, docs/design/system, contracts/*.md, README.md. Use proactively at the end of a feature or fix branch, before the PR is opened, and when asked to refresh the handoff.
 tools: Read, Edit, Write, Grep, Glob, Bash
 model: sonnet
 ---
@@ -19,7 +19,7 @@ Do:
    - `docs/architecture/ci-cd.md`, `docs/ci-runner.md`, `.claude/skills/*`;
    - `docs/design/system/README.md` (screens, tokens; re-export needed?);
    - `docs/hardware/README.md` and `bom.md` (netlist, LED indices, parts), `docs/enclosure/README.md`, `docs/history/*` (add a discovery entry when a bug taught something: symptom → tried → root cause → fix → lesson);
-   - `README.md`, `hardware/SPEC.md`, `docs/HANDOFF.md` (dated 2026-11-09, historical).
+   - `README.md`, `hardware/SPEC.md`.
 3. Fix only statements that are now false or missing; keep the author's style; mark anything you could not verify in code as **(not verified)**, as `docs/architecture` does.
 4. If a doc describes a *decision* that changed, do not rewrite it — tell the caller an ADR is needed (for the main session to check with `contract-adr-guardian`).
 5. Links must resolve (CI runs lychee): check relative paths you add.

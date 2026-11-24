@@ -21,7 +21,7 @@ The cloud (`src/Cube.Functions`) already authenticates to GitHub as a GitHub App
 
 The cube never receives a GitHub token, or any other token, for updates. The cloud proxies the release.
 
-1. **Source.** The GitHub App needs repository permission `Contents: read` on the firmware repository (`Firmware__Repository`, default `pawel-siwek/bluebox-cube`) and an installation that covers it (`Firmware__InstallationId`, default the install owner's `Owner__GitHubInstallationId`).
+1. **Source.** The GitHub App needs repository permission `Contents: read` on the firmware repository (`Firmware__Repository`, default `bluebox-hq/cube`) and an installation that covers it (`Firmware__InstallationId`, default the install owner's `Owner__GitHubInstallationId`).
    The cloud lists releases with an installation token, caches the list for a few minutes, and streams the app-only asset `bluebox-cube-vX.Y.Z-app.bin` to the cube without keeping the whole file in memory.
    It refuses assets larger than one OTA slot.
 2. **Endpoints.** `GET /api/devices/{deviceId}/firmware?current=…&channel=…` answers the newest release newer than `current` on the channel (`200` with version, size, SHA-256 and notes) or `204` when the cube is up to date.
