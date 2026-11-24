@@ -16,10 +16,12 @@ jobs:
   hygiene:
     runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
     steps:
-      - uses: actions/checkout@v7
-        with: { fetch-depth: 0 }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - name: EditorConfig
-        uses: editorconfig-checker/action-editorconfig-checker@v2
+        uses: editorconfig-checker/action-editorconfig-checker@7b3ae4aa4c2245e1296bfeb7690729093697f5b3 # v2.3.0
       - name: Secrets scan
         # The CLI instead of gitleaks-action: the action needs the GitHub API, which the
         # read-only token on Dependabot PRs cannot reach. Self-hosted runners (Container Apps,
@@ -32,7 +34,7 @@ jobs:
               git /repo --no-banner --redact --verbose --config /repo/.gitleaks.toml
           fi
       - name: Markdown links
-        uses: lycheeverse/lychee-action@v2
+        uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
         with:
           args: --no-progress --exclude-path node_modules './**/*.md'
           fail: true
@@ -58,11 +60,13 @@ jobs:
   dotnet:
     runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - id: sln
         run: echo "present=$(ls *.sln 2>/dev/null | head -1)" >> "$GITHUB_OUTPUT"
       - if: steps.sln.outputs.present != ''
-        uses: actions/setup-dotnet@v6
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
       - if: steps.sln.outputs.present != ''
@@ -74,14 +78,16 @@ jobs:
       - if: steps.sln.outputs.present != ''
         run: dotnet test --no-build --logger trx --results-directory TestResults
       - if: steps.sln.outputs.present != '' && always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: test-results, path: TestResults }
 
   simulator:
     runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with: { node-version: 22 }
       - run: npm ci --prefix src/Cube.Simulator
       - run: npx --prefix src/Cube.Simulator playwright install --with-deps chromium
@@ -93,7 +99,9 @@ jobs:
   firmware:
     runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - id: fw
         run: echo "present=$([ -f firmware/CMakeLists.txt ] && echo yes)" >> "$GITHUB_OUTPUT"
       - if: steps.fw.outputs.present == 'yes'
@@ -107,7 +115,7 @@ jobs:
           CLOUD: ${{ vars.CUBE_CLOUD_URL }}
         run: printf 'CONFIG_CUBE_CLOUD_URL="%s"\n' "${CLOUD%/}" >> firmware/sdkconfig.defaults
       - if: steps.fw.outputs.present == 'yes' && runner.environment != 'self-hosted'
-        uses: espressif/esp-idf-ci-action@v1
+        uses: espressif/esp-idf-ci-action@9d38657f3d789ca759b2b37aaf5ceffbc42c4f0d # v1
         with:
           esp_idf_version: v5.5
           target: esp32s3
@@ -119,7 +127,7 @@ jobs:
         env: { IDF_TARGET: esp32s3 }
         run: sh tools/seed-kconfig.sh && idf.py build merge-bin
       - if: steps.fw.outputs.present == 'yes'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: firmware
           if-no-files-found: error
@@ -134,7 +142,9 @@ jobs:
   infra:
     runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - id: bicep
         run: echo "present=$([ -f infra/main.bicep ] && echo yes)" >> "$GITHUB_OUTPUT"
       - if: steps.bicep.outputs.present == 'yes'

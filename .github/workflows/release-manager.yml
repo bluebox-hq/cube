@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
   models: read
   actions: read
 
@@ -29,8 +29,9 @@ jobs:
       version: ${{ steps.out.outputs.version }}
       notes: ${{ steps.out.outputs.notes }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - id: ctx
@@ -57,7 +58,7 @@ jobs:
       - id: ai
         if: steps.ctx.outputs.count != '0' && steps.ctx.outputs.tagged != 'yes'
         continue-on-error: true
-        uses: actions/ai-inference@v3
+        uses: actions/ai-inference@2c43c91ae16266ca159d311430343c67a5ffa222 # v3
         with:
           model: openai/gpt-4.1
           system-prompt-file: .github/release-manager.md
@@ -107,12 +108,14 @@ jobs:
           else
             say "### Release manager: holding"; say "$reason"
           fi
+          # A random delimiter, so model output cannot end the notes block and set other outputs.
+          eof="EOF_$(openssl rand -hex 16)"
           {
             echo "release=$release"
             echo "version=$next"
-            echo "notes<<EOF_NOTES"
-            jq -r '.notes' decision.json
-            echo "EOF_NOTES"
+            echo "notes<<$eof"
+            jq -r '.notes' decision.json | { grep -vF "$eof" || true; }
+            echo "$eof"
           } >> "$GITHUB_OUTPUT"
 
   release:

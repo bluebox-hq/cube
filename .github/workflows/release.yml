@@ -42,12 +42,14 @@ jobs:
           if [ "${GITHUB_REF_TYPE}" = "tag" ]; then tag="${GITHUB_REF_NAME}"; else tag="v${INPUT#v}"; fi
           echo "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' || { echo "bad version: $tag"; exit 1; }
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
       - name: Set the firmware version
+        env:
+          v: ${{ steps.v.outputs.tag }}
         run: |
-          v="${{ steps.v.outputs.tag }}"
           sed -i "s/#define FIRMWARE_VERSION \".*\"/#define FIRMWARE_VERSION \"${v#v}\"/" firmware/main/main.c
           grep -n FIRMWARE_VERSION firmware/main/main.c | head -1
           # ESP-IDF takes PROJECT_VER (esp_app_desc_t.version) from version.txt; without it the build
@@ -59,7 +61,7 @@ jobs:
           CLOUD: ${{ vars.CUBE_CLOUD_URL }}
         run: printf 'CONFIG_CUBE_CLOUD_URL="%s"\n' "${CLOUD%/}" >> firmware/sdkconfig.defaults
       - if: runner.environment != 'self-hosted'
-        uses: espressif/esp-idf-ci-action@v1
+        uses: espressif/esp-idf-ci-action@9d38657f3d789ca759b2b37aaf5ceffbc42c4f0d # v1
         with:
           esp_idf_version: v5.5
           target: esp32s3
@@ -70,7 +72,7 @@ jobs:
         working-directory: firmware
         env: { IDF_TARGET: esp32s3 }
         run: sh tools/seed-kconfig.sh && idf.py build merge-bin
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
       - name: Build the cloud package

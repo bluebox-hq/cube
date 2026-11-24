@@ -1,5 +1,7 @@
 # CI on your own runners (Azure Container Apps)
 
+> **Private forks only.** Do not set `CI_RUNS_ON` on a public repository. `ci.yml` runs on `pull_request`, so a pull request from any fork would run its code on your runners, in your Azure subscription. Public repositories get GitHub-hosted minutes for free.
+
 Every workflow job runs on `${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}`:
 
 | Repository variable `CI_RUNS_ON` | Jobs run on |
