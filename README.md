@@ -1,20 +1,41 @@
 # Bluebox Cube
 
-**Your desk buddy for AI-assisted engineering.** One glance, no laptop, no tab switching: are your apps and services healthy ([Bluebox](https://bluebox.dynatrace.com)), are tasks and pull requests waiting for you on GitHub, have your coding sessions finished?
-
 <p align="center">
   <img src="docs/images/cube-on-desk.webp" alt="The printed cube on a desk: a red backlit Bluebox logo on the side and the investigations screen on the round display" width="640">
 </p>
 
-- **Screen:** 1.75" round AMOLED with investigations, findings, routines, PRs and issues.
-- **Sides:** backlit Bluebox logos — blue when the agent works alone, white while something runs, amber when it waits for you, red when a problem has nobody on it.
-- **Voice:** lift the cube, ask about an investigation, get the report read back (Azure AI Speech and an Azure OpenAI model).
-- **Merge:** a green PR with approvals and passing checks merges when you hold the screen for 1.5 s. Put the cube on its side and auto-merge pauses.
+**Your desk buddy for AI-assisted engineering.** One glance, no laptop, no tab switching: are your apps and services healthy ([Bluebox](https://bluebox.dynatrace.com)), are tasks and pull requests waiting for you on GitHub, have your coding sessions finished?
+
+## Build your own
+
+About 6 hours of work, printing included, plus delivery from your electronics shop.
+
+### What you need
+
+| | |
+| --- | --- |
+| **Electronics** | Waveshare ESP32-S3-Touch-AMOLED-1.75, two 8-LED WS2812B rings, a WS2812B strip (9 LEDs used), a 3500 mAh Li-Po battery, a USB-C panel socket, Dupont wires, heat shrink |
+| **Enclosure** | a multi-colour 3D printer (the author uses a Bambu Lab A1 with AMS lite), navy, white and clear PLA, 7 M3 heat-set inserts, 7 M3 × 8 and 3 M2 × 5 screws |
+| **Tools** | soldering iron, multimeter, side cutters, a paper clip |
+| **Cloud** | an Azure subscription (you pay for what it uses), a GitHub App you create, a Bluebox access token; Dynatrace is optional |
+
+Exact part numbers and shops: [bill of materials](docs/hardware/bom.md).
+
+### Steps
+
+| # | Step | Guide |
+| :-: | --- | --- |
+| 1 | Order the parts | [bill of materials](docs/hardware/bom.md) |
+| 2 | Print parts A, B, C and the LED carrier; print the test coupon first | [print files and settings](docs/enclosure/v4.2-print.md) |
+| 3 | Solder and wire the side rings, the top strip, the rear USB-C socket and the battery | [wiring and netlist](docs/hardware/README.md) |
+| 4 | Create the GitHub App, then run `scripts/deploy.sh` in Azure Cloud Shell; it prints your cloud code | [deployment guide](docs/deploy.md) |
+| 5 | Flash the firmware over USB; later updates come over the air from GitHub releases | [firmware](firmware/README.md#build) |
+| 6 | Join Wi-Fi, type the cloud code on the cube and pair it on your phone | [user guide](docs/user-guide.md#pairing-a-cube) |
 
 ## Demo
 
 <p align="center">
-  <img src="docs/images/cube-demo.gif" alt="Animated demo on a drawn cube: the sleep clock, picking the cube up, investigations, a voice question, swiping to REPO, holding to merge a PR, issues, coding agents and the side light" width="400">
+  <img src="docs/images/cube-demo.gif" alt="Animated demo on a drawn cube: the sleep clock, picking the cube up, investigations, a voice question, swiping to REPO, holding to merge a PR, issues, coding agents and the side light" width="800">
 </p>
 
 ## What it shows
@@ -36,17 +57,6 @@
 </p>
 
 More in the [architecture diagrams](docs/architecture).
-
-## Build your own
-
-About 6 hours, printing included, plus delivery from your electronics shop.
-
-1. **Buy the parts:** the [bill of materials](docs/hardware/bom.md) lists the board, two LED rings and an LED strip, a Li-Po battery, wires, a USB-C socket, screws and three filaments.
-2. **Print the enclosure** on a multi-colour printer: [print files and settings](docs/enclosure/v4.2-print.md).
-3. **Wire the electronics:** [wiring and netlist](docs/hardware/README.md).
-4. **Deploy the cloud** to your Azure subscription: [deployment guide](docs/deploy.md). `scripts/deploy.sh` does most of it.
-5. **Flash the firmware:** [firmware](firmware/README.md). Later updates come over the air from GitHub releases.
-6. **Pair the cube** on your phone: [user guide](docs/user-guide.md#pairing-a-cube).
 
 ## Status
 
