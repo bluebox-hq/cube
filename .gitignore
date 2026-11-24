@@ -38,3 +38,4 @@ hardware/split/socket-test.stl
 hardware/split/*.zip
 hardware/split/print-ready/
 __pycache__/
+.claude/settings.local.json

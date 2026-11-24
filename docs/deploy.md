@@ -67,7 +67,7 @@ The deployment also creates `<name>-voice-<suffix>`, one Azure AI Services resou
 
 ### Claude Code sessions on the cube (ADR 0007)
 
-After pairing, **Connect Claude Code** on the pairing page gives the hook token. How to set up the hook on a laptop and for Claude Code in the cloud (allowed domain, environment variables, this repository's `.claude/settings.json`) is in [`docs/hooks/README.md`](hooks/README.md).
+After pairing, **Connect Claude Code** on the pairing page gives the hook token. How to set up the hook on a laptop and for Claude Code in the cloud (allowed domain, environment variables, the project hook example) is in [`docs/hooks/README.md`](hooks/README.md).
 
 The sections below are the same steps by hand.
 

@@ -19,7 +19,7 @@ Check:
 5. **List layout.** Caps label in accent → hero count → two rows → "+N more" → hint → page dots.
 6. **Motion.** Calm and cheap: one timer where one suffices (sleep uses one 2.5 s timer); no strobing (LED alternation fades, ADR 0010).
 7. **AMOLED burn-in.** Black or near-black backgrounds; static layouts that stay on for minutes (sleep, carousel, waiting) shift a few px every minute; static icons breathe (design system → "AMOLED burn-in").
-8. **Strings.** English, as in the design; status names match `docs/design/system`. Something not in the design → "ask the owner", do not invent.
+8. **Strings.** English, as in the design; status names match `docs/design/system`. Something not in the design → "ask a maintainer", do not invent.
 9. **Web panel.** Same look as the cube: navy, Montserrat, rounded cards, blue primary buttons, status chips; never shows Wi-Fi password, device key or pairing URL.
 10. **Logos.** Bluebox logo only as in `ui/logo.c` (the name and logo belong to Dynatrace; no new brand marks); the GitHub mark only from `ui/github_mark.c`; no other third-party logo, none drawn from memory.
 11. **LED colours.** Ring and field states follow the design system's "LED language" table and ADR 0010; LED palette changes go through `hw/leds.c` defaults and the Lights tab, not per screen.

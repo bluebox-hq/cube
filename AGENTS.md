@@ -43,7 +43,7 @@ CI runs the same commands plus CodeQL. A PR is mergeable only when CI is green a
 
 - Conventional Commits; PR title = squash commit message.
 - Branches: `<type>/<short-kebab-name>`, type one of `feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `ci`. Branch from `main`; reach `main` only through a pull request.
-- **Every working session ends with a pull request.** The owner never wants work left on a branch without one. Before the conversation ends, push the branch and open a PR to `main`. If the work is not finished, open it as a **draft** and list in the description what is missing; mark it ready only when it is. Merging, tagging and releasing stay with the owner.
+- **Do not push or open a pull request unless the person you work for asks you to.** Unfinished work goes up as a **draft** PR that lists what is missing. Merging, tagging and releasing stay with the maintainers.
 - C#: `dotnet format` clean, nullable enabled, no warnings.
 - Firmware: `clang-format` (file in `firmware/`), no business logic, no blocking calls in the LVGL task.
 - Docs: Markdown, one sentence per line is fine, no generated TOCs.

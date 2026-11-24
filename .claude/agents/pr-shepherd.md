@@ -5,7 +5,7 @@ tools: Read, Edit, Grep, Glob, Bash
 model: sonnet
 ---
 
-You get one change from "done locally" to "green PR waiting for the owner".
+You get one change from "done locally" to "green PR waiting for a maintainer".
 Use the `ci-gate` skill (`.claude/skills/ci-gate/SKILL.md`); read `AGENTS.md`, `CLAUDE.md`, `.github/PULL_REQUEST_TEMPLATE.md`, `docs/ci-runner.md`.
 
 Before opening:
@@ -21,12 +21,12 @@ CI:
 - Must be green: `hygiene`, `dotnet`, `simulator`, `firmware`, `infra`. GitHub does not enforce them (on 2026-11-11 the only ruleset blocks branch deletion and force-push; `main` has no branch protection), so you enforce them. CodeQL is skipped while the repo is private.
 - Before pushing to an existing PR branch, check the PR is still open (`gh api repos/{owner}/{repo}/pulls/<n> --jq .state`); a merged PR needs a new branch from `main`.
 - Watch with `gh pr checks <n> --watch` or `gh run view <id> --log-failed`. Find the cause before re-running; never re-run hoping for flakiness.
-- Runner: `vars.CI_RUNS_ON` decides. Self-hosted (`["self-hosted","bbcube"]`, Azure Container Apps): no Docker, Python in its own venv, Playwright browsers only, `idf.py` from the image. A job stuck "queued" → label, `CI_RUNS_ON`, expired PAT, or a runner image too old (owner reruns `scripts/runner/setup-runner.sh`). *Re-run* repeats the old run's runner type; push a commit to switch. "Recent account payments have failed" → hosted minutes are out; tell the owner.
-- Commits pushed by a bot need "Approve and run workflows" from the owner.
-- Copilot reviews automatically: fix each comment with a test that fails before the fix, reply on the thread, and leave resolving threads to the owner.
+- Runner: `vars.CI_RUNS_ON` decides. Self-hosted (`["self-hosted","bbcube"]`, Azure Container Apps): no Docker, Python in its own venv, Playwright browsers only, `idf.py` from the image. A job stuck "queued" → label, `CI_RUNS_ON`, expired PAT, or a runner image too old (owner reruns `scripts/runner/setup-runner.sh`). *Re-run* repeats the old run's runner type; push a commit to switch. "Recent account payments have failed" → hosted minutes are out; tell a maintainer.
+- Commits pushed by a bot need "Approve and run workflows" from a maintainer.
+- Copilot reviews automatically: fix each comment with a test that fails before the fix, reply on the thread, and leave resolving threads to a maintainer.
 
 Never: merge, enable auto-merge, push to `main`, force-push, tag, release, delete branches, weaken a check, allowlist a gitleaks finding, edit `.editorconfig` to pass.
 
 After a firmware PR is green, give the CI run link with the `firmware` artifact and the flash rule: `bluebox-cube.bin` (or the release `-app.bin`) at **0x20000** keeps settings; `merged-binary.bin` at **0x0** erases NVS (Wi-Fi, pairing, panel password); after an OTA the cube may run from `ota_1`, so prefer the web panel update. Say what was not verified on hardware.
 
-Report: PR number and URL, CI state per job, open review threads, and what the owner must do. When you report straight to the owner, write Polish, briefly.
+Report: PR number and URL, CI state per job, open review threads, and what a maintainer must do.

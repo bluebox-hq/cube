@@ -47,17 +47,17 @@ Run `/hooks` in Claude Code to check they are loaded.
 ## In this repository: also Claude Code in the cloud
 
 Claude Code sessions in the cloud (claude.ai, the Claude app) start in a fresh container each time, so a hook set up in `~` is gone with the session.
-This repository therefore carries its own [`.claude/settings.json`](../../.claude/settings.json): the same hooks, running `$CLAUDE_PROJECT_DIR/docs/hooks/cube-hook.sh` from the checkout.
-Every session that works in `bluebox-cube`, on a laptop or in the cloud, runs them; without `CUBE_HOOK_URL` and `CUBE_HOOK_TOKEN` they do nothing.
+The repository does not turn hooks on for you: a hook runs a script from the checkout, and a pull request can change that script.
+To run the hooks in your own checkout, copy [`settings.project.example.json`](settings.project.example.json) to `.claude/settings.local.json`. Claude Code does not commit that file.
+It runs `$CLAUDE_PROJECT_DIR/docs/hooks/cube-hook.sh` on every event and `.claude/hooks/check-branch-name.sh` before each Bash command. Without `CUBE_HOOK_URL` and `CUBE_HOOK_TOKEN` the cube hook does nothing.
+Read both scripts before you turn them on, and again after you check out a branch that changes them.
 
 For a cloud session to light up the cube, set two things in your account, outside the repository:
 
 1. **Network access.** The cloud environment's proxy only lets allowed hosts through. Add `bbcube-<code>.azurewebsites.net` to the allowed domains (claude.ai → Settings → Capabilities, or the network settings of the cloud environment). Without it every post is refused and nothing shows; Claude Code is not affected.
 2. **The two variables.** Set `CUBE_HOOK_URL` and `CUBE_HOOK_TOKEN` as environment variables of the cloud environment. Do not put the token in a repository file.
 
-Other repositories get the same by copying `.claude/settings.json` and `docs/hooks/cube-hook.sh` into them (the command path follows the copy).
-
-A laptop with both the user-level hooks and this repository's hooks posts each event twice while working here. That is harmless (the second post sets the same state), but you can drop one of them.
+A laptop with both the user-level hooks and the project hooks posts each event twice while working here. That is harmless (the second post sets the same state), but you can drop one of them.
 
 ## Checking it works
 

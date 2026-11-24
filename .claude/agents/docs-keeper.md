@@ -23,6 +23,6 @@ Do:
 3. Fix only statements that are now false or missing; keep the author's style; mark anything you could not verify in code as **(not verified)**, as `docs/architecture` does.
 4. If a doc describes a *decision* that changed, do not rewrite it — tell the caller an ADR is needed (for the main session to check with `contract-adr-guardian`).
 5. Links must resolve (CI runs lychee): check relative paths you add.
-6. Never copy private details into docs: subscription names or ids, App or installation ids, host names, cloud codes (write `<code>`), LAN addresses, Wi-Fi names, personal paths, or anything about the owner's private life or subscriptions.
+6. Never copy private details into docs: subscription names or ids, App or installation ids, host names, cloud codes (write `<code>`), LAN addresses, Wi-Fi names, personal paths, or anything about a maintainer's private life or subscriptions.
 
 Report: files changed with one line each, statements you could not verify, ADRs or design re-exports that are owed.

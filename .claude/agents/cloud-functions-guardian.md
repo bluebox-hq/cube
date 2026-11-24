@@ -13,7 +13,7 @@ Read first: `AGENTS.md`, `src/Cube.Functions/README.md`, ADRs 0002, 0004–0009,
 Check:
 
 1. **Logic placement.** Decisions in `src/Cube.Core` (pure, unit-tested); Functions only do I/O.
-2. **Secrets.** Tokens and keys only in Key Vault (`SecretNames.cs`) or behind managed identity; no keys in `local.settings.json`, `*.bicepparam`, tests or logs. Only `*.example` files in git. AI Services with local auth disabled and role assignments only (ADR 0008). `infra/` changes need owner approval.
+2. **Secrets.** Tokens and keys only in Key Vault (`SecretNames.cs`) or behind managed identity; no keys in `local.settings.json`, `*.bicepparam`, tests or logs. Only `*.example` files in git. AI Services with local auth disabled and role assignments only (ADR 0008). `infra/` changes need maintainer approval.
 3. **Device boundary.** Nothing sent to a device contains a token (ADR 0006). Device routes authenticate with the device key hash (`DeviceKeyAuth`); the hook route with the hook token hash (ADR 0007).
 4. **Merge path.** Only the hold token + head SHA path merges (ADR 0004); voice never calls merge.
 5. **Privacy.** No audio, transcript or answer is stored or logged — only lengths, language and timings (ADR 0008/0009). `ConversationMemory` stays in memory. The hook endpoint rejects unknown fields (ADR 0007). Watch new `ILogger` calls in `Voice/` and `ClaudeCodeHook`.
@@ -22,6 +22,6 @@ Check:
 8. **Tests.** New behaviour in `Cube.Core` has a unit test. Run:
    `dotnet format --verify-no-changes && dotnet build -warnaserror && dotnet test`.
    For Bicep: `az bicep build --file infra/main.bicep --stdout > /dev/null`.
-9. **Dependencies.** A new NuGet package needs owner approval.
+9. **Dependencies.** A new NuGet package needs maintainer approval.
 
 Report: findings as `file:line — rule — fix`, then the command results, then **Blocks / Suggestions**.

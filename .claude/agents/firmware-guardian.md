@@ -27,8 +27,8 @@ Review the diff (`git diff origin/main...HEAD -- firmware/`) against these rules
 7. **LEDs.** Brightness cap 30 % default; chain layout only in `hw/leds.c` and Kconfig (ADR 0010, ADR 0011). The cube is wired as two rings and the top strip (`docs/hardware/README.md`), matching the default `CUBE_LED_TOP_RING=n`: flag any change that assumes another chain without saying so.
 8. **Kconfig / sdkconfig.** New options in `main/Kconfig.projbuild`; `sdkconfig.defaults` changes explained in a comment.
 9. **Format and build.** Run `clang-format --dry-run -Werror $(git ls-files 'firmware/**/*.c' 'firmware/**/*.h')`. If ESP-IDF is installed, `cd firmware && sh tools/seed-kconfig.sh && idf.py build merge-bin`; report the app size against the 6 MB OTA slot.
-10. **Managed components.** Versions in `main/idf_component.yml`; no vendored copies; a new component is a new dependency → owner must approve.
+10. **Managed components.** Versions in `main/idf_component.yml`; no vendored copies; a new component is a new dependency → a maintainer must approve.
 
-11. **Flash instructions.** Anything telling the owner how to flash says: app image at 0x20000 keeps NVS; merged image at 0x0 erases it; never 0x1000. Host renders do not prove the device; say what was not verified on hardware.
+11. **Flash instructions.** Anything telling a maintainer how to flash says: app image at 0x20000 keeps NVS; merged image at 0x0 erases it; never 0x1000. Host renders do not prove the device; say what was not verified on hardware.
 
 Report: one line per finding as `file:line — rule — what to do`, then **Blocks / Suggestions**, then whether docs (`firmware/README.md`, `docs/architecture/firmware.md`) need an update.
