@@ -1,0 +1,15 @@
+Bluebox Cube
+Copyright 2026 Dynatrace LLC
+
+This product was originally designed and created by Paweł Siwek
+(https://github.com/pawelsiwek).
+
+This product includes third-party material under its own license:
+
+- Montserrat font, rendered into bitmaps in firmware/main/ui/font_*.c
+  Copyright 2011 The Montserrat Project Authors (https://github.com/JulietaUla/Montserrat)
+  SIL Open Font License 1.1 (https://openfontlicense.org)
+
+Release firmware images also contain components fetched at build time,
+each under its own license: ESP-IDF (Apache License 2.0), LVGL (MIT) and
+the Espressif and Waveshare components listed in firmware/main/idf_component.yml.

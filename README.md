@@ -39,6 +39,10 @@ Waveshare ESP32-S3-Touch-AMOLED-1.75 (display, touch, IMU, dual mic + AEC, codec
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Security issues: [SECURITY.md](SECURITY.md).
 
+## Credits
+
+Created by [Paweł Siwek](https://github.com/pawelsiwek).
+
 ## License
 
-Code and documentation: [MIT](LICENSE). The Bluebox name and logo belong to Dynatrace and are used here with reference to the product; they are not covered by this license.
+Code and documentation: [Apache License 2.0](LICENSE). Attribution and third-party notices: [NOTICE](NOTICE). The Bluebox name and logo are trademarks of Dynatrace and are not covered by this license.
