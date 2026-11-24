@@ -53,8 +53,21 @@ ruleset() { # $1 = name, stdin = ruleset JSON
   fi
 }
 
+echo "▸ old rulesets from the private repository"
+for old in "branch naming" siwekR; do
+  id="$(gh api "repos/$REPO/rulesets" --jq ".[] | select(.name == \"$old\") | .id")"
+  [ -z "$id" ] || gh api -X DELETE "repos/$REPO/rulesets/$id" >/dev/null
+done
+
+# CodeQL skips itself while the repository is private, so its checks are required only once it is public.
+# c-cpp joins this list after its first green run.
+checks='[{ "context": "hygiene" }, { "context": "dotnet" }, { "context": "simulator" }, { "context": "firmware" }, { "context": "infra" }]'
+if [ "$(gh api "repos/$REPO" --jq .private)" = "false" ]; then
+  checks="$(jq -c '. + [{ "context": "analyze (csharp)" }, { "context": "analyze (javascript-typescript)" }, { "context": "analyze (actions)" }]' <<<"$checks")"
+fi
+
 echo "▸ ruleset: protect main"
-ruleset main <<'JSON'
+jq --argjson checks "$checks" '.rules |= map(if .type == "required_status_checks" then .parameters.required_status_checks = $checks else . end)' <<'JSON' | ruleset main
 {
   "name": "main",
   "target": "branch",
@@ -73,11 +86,7 @@ ruleset main <<'JSON'
         "allowed_merge_methods": ["squash"] } },
     { "type": "required_status_checks", "parameters": {
         "strict_required_status_checks_policy": true,
-        "required_status_checks": [
-          { "context": "hygiene" }, { "context": "dotnet" }, { "context": "simulator" },
-          { "context": "firmware" }, { "context": "infra" },
-          { "context": "analyze (csharp)" }, { "context": "analyze (javascript-typescript)" },
-          { "context": "analyze (actions)" }, { "context": "analyze (c-cpp)" } ] } }
+        "required_status_checks": [] } }
   ],
   "bypass_actors": [ { "actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "pull_request" } ]
 }
