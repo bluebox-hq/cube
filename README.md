@@ -23,15 +23,6 @@ More in the [architecture diagrams](docs/architecture).
   <img src="docs/images/cube-demo.gif" alt="Animated demo on a drawn cube: the sleep clock, picking the cube up, investigations, a voice question, swiping to REPO, holding to merge a PR, issues, coding agents and the side light" width="800">
 </p>
 
-## What it shows
-
-<p align="center">
-  <img src="docs/images/screens/Main.png" alt="Investigations screen: 7 investigations, 3 new" width="180">
-  <img src="docs/images/screens/Carousel.png" alt="Findings screen: 4 findings, 2 new" width="180">
-  <img src="docs/images/screens/GitHub.png" alt="Pull requests screen: 6 open, tap then hold to merge" width="180">
-  <img src="docs/images/screens/ClaudeFull.png" alt="Coding agents screen: 2 sessions need you" width="180">
-</p>
-
 ## Build your own
 
 About 6 hours of work, printing included, plus delivery from your electronics shop.
