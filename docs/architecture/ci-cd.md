@@ -88,8 +88,7 @@ flowchart LR
 ```mermaid
 flowchart TB
     rel["release.yml"] --> ver["set FIRMWARE_VERSION<br/>and firmware/version.txt"]
-    ver --> url["CUBE_CLOUD_URL variable<br/>into sdkconfig.defaults, if set"]
-    url --> build["idf.py build merge-bin"]
+    ver --> build["idf.py build merge-bin"]
     build --> merged["bluebox-cube-vX.Y.Z.bin<br/>merged, USB at 0x0"]
     build --> app["bluebox-cube-vX.Y.Z-app.bin<br/>app only, at most 6 MB"]
     merged & app --> sums["SHA256SUMS"]
