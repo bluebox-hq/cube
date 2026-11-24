@@ -1,4 +1,4 @@
-# Bluebox Cube â notes for Claude Code
+# Bluebox Cube — notes for Claude Code
 
 Read `AGENTS.md` first; it applies to every agent. This file adds what is specific to Claude Code.
 

@@ -14,7 +14,7 @@ The decision to treat each version as a versioned artefact: ADR [0017](../adr/00
 | v1/v2 split halves | 2026-11-06 … 08 | two 3-wall halves, USB-C socket low on the back, screen from outside, clear logos printed in place, TS12 under flexure pads | `hardware/split/concept.py` on `main`; **printed and assembled** |
 | v3 / v3.1 | 2026-11-08 | CAD, no knife edges, 0.4 mm chamfers, slim ring rails, third ring under a round top window, buttons dropped | CAD model, not in the repository |
 | v4 | 2026-11-09 | three parts with hidden M3 screws; lid with a clear "neural network" decor | CAD model, not in the repository |
-| v4.1 | 2026-11-09 | **A** front + left, **B** bottom + right, **C** top + back as one L piece sliding on from the back; 7 inserts, 7 screws | draft PR #19 (`v41_build.py`) |
+| v4.1 | 2026-11-09 | **A** front + left, **B** bottom + right, **C** top + back as one L piece sliding on from the back; 7 inserts, 7 screws | CAD model, not in the repository |
 | **v4.2** | 2026-11-10 | cockpit top: three dead-front LED fields, tub + carrier for a 9-LED strip, icon + word inlays | print files (STL + 3MF) in [`hardware/print/v4.2`](../../hardware/print/v4.2), see [v4.2 print files](v4.2-print.md) |
 
 The print files of v4.2, the version being printed now, are in the repository: [v4.2 print files](v4.2-print.md) (files, orientation, print notes, renders, checksums).
@@ -109,12 +109,11 @@ A 3MF per part with one body per colour does the same in one file; colours are s
 | --- | --- |
 | Exports of 2026-11-10 | [`hardware/print/v4.2`](../../hardware/print/v4.2): 11 STL and 5 3MF; orientation, filament per file and print notes on [v4.2 print files](v4.2-print.md), which replaces the export's `README.txt`. Originals in the owner's export folder `bluebox-print-v42/final/`, screenshots in `bluebox-print-v42/screens/` |
 | Earlier exports | folder `bluebox-print-v42/` (superseded by `final/`) |
+| CAD model and scripts | not in the repository; only the print exports are published |
 | Inlay SVGs and the top layout | [`docs/design/system/enclosure`](../design/system/enclosure) |
-
 
 ## Open
 
-- Put the v4.2 model into the repository (script or build log; the exports and notes are in [`hardware/print/v4.2`](../../hardware/print/v4.2)) and decide on draft PR #19.
 - Reprint A, B and the carrier one per plate (start with B); check that C's inlays read well and that white does not bleed into the windows (the Bluebox icon is only 0.17 mm inside the keep-out; move it 0.5 mm forward if it bleeds).
 - Side logo walls as separate slide-in panels (5 parts), so a rebrand reprints only two panels — asked 2026-11-10.
 - Per-LED lamps (3 per field): probably dropped in favour of alternating colours.
