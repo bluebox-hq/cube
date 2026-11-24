@@ -14,18 +14,17 @@ A 3D-printed desk cube that shows what [Bluebox](https://bluebox.dynatrace.com) 
 ## Demo
 
 <p align="center">
-  <a href="docs/images/cube-demo.mp4"><img src="docs/images/cube-demo.gif" alt="Animated demo on a drawn cube: the sleep clock, picking the cube up, investigations, a voice question, swiping to REPO, holding to merge a PR, issues, coding agents and the side light" width="640"></a>
+  <a href="docs/images/cube-demo.mp4"><img src="docs/images/cube-demo.gif" alt="Animated demo on a drawn cube: the sleep clock, picking the cube up, investigations, a voice question, swiping to REPO, holding to merge a PR, issues, coding agents and the side light" width="400"></a>
 </p>
-
-About 45 seconds on a drawn cube: the menu, a voice question, the REPO context and the side light. Click it for the [video](docs/images/cube-demo.mp4).
 
 ## What it shows
 
-| Investigations | Findings | Pull requests | Coding agents |
-| :---: | :---: | :---: | :---: |
-| <img src="docs/design/system/screens/Main.png" alt="Investigations screen: 7 investigations, 3 new" width="180"> | <img src="docs/design/system/screens/Carousel.png" alt="Findings screen: 4 findings, 2 new" width="180"> | <img src="docs/design/system/screens/GitHub.png" alt="Pull requests screen: 6 open, tap then hold to merge" width="180"> | <img src="docs/design/system/screens/ClaudeFull.png" alt="Coding agents screen: 2 sessions need you" width="180"> |
-
-Every screen is in the [design system](docs/design/README.md).
+<p align="center">
+  <img src="docs/images/screens/Main.png" alt="Investigations screen: 7 investigations, 3 new" width="180">
+  <img src="docs/images/screens/Carousel.png" alt="Findings screen: 4 findings, 2 new" width="180">
+  <img src="docs/images/screens/GitHub.png" alt="Pull requests screen: 6 open, tap then hold to merge" width="180">
+  <img src="docs/images/screens/ClaudeFull.png" alt="Coding agents screen: 2 sessions need you" width="180">
+</p>
 
 ## How it works
 
