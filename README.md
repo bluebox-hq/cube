@@ -1,6 +1,6 @@
 # Bluebox Cube
 
-A 3D-printed desk cube that shows what [Bluebox](https://bluebox.dynatrace.com) and GitHub are doing right now — and lets you talk to the agent and merge a ready PR without opening a browser.
+**Your desk buddy for AI-assisted engineering.** One glance, no laptop, no tab switching: are your apps and services healthy ([Bluebox](https://bluebox.dynatrace.com)), are tasks and pull requests waiting for you on GitHub, have your coding sessions finished?
 
 <p align="center">
   <img src="docs/images/cube-on-desk.webp" alt="The printed cube on a desk: a red backlit Bluebox logo on the side and the investigations screen on the round display" width="640">
@@ -14,7 +14,7 @@ A 3D-printed desk cube that shows what [Bluebox](https://bluebox.dynatrace.com) 
 ## Demo
 
 <p align="center">
-  <a href="docs/images/cube-demo.mp4"><img src="docs/images/cube-demo.gif" alt="Animated demo on a drawn cube: the sleep clock, picking the cube up, investigations, a voice question, swiping to REPO, holding to merge a PR, issues, coding agents and the side light" width="400"></a>
+  <img src="docs/images/cube-demo.gif" alt="Animated demo on a drawn cube: the sleep clock, picking the cube up, investigations, a voice question, swiping to REPO, holding to merge a PR, issues, coding agents and the side light" width="400">
 </p>
 
 ## What it shows
@@ -28,13 +28,25 @@ A 3D-printed desk cube that shows what [Bluebox](https://bluebox.dynatrace.com) 
 
 ## How it works
 
-```
-GitHub / Bluebox / Dynatrace ──webhooks──▶ Azure Functions (C#) ──▶ IoT Hub device twin ──▶ cube
-                                                 ▲                                           │
-                                                 └──────── events: lift, hold, side ─────────┘
-```
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/how-it-works-dark.svg">
+    <img src="docs/images/how-it-works-light.svg" alt="GitHub sends webhooks and Bluebox is polled by Azure Functions in your own Azure. Functions write what the cube shows to its device twin in IoT Hub; the cube sends back lift, hold, tilt and voice questions. Your phone signs in to the pairing page, and tokens and keys stay in Key Vault, never on the cube." width="900">
+  </picture>
+</p>
 
-All logic lives in Azure. The cube only renders the state it receives and reports gestures. Secrets never reach the device — pairing happens on your phone against your own Azure stack.
+More in the [architecture diagrams](docs/architecture).
+
+## Build your own
+
+About 6 hours, printing included, plus delivery from your electronics shop.
+
+1. **Buy the parts:** the [bill of materials](docs/hardware/bom.md) lists the board, two LED rings and an LED strip, a Li-Po battery, wires, a USB-C socket, screws and three filaments.
+2. **Print the enclosure** on a multi-colour printer: [print files and settings](docs/enclosure/v4.2-print.md).
+3. **Wire the electronics:** [wiring and netlist](docs/hardware/README.md).
+4. **Deploy the cloud** to your Azure subscription: [deployment guide](docs/deploy.md). `scripts/deploy.sh` does most of it.
+5. **Flash the firmware:** [firmware](firmware/README.md). Later updates come over the air from GitHub releases.
+6. **Pair the cube** on your phone: [user guide](docs/user-guide.md#pairing-a-cube).
 
 ## Status
 
