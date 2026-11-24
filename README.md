@@ -11,6 +11,14 @@ A 3D-printed desk cube that shows what [Bluebox](https://bluebox.dynatrace.com) 
 - **Voice:** lift the cube, ask about an investigation, get the report read back (Azure AI Speech and an Azure OpenAI model).
 - **Merge:** a green PR with approvals and passing checks merges when you hold the screen for 1.5 s. Put the cube on its side and auto-merge pauses.
 
+## Demo
+
+<p align="center">
+  <a href="docs/images/cube-demo.mp4"><img src="docs/images/cube-demo.gif" alt="Animated demo on a drawn cube: the sleep clock, picking the cube up, investigations, a voice question, swiping to REPO, holding to merge a PR, issues, coding agents and the side light" width="640"></a>
+</p>
+
+About 45 seconds on a drawn cube: the menu, a voice question, the REPO context and the side light. Click it for the [video](docs/images/cube-demo.mp4).
+
 ## What it shows
 
 | Investigations | Findings | Pull requests | Coding agents |
