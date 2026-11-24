@@ -4,6 +4,7 @@ What is wired inside the cube, pin by pin.
 The current build is enclosure v4.2: two side rings, a 9-LED strip under the three top fields, and no extra switches.
 The diagrams in [`docs/architecture/hardware.md`](../architecture/hardware.md) show the shape; this page is the build reference.
 Dimensions of the board and the enclosure are in [`hardware/SPEC.md`](../../hardware/SPEC.md); the enclosure itself is in [`docs/enclosure`](../enclosure/README.md); parts are in [`bom.md`](bom.md).
+Step by step: [assembly guide](assembly.md).
 
 > Drawn from the build notes; verify against the board before soldering.
 
