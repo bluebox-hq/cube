@@ -40,7 +40,7 @@ The script asks once for everything the cloud needs, so pairing a cube later tak
 | Dynatrace environment URL | Key Vault `dynatrace-url` | optional; `https://<id>.apps.dynatrace.com` (a `.live.` URL is mapped to `.apps.`) |
 | Dynatrace platform token | Key Vault `dynatrace-credential` | optional; typed hidden; checked with one Grail query |
 | Dynatrace ingest token | Key Vault `dynatrace-ingest-token` | optional; typed hidden; the cloud's own logs, metrics and spans (ADR 0025) |
-| Dynatrace OTLP endpoint | Key Vault `dynatrace-otlp-endpoint` | asked once the ingest token is stored; default derived from the environment URL; checked with an empty OTLP log export |
+| Dynatrace OTLP endpoint | Key Vault `dynatrace-otlp-endpoint` | asked once the ingest token is stored; default derived from the environment URL when that is stored; checked with an empty OTLP log export |
 
 Tokens never appear on a command line, in `~/bbcube.env`, in Bicep parameters or in the deployment history: the script writes each through a private temp file that it shreds. Without a terminal (CI), it reads `BLUEBOX_TOKEN`, `DYNATRACE_URL`, `DYNATRACE_TOKEN`, `DYNATRACE_INGEST_TOKEN` and `DYNATRACE_OTLP_ENDPOINT` from the environment and skips what is missing.
 

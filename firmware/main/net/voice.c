@@ -461,10 +461,13 @@ static answer_t ask(uint32_t session, const char *base, int samples, const char 
         esp_http_client_set_timeout_ms(c, READ_STALL_MS);
         result = play(c, session, conversation != NULL);
     } else {
-        // A warning goes to the cloud's logs (ADR 0025); the trace id finds the cloud's side of it.
-        ESP_LOGW(TAG, "question failed: answer status %d, trace %s", status, trace_id);
         ui_voice_post(session, UI_VOICE_ERROR, status < 0 ? UI_VOICE_ERR_UNREACHABLE : error_for(status));
         result = ANSWER_FAILED;
+    }
+    if (result == ANSWER_FAILED) {
+        // Also after a 200 whose answer broke off. A warning goes to the cloud's logs (ADR 0025);
+        // the trace id finds the cloud's side of it.
+        ESP_LOGW(TAG, "question failed: answer status %d, trace %s", status, trace_id);
     }
     esp_http_client_close(c);
     esp_http_client_cleanup(c);

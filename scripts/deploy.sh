@@ -234,8 +234,9 @@ install_secret bluebox-token "Bluebox access token (Bluebox > Account > Access t
 install_secret dynatrace-url "Dynatrace environment URL, e.g. https://abc12345.apps.dynatrace.com (optional)" DYNATRACE_URL visible
 if secret_exists dynatrace-url; then
   install_secret dynatrace-credential "Dynatrace platform token (scopes: storage:buckets:read, storage:events:read, storage:metrics:read, storage:entities:read, storage:logs:read)" DYNATRACE_TOKEN hidden
-  install_secret dynatrace-ingest-token "Dynatrace ingest token for the cloud's logs, metrics and spans (Access tokens; scopes: logs.ingest, metrics.ingest, openTelemetryTrace.ingest)" DYNATRACE_INGEST_TOKEN hidden
 fi
+# Independent of the source URL above: telemetry export needs only the ingest token and the OTLP endpoint.
+install_secret dynatrace-ingest-token "Dynatrace ingest token for the cloud's logs, metrics and spans, optional (Access tokens; scopes: logs.ingest, metrics.ingest, openTelemetryTrace.ingest)" DYNATRACE_INGEST_TOKEN hidden
 
 # The OTLP endpoint of an environment: the apps host becomes the classic API host
 # (abc12345.apps.dynatrace.com -> abc12345.live.dynatrace.com, *.apps.dynatracelabs.com -> *.dynatracelabs.com).
@@ -244,10 +245,17 @@ otlp_endpoint() {
   host=$(printf '%s' "$1" | sed -E 's#^https?://##; s#/.*##; s#\.apps\.dynatrace\.com$#.live.dynatrace.com#; s#\.apps\.dynatracelabs\.com$#.dynatracelabs.com#')
   printf 'https://%s/api/v2/otlp' "$host"
 }
-# Asked once, with the derived endpoint as the default; DYNATRACE_OTLP_ENDPOINT replaces a stored one.
+# Asked once, with the endpoint derived from dynatrace-url as the default when that is stored;
+# DYNATRACE_OTLP_ENDPOINT replaces a stored one.
 if secret_exists dynatrace-ingest-token && { [ -n "${DYNATRACE_OTLP_ENDPOINT:-}" ] || ! secret_exists dynatrace-otlp-endpoint; }; then
-  ask DYNATRACE_OTLP_ENDPOINT "Dynatrace OTLP endpoint" "$(otlp_endpoint "$(az keyvault secret show --vault-name "$KV" -n dynatrace-url --query value -o tsv)")"
-  if put_secret dynatrace-otlp-endpoint "${DYNATRACE_OTLP_ENDPOINT%/}"; then
+  OTLP_DEFAULT=""
+  if [ -z "${DYNATRACE_OTLP_ENDPOINT:-}" ] && secret_exists dynatrace-url; then
+    OTLP_DEFAULT=$(otlp_endpoint "$(az keyvault secret show --vault-name "$KV" -n dynatrace-url --query value -o tsv)")
+  fi
+  ask DYNATRACE_OTLP_ENDPOINT "Dynatrace OTLP endpoint, e.g. https://abc12345.live.dynatrace.com/api/v2/otlp" "$OTLP_DEFAULT"
+  if [ -z "$DYNATRACE_OTLP_ENDPOINT" ]; then
+    echo "  dynatrace-otlp-endpoint not set: telemetry export stays off. Set DYNATRACE_OTLP_ENDPOINT and run again." >&2
+  elif put_secret dynatrace-otlp-endpoint "${DYNATRACE_OTLP_ENDPOINT%/}"; then
     echo "  dynatrace-otlp-endpoint stored in Key Vault"
   else
     echo "  dynatrace-otlp-endpoint could NOT be stored in Key Vault (see the error above). Fix it and run again." >&2
