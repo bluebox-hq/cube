@@ -93,13 +93,14 @@ jobs:
           sudo chown -R "$(id -u)" dist
           (cd dist && sha256sum ./*.bin ./*.zip > SHA256SUMS)
           pre=""; case "$TAG" in v0.*|*-*) pre="--prerelease";; esac
+          # Generated notes start at the last tag in this commit's history. Without --notes-start-tag GitHub
+          # takes the latest release, and a release whose tag is not an ancestor makes the API answer 500.
+          prev=$(git describe --tags --abbrev=0 --match 'v*' HEAD 2>/dev/null || true)
+          printf '%s\n' "$NOTES" > notes.md
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
+          elif [ -n "$prev" ]; then
+            gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "$TAG" --notes-file notes.md --generate-notes --notes-start-tag "$prev" $pre
           else
-            if [ -n "$NOTES" ]; then
-              printf '%s\n' "$NOTES" > notes.md
-              gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "$TAG" --notes-file notes.md --generate-notes $pre
-            else
-              gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "$TAG" --generate-notes $pre
-            fi
+            gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "$TAG" --notes-file notes.md $pre
           fi
