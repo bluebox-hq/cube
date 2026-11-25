@@ -3,19 +3,17 @@
 For someone who runs a cube and its cloud, not someone who changes the code.
 Setting the cloud up for the first time is in [deploy.md](deploy.md); this guide covers what you do afterwards.
 
-| Chapter | Status |
-| --- | --- |
-| [Pairing a cube](#pairing-a-cube) | written |
-| [Configuring the cube and its sources](#configuring-the-cube-and-its-sources) | written |
-| [Updating the cloud to a new release](#updating-the-cloud-to-a-new-release-with-the-azure-cli) | written |
+1. [Pairing a cube](#pairing-a-cube)
+2. [Configuring the cube and its sources](#configuring-the-cube-and-its-sources)
+3. [Updating the cloud to a new release](#updating-the-cloud-to-a-new-release-with-the-azure-cli)
 
-Placeholders: `<cloud-code>` is the three-character cloud code that `scripts/deploy.sh` printed, `<functions-host>` is `bbcube-<cloud-code>.azurewebsites.net`, `<code>` is a pairing code shown on the cube, `<device-id>` is the cube's id (`cube-` and twelve hex digits), `<cube-ip>` is the cube's address in your network.
+Placeholders: `<cloud-code>` is the three-character cloud code that `scripts/deploy.sh` printed, `<functions-host>` is `bbcube-<cloud-code>.azurewebsites.net`, `<code>` is a pairing code shown on the cube, `<device-id>` is the cube's id (`cube-` and twelve hex digits; web panel **Status → Device id**), `<cube-ip>` is the cube's address in your network.
 
 ## Pairing a cube
 
 Pairing ties a new cube to your cloud and to your GitHub and Bluebox accounts.
-The cube registers itself with the cloud (ADR 0014); you approve it on your phone.
-The cube never sees a token: everything you type on the pairing page goes to the Key Vault of your cloud.
+The cube registers itself with the cloud; you approve it on your phone.
+The cube never sees your Bluebox, GitHub or Dynatrace token: everything you type on the pairing page goes to the Key Vault of your cloud.
 
 ### Before you start
 
@@ -134,7 +132,7 @@ The cube's web panel links back to this page: **Status → Connection → Pairin
 A paired cube does not show a pairing code again.
 To pair it again (for example to give it its own Bluebox token, another GitHub installation or another owner), reset it:
 
-1. Hold the **BOOT** button of the board for 5 s while the cube runs. The cube erases what it saved (Wi-Fi, its key and cloud address, the panel password, and the Screen, Carousel and sleep, Voice and Lights settings of the web panel) and restarts.
+1. Hold the **BOOT** button for 5 s while the cube runs: a paper clip through its slot in the bottom of the enclosure ([assembly guide, Close the cube](hardware/assembly.md#8-close-the-cube)). The cube erases what it saved (Wi-Fi, its key and cloud address, the panel password, and the Screen, Carousel and sleep, Voice and Lights settings of the web panel) and restarts.
 2. Go through steps 1–7 again.
 
 The cube keeps its device id and makes a new key.
@@ -144,7 +142,7 @@ If a different account pairs the cube, the cloud drops the Bluebox and Dynatrace
 To replace only the Bluebox token, a reset is not needed:
 
 - The cloud-wide token of the install owner: run `scripts/deploy.sh` again and answer `n` to "Keep it?" ([deploy.md, Install parameters](deploy.md#41-install-parameters)).
-- A token stored for one cube at pairing: overwrite the Key Vault secret `bluebox-token-<device-id>` ([manual-setup.md, Key Vault secrets](manual-setup.md#5-key-vault-secrets)).
+- A token stored for one cube at pairing: overwrite the Key Vault secret `bluebox-token-<device-id>`. Only an account with the **Key Vault Secrets Officer** role on the vault can, which `scripts/deploy.sh` gives the account that ran it ([manual-setup.md, Key Vault secrets](manual-setup.md#5-key-vault-secrets)).
 
 The next poll, within a minute, uses the new token.
 
@@ -164,7 +162,7 @@ How each screen looks is in the [design system](design/system/README.md); this c
 
 At every start, once the cube has joined Wi-Fi, it shows "Admin panel" and its address for 15 s.
 Open `http://<cube-ip>/` in a browser on a computer or phone in the same network.
-The panel is plain `http` and is served only inside your network.
+The panel is plain `http` and is served only inside your network: the password travels unencrypted, so open the panel only on a Wi-Fi you trust.
 
 ### 2. Set the panel password (first time only)
 
@@ -194,7 +192,7 @@ Below, four tabs: **Status**, **Logs**, **Lights** and **Settings**.
 | --- | --- |
 | ![The web panel's Status tab](design/system/screens/PanelStatus.png) | ![The web panel on a phone](design/system/screens/PanelPhone.png) |
 
-The panel pictures come from the design project; labels follow the firmware where they differ, and the **Lights** tab is newer than the drawings.
+The pictures can differ in details from your panel; the labels in this guide follow the firmware.
 
 ### Status
 
@@ -245,7 +243,7 @@ The panel says "Saved.", "Nothing changed." or, after a Wi-Fi or cloud change, "
 
 The other cards act at once, without **Save**:
 
-- **Firmware**: the running version and slot. **Check for update** asks your cloud for a newer release on the channel; **Install <version>** downloads it, checks it, restarts into it and goes back to the previous version if the new one does not connect within a few minutes. **Automatic updates** (**On - at night, when nobody uses the cube**, default, or **Off**) and **Channel** (**Pre-releases (every release so far)**, default, or **Stable releases only**) are saved when you change them. Details: [firmware/README.md, Updates](../firmware/README.md#updates) and ADR 0006.
+- **Firmware**: the running version and slot. **Check for update** asks your cloud for a newer release on the channel; **Install <version>** downloads it, checks it, restarts into it and goes back to the previous version if the new one does not connect within a few minutes. **Automatic updates** (**On - at night, when nobody uses the cube**, default, or **Off**) and **Channel** (**Pre-releases (every release so far)**, default, or **Stable releases only**) are saved when you change them. Details: [firmware/README.md, Updates](../firmware/README.md#updates).
 - **Panel password**: **Current password**, **New password**, **Change password**; other browsers are signed out.
 - **Restart**: **Restart now** restarts the cube; settings and pairing stay.
 
@@ -274,14 +272,14 @@ What each source reads, and how often, is in [contracts/sources.md](../contracts
 5. Install the hook as [docs/hooks/README.md](hooks/README.md) describes: for every project on a laptop, or for Claude Code sessions in the cloud (an allowed domain and the two variables in the cloud environment).
 
 What you should see: the pairing page says "Connected, …"; a new Claude Code session appears in the Coding agents context within a minute, and a session that starts waiting for your permission or an answer wakes the cube and jumps to it, marked amber.
-Only the state, the project folder name, tool names and times leave your laptop (ADR 0007).
+Only the state, the project folder name, tool names and times leave your laptop.
 The context is shown only while there are sessions.
 
 ### Using the cube, as far as the settings go
 
 - **Contexts.** Swipe up and down between Bluebox (navy), Repo (black with a grey ring) and Coding agents (dark orange ring); swipe left and right between the screens of a context ([design system, Contexts](design/system/README.md#contexts-colour-tells-where-you-are)).
-- **Merging** (ADR 0004). Tap a pull request for its merge screen. On a ready pull request it says "Hold 1.5 s to merge": hold the screen until it merges. Lifting cancels. Putting the cube on its side pauses auto-merge ("Auto-merge paused", the REPO field amber) until you stand it up.
-- **Talking** (ADR 0008, ADR 0009). With **Talk when picked up** on, pick the cube up: it chimes and shows "Listening" with "Put down to stop"; speak, it answers and listens again until you put it down. Or hold the screen for 0.4 s anywhere except the merge screen, speak and let go. The microphone is on only while "Listening" shows.
+- **Merging**. Tap a pull request for its merge screen. On a ready pull request it says "Hold 1.5 s to merge": hold the screen until it merges. Lifting cancels. Putting the cube on its side pauses auto-merge ("Auto-merge paused", the REPO field amber) until you stand it up.
+- **Talking**. With **Talk when picked up** on, pick the cube up: it chimes and shows "Listening" with "Put down to stop"; speak, it answers and listens again until you put it down. Or hold the screen for 0.4 s anywhere except the merge screen, speak and let go. The microphone is on only while "Listening" shows.
 - **Sleep.** After **Sleep after quiet** the cube shows the sleep clock; touching or picking it up wakes it.
 
 ![How you move between contexts and screens](design/system/screens/Swipe.png)
@@ -294,9 +292,9 @@ The context is shown only while there are sessions.
 
 | Symptom | What to do |
 | --- | --- |
-| You missed the "Admin panel" address | look for `bluebox-cube` in your router's list of devices, or restart the cube (to be confirmed: how to power-cycle a cube with a battery) and watch the screen once it has joined Wi-Fi |
+| You missed the "Admin panel" address | look for `bluebox-cube` in your router's list of devices, or restart the cube and watch the screen once it has joined Wi-Fi. To restart: unplug and plug USB in again; on battery, hold **PWR** until the screen goes off, then press it |
 | "ask for a new code" or "wrong code - ask for a new one" on **First start** | tap **Show a code on the cube** again and type the new code |
-| "screen busy - the cube's display is stuck" | restart the cube (to be confirmed, as above) |
+| "screen busy - the cube's display is stuck" | restart the cube: **Settings → Restart** in the web panel, or **PWR** as above |
 | You forgot the panel password | only a reset clears it, and a reset also clears the pairing ([Pairing again](#pairing-again-and-a-cube-that-changes-hands)) |
 | **Firmware** says "This is the newest version on the channel." | nothing to install; **Stable releases only** offers nothing while every release is a pre-release |
 | **Firmware** shows "failed" with a message, or **Last update** shows a rollback | copy the **Logs**; a rolled-back version is not installed automatically again |
@@ -317,17 +315,17 @@ Every [GitHub release](https://github.com/bluebox-hq/cube/releases) carries `bbc
 Uploading it replaces the code of your Function App.
 You need the Azure CLI only, no .NET SDK and no `func`.
 
-Use the release whose firmware your cubes run, or a newer one.
+Use the release whose firmware your cubes run (web panel **Status → Firmware**), or a newer one.
 The `.bin` files in the same release are cube firmware and are not part of this procedure.
 
 ### 1. Sign in and find your Function App
 
 ```sh
 az login
-az functionapp list --query "[].{name:name, rg:resourceGroup, sku:sku}" -o table
+az functionapp list --query "[?starts_with(name, 'bbcube-')].{name:name, rg:resourceGroup}" -o table
 ```
 
-Note the name and the resource group of the cube's app (the one `scripts/deploy.sh` created, `FlexConsumption`).
+Note the name and the resource group of the cube's app, `bbcube-<cloud-code>` (also `FUNC` and `RG` in `~/bbcube.env`).
 If you have several subscriptions, pick the right one first with `az account set -s <subscription>`.
 
 ### 2. Download the package
@@ -353,7 +351,7 @@ grep "bbcube-functions-$v.zip" SHA256SUMS | sha256sum -c -       # Linux, Cloud 
 ```
 
 It must print `OK`.
-The release page also shows the same SHA-256 next to each asset.
+This catches a damaged download. It does not prove who made the release: both files come from the same release page.
 
 ### 4. Upload
 
@@ -385,8 +383,8 @@ The cube shows fresh state within a minute, after the next poll.
 ### What this does not update
 
 - **Infrastructure and settings.** A release that changes Bicep or app settings says so in its notes; run `scripts/deploy.sh` again for those ([deploy.md](deploy.md#12-deploy)).
-- **Cube firmware.** The cloud offers the release's firmware to the cube (ADR 0006); the zip does not flash anything.
+- **Cube firmware.** The cloud offers the release's firmware to the cube; the zip does not flash anything.
 
 ### Going back
 
-Upload the zip of the previous release the same way.
+Upload the zip of the previous release the same way. After a release that changed infrastructure or settings, the previous code may not work with them; its notes say so.
