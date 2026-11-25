@@ -7,6 +7,7 @@ idf_component_register(
         "net/wifi.c"
         "net/portal.c"
         "net/logbuf.c"
+        "net/logship.c"
         "net/webpanel.c"
         "net/sas.c"
         "net/dps.c"

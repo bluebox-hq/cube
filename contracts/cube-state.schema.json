@@ -1188,6 +1188,46 @@
             }
           },
           "description": "Sent when a hold starts. The reply carries a one-time token (TTL 30 s) that the device sends back in `hold_merge` when the hold completes."
+        },
+        {
+          "type": "object",
+          "description": "The cube's warnings and errors since the previous log event, at most every 5 minutes (ADR 0025). The cloud writes each line to Dynatrace as a log record with the device id.",
+          "required": [
+            "type",
+            "at",
+            "uptimeMs",
+            "lines"
+          ],
+          "properties": {
+            "type": {
+              "const": "log"
+            },
+            "at": {
+              "$ref": "#/$defs/timestamp"
+            },
+            "uptimeMs": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Milliseconds since boot when the event was sent; places the lines' own boot-relative times."
+            },
+            "version": {
+              "type": "string",
+              "description": "Firmware version."
+            },
+            "lines": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 2048
+              },
+              "description": "ESP-IDF log lines, `W (<ms since boot>) <tag>: <text>` or `E (...)`, colour codes removed, secrets masked on the cube."
+            },
+            "dropped": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Lines left out because the event reached 2 KB of text."
+            }
+          }
         }
       ]
     },

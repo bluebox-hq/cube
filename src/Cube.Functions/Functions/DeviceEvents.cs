@@ -13,8 +13,9 @@ namespace Cube.Functions.Functions;
 /// Device-to-cloud messages from IoT Hub's Event Hub-compatible endpoint. Every message type in
 /// contracts/cube-state.schema.json `events` is handled here; requests get a cloud-to-device reply.
 /// </summary>
-public sealed class DeviceEvents(DeviceStore store, Refresh refresh, TwinWriter twin, SourceFactory sources, ILogger<DeviceEvents> log)
+public sealed class DeviceEvents(DeviceStore store, Refresh refresh, TwinWriter twin, SourceFactory sources, ILogger<DeviceEvents> log, ILoggerFactory loggers)
 {
+    private readonly ILogger _cubeLog = loggers.CreateLogger(CubeLogs.Category);
     private static readonly TimeSpan HoldTokenLifetime = TimeSpan.FromSeconds(30);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -45,10 +46,17 @@ public sealed class DeviceEvents(DeviceStore store, Refresh refresh, TwinWriter 
 
     public async Task HandleAsync(string deviceId, string json, CancellationToken ct)
     {
-        var device = await store.GetAsync(deviceId, ct) ?? new DeviceRecord { RowKey = deviceId };
         using var doc = JsonDocument.Parse(json);
         var root = doc.RootElement;
         var type = root.GetProperty("type").GetString();
+        if (type == "log")
+        {
+            // The cube's warnings and errors need no device record (ADR 0025).
+            CubeLogs.Write(_cubeLog, deviceId, root);
+            return;
+        }
+
+        var device = await store.GetAsync(deviceId, ct) ?? new DeviceRecord { RowKey = deviceId };
         var requestId = root.TryGetProperty("requestId", out var r) ? r.GetString() : null;
 
         switch (type)

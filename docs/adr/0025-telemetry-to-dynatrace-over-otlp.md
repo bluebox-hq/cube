@@ -13,11 +13,15 @@ The cube's logs live only in a RAM ring buffer behind its web panel, and a voice
 2. The ingest token is an access token with `logs.ingest`, `metrics.ingest` and `openTelemetryTrace.ingest`, separate from the read-only platform token of ADR 0005. It and the OTLP endpoint are Key Vault secrets (`dynatrace-ingest-token`, `dynatrace-otlp-endpoint`) that `scripts/deploy.sh` stores and the app reads through Key Vault references.
 3. Without both values, or while a reference is unresolved, the app runs without export and says so on start. Telemetry is optional, like the Dynatrace source.
 4. Application Insights, the Log Analytics workspace and the Monitoring Metrics Publisher role are removed from `infra/`.
-5. The cube's warnings and errors reach Dynatrace through the cloud over the existing MQTT connection, and the cube sends `traceparent` so a voice question is one trace. Both are separate changes under this decision.
+5. The cube never talks to Dynatrace: an ingest token on the device would break "secrets stay in Azure" (ADR 0014), and a second TLS connection costs internal RAM (ADR 0012). Its warnings and errors go over the existing MQTT connection as a `log` device-to-cloud event (`contracts/cube-state.schema.json`), at most every 5 minutes and up to 2 KB of text, with secrets already masked by the log buffer. The Functions write each line as a log record of the category `Cube.Device` with `device.id`, the tag, the text, the time the cube logged it and the firmware version (`Functions/CubeLogs.cs`).
+6. The cube sends a W3C `traceparent` with each voice question, so the Functions' spans and logs for that question share its trace id; a failed question logs that trace id on the cube.
 
 ## Consequences
 
 - Only the worker exports. The Functions host runs with `telemetryMode: OpenTelemetry` but gets no OTLP settings, so host-level failures (the worker not starting, binding errors) show only in the Function App's log stream, not in Dynatrace.
 - An install without a Dynatrace environment has no telemetry store at all; the log stream is what remains.
 - A rotated ingest token takes effect after a restart of the Function App, or when App Service refreshes Key Vault references (within a day).
+- The free IoT Hub meters a message per 0.5 KB: a 2 KB log event is four of its 8 000 messages a day, so a cube that warns all day uses up to about 1 150 of them. Lines beyond 2 KB in one interval are counted (`dropped`), not sent, and info lines never leave the cube.
+- A log record's time is when the cloud received it; the time the cube logged the line is the `cube.logged_at` attribute, `unknown` for lines from before a restart.
+- The cube does not export spans of its own, so a voice question's trace starts at the Functions with a parent the cube never reports.
 - Existing clouds keep their Application Insights and Log Analytics resources until they are deleted by hand (`docs/deploy.md`, section 4).

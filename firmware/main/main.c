@@ -31,6 +31,7 @@
 #include "net/dps.h"
 #include "net/iothub.h"
 #include "net/logbuf.h"
+#include "net/logship.h"
 #include "net/ota.h"
 #include "net/portal.h"
 #include "net/voice.h"
@@ -373,6 +374,25 @@ static void send_simple(const char *type)
 // changes screen every few seconds. So a screen change alone is reported at most this often; anything
 // else in the report (orientation, rotation, a new connection) still goes out at once.
 #define SCREEN_REPORT_MIN_S 300
+
+// Warnings and errors go to the cloud, and from there to Dynatrace (ADR 0025), at most this often.
+// The free hub meters a message per 0.5 KB, so one event of up to 2 KB every 5 min is at most
+// about 1 150 of its 8 000 messages a day, and only on a day with warnings all the time.
+#define LOGSHIP_INTERVAL_S 300
+static int s_logship_s; // seconds until the next log event may go out
+
+static void ship_logs(void)
+{
+    if (!s_hub_up || s_demo || --s_logship_s > 0) {
+        return;
+    }
+    s_logship_s = LOGSHIP_INTERVAL_S;
+    cJSON *ev = logship_collect();
+    if (ev) {
+        cJSON_AddStringToObject(ev, "version", FIRMWARE_VERSION);
+        send_event(ev);
+    }
+}
 static char s_reported[256]; // the last report sent on this connection
 static int64_t s_reported_at; // esp_timer time of it
 static bool s_screen_unreported;
@@ -989,6 +1009,7 @@ static void handle(const ev_t *ev)
         }
         break;
     case EV_TICK:
+        ship_logs();
         if (s_screen_unreported && s_hub_up) {
             report_properties(false);
         }

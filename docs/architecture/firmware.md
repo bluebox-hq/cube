@@ -107,6 +107,7 @@ flowchart LR
 ```
 
 Gestures that leave the cube: `lift`, `put_down`, `orientation` (side pauses auto-merge), `get_report`, `issue_hold_token`, `hold_merge` ([`contracts/cube-state.schema.json`](../../contracts/cube-state.schema.json), `events`).
+Warnings and errors leave the cube too: `net/logship.c` picks the `W` and `E` lines out of `net/logbuf.c` and sends them as one `log` event at most every 5 minutes, up to 2 KB of text; the cloud writes them to Dynatrace (ADR [0025](../adr/0025-telemetry-to-dynatrace-over-otlp.md)). A voice question carries a `traceparent`, and a failed one logs its trace id.
 A nudge and in-hand / out-of-hand stay on the device.
 
 ## UI state
