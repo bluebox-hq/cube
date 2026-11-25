@@ -19,7 +19,7 @@ You need these before you run the script. Steps a and b are required; c and d ar
 
 **b. GitHub App.** It lets the cloud read your repositories and merge a pull request when you hold the cube.
 
-1. Open `https://github.com/settings/apps/new`. For repositories in an organization, use the organization's *Settings → Developer settings → GitHub Apps → New GitHub App* instead.
+1. Open `https://github.com/settings/apps/new`. For repositories in an organization, use the organization's *Settings → Developer settings → GitHub Apps → New GitHub App* instead. In an organization only an **owner** can install the App (step 5); a GitHub App manager can create it but not install it, so have an owner do step 5 and give you the installation id.
 2. Fill it in:
    - **GitHub App name**: `<your-login>-bluebox-cube`;
    - **Homepage URL**: any URL, for example your fork;
@@ -35,7 +35,7 @@ You need these before you run the script. Steps a and b are required; c and d ar
    - **Where can this GitHub App be installed?**: Only on this account.
 3. Select **Create GitHub App**. Note the **App ID** at the top of the page.
 4. Under **Private keys**, select **Generate a private key**. A `.pem` file downloads.
-5. Select **Install App**, pick your account, choose **Only select repositories**, then pick the repositories the cube should show (at most 20).
+5. Select **Install App** in the App's left menu, pick your account or organization, choose **Only select repositories**, then pick the repositories the cube should show (at most 20).
 6. After the install, the browser is on `https://github.com/settings/installations/<number>` (for an organization `https://github.com/organizations/<org>/settings/installations/<number>`). Note that number: it is the **installation id**.
 
 **c. Bluebox access token** (for Bluebox findings and sessions on the cube). In Bluebox:
