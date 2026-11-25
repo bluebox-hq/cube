@@ -23,7 +23,7 @@ You need these before you run the script. Steps a and b are required; c and d ar
 2. Fill it in:
    - **GitHub App name**: `<your-login>-bluebox-cube`;
    - **Homepage URL**: any URL, for example your fork;
-   - **Webhook → Active**: untick it for now. **Webhook URL** is then optional; if the form still asks, type any https URL such as `https://example.com/`. Leave **Secret** empty. The real URL and secret come from `deploy.sh` in 1.2; you fill them in in 1.3;
+   - **Webhook → Active**: leave it ticked, or **Subscribe to events** below does not show. **Webhook URL**: `https://example.com/` for now. **Secret**: empty. The real URL and secret come from `deploy.sh` in 1.2; you replace them in 1.3. Until then GitHub's deliveries to example.com fail, which does no harm;
    - **Repository permissions**:
      - Metadata: Read-only;
      - Contents: Read and write;
@@ -31,7 +31,7 @@ You need these before you run the script. Steps a and b are required; c and d ar
      - Issues: Read-only;
      - Checks: Read-only;
      - Actions: Read-only.
-   - **Subscribe to events**: Issues, Pull request, Pull request review, Check suite, Workflow run, Push. The events show up only after you set the permissions above.
+   - **Subscribe to events**: Issues, Pull request, Pull request review, Check suite, Workflow run, Push. Each event shows up only after its permission above is set, and only while the webhook is active.
    - **Where can this GitHub App be installed?**: Only on this account.
 3. Select **Create GitHub App**. Note the **App ID** at the top of the page.
 4. Under **Private keys**, select **Generate a private key**. A `.pem` file downloads.
@@ -78,11 +78,11 @@ The script stores the `.pem` in Key Vault and deletes the local file. At the end
 
 Below that it lists every install parameter and whether each token was accepted.
 
-### 1.3 Turn the webhook on
+### 1.3 Point the webhook at the cloud
 
 1. In the GitHub App: **Settings → Webhook**. For an organization App, open it from the organization's settings.
-2. Tick **Active**.
-3. **Webhook URL**: the `Webhook URL` the script printed.
+2. **Active** stays ticked.
+3. **Webhook URL**: replace `https://example.com/` with the `Webhook URL` the script printed.
 4. **Webhook secret**: the content of `~/webhook.secret`.
 5. Select **Save changes**.
 6. Delete the local copy of the secret: `rm ~/webhook.secret`.
@@ -216,8 +216,8 @@ az resource delete -g <rg> -n <name>-logs --resource-type Microsoft.OperationalI
 | Homepage URL | any URL |
 | Callback URL | empty |
 | Request user authorization (OAuth) during installation | off |
-| Webhook → Active | off at creation, on after the deployment ([1.3](#13-turn-the-webhook-on)) |
-| Webhook URL | the `Webhook URL` printed by `deploy.sh`, `https://<host>/api/webhooks/github` |
+| Webhook → Active | on; GitHub shows the events only for an active webhook |
+| Webhook URL | `https://example.com/` at creation, then the `Webhook URL` printed by `deploy.sh`, `https://<host>/api/webhooks/github` ([1.3](#13-point-the-webhook-at-the-cloud)) |
 | Webhook secret | the content of `~/webhook.secret` (made by `deploy.sh`, stored as Key Vault `github-webhook-secret`) |
 | Where can this GitHub App be installed? | Only on this account |
 
