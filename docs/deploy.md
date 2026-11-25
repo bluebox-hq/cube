@@ -23,7 +23,7 @@ You need these before you run the script. Steps a and b are required; c and d ar
 2. Fill it in:
    - **GitHub App name**: `<your-login>-bluebox-cube`;
    - **Homepage URL**: any URL, for example your fork;
-   - **Webhook → Active**: untick it for now, because the webhook URL exists only after the deployment;
+   - **Webhook → Active**: untick it for now and leave **Webhook URL** and **Secret** empty. Both come from `deploy.sh` in 1.2; you fill them in in 1.3;
    - **Repository permissions**:
      - Metadata: Read-only;
      - Contents: Read and write;
