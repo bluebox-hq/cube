@@ -7,3 +7,5 @@
 *.png binary
 *.gif binary
 *.bin binary
+*.webp binary
+*.mp4 binary
