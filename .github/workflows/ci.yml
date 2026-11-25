@@ -21,7 +21,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: EditorConfig
-        uses: editorconfig-checker/action-editorconfig-checker@7b3ae4aa4c2245e1296bfeb7690729093697f5b3 # v2.3.0
+        uses: editorconfig-checker/action-editorconfig-checker@51f63319f592f97930c73d9c46184d20bd206393 # v3.0.0
       - name: Secrets scan
         # The CLI instead of gitleaks-action: the action needs the GitHub API, which the
         # read-only token on Dependabot PRs cannot reach. Self-hosted runners (Container Apps,
@@ -109,11 +109,6 @@ jobs:
         run: |
           pipx install clang-format
           clang-format --dry-run -Werror $(git ls-files 'firmware/**/*.c' 'firmware/**/*.h')
-      - name: Cloud address for self-registration
-        if: steps.fw.outputs.present == 'yes' && vars.CUBE_CLOUD_URL != ''
-        env:
-          CLOUD: ${{ vars.CUBE_CLOUD_URL }}
-        run: printf 'CONFIG_CUBE_CLOUD_URL="%s"\n' "${CLOUD%/}" >> firmware/sdkconfig.defaults
       - if: steps.fw.outputs.present == 'yes' && runner.environment != 'self-hosted'
         uses: espressif/esp-idf-ci-action@9d38657f3d789ca759b2b37aaf5ceffbc42c4f0d # v1
         with:
