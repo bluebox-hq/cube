@@ -18,7 +18,13 @@ using Microsoft.Extensions.Options;
 
 var builder = FunctionsApplication.CreateBuilder(args);
 builder.ConfigureFunctionsWebApplication();
-builder.Services.AddApplicationInsightsTelemetryWorkerService().ConfigureFunctionsApplicationInsights();
+// Logs, metrics and spans go to Dynatrace over OTLP (ADR 0025); without the two settings the cloud runs without export.
+var telemetry = TelemetrySettings.From(builder.Configuration);
+if (!telemetry.Enabled)
+{
+    Console.Error.WriteLine($"Telemetry export is off: {telemetry.Reason}.");
+}
+builder.Services.AddCubeTelemetry(telemetry);
 
 var services = builder.Services;
 services.AddOptions<IotHubOptions>().BindConfiguration(IotHubOptions.Section).ValidateDataAnnotations().ValidateOnStart();

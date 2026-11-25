@@ -98,7 +98,7 @@ flowchart LR
         rel["GitHubReleaseClient<br/>installation token, list cached"]
     end
 
-    devev["DeviceEvents<br/>lift, put_down, orientation,<br/>get_report, issue_hold_token, hold_merge"]
+    devev["DeviceEvents<br/>lift, put_down, orientation,<br/>get_report, issue_hold_token, hold_merge,<br/>log (to Dynatrace)"]
     hub["IoT Hub"]
     ai["Azure AI Services"]
     gh["GitHub releases"]

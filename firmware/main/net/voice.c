@@ -378,6 +378,25 @@ static answer_t play(esp_http_client_handle_t c, uint32_t session, bool conversa
     return ANSWER_DONE; // a conversation decides itself what follows
 }
 
+// A new W3C trace context for one question: the cloud continues it, so the Functions' spans and logs for
+// this question share its trace id (ADR 0025). `id` gets the 32 hex digits of the trace id.
+static void new_traceparent(char traceparent[56], char id[33])
+{
+    uint8_t b[24]; // 16 bytes of trace id, 8 of span id; W3C forbids an all-zero id
+    esp_fill_random(b, sizeof(b));
+    b[0] |= 1;
+    b[16] |= 1;
+    char *p = id;
+    for (int i = 0; i < 16; i++, p += 2) {
+        snprintf(p, 3, "%02x", b[i]);
+    }
+    char span[17];
+    for (int i = 0; i < 8; i++) {
+        snprintf(span + i * 2, 3, "%02x", b[16 + i]);
+    }
+    snprintf(traceparent, 56, "00-%s-%s-01", id, span);
+}
+
 // POST the recording, then play the answer or show what went wrong. `conversation` is the id sent as
 // X-Cube-Conversation (ADR 0009), or NULL for a single question.
 static answer_t ask(uint32_t session, const char *base, int samples, const char *conversation)
@@ -407,6 +426,9 @@ static answer_t ask(uint32_t session, const char *base, int samples, const char 
     if (conversation) {
         esp_http_client_set_header(c, "X-Cube-Conversation", conversation);
     }
+    char traceparent[56], trace_id[33];
+    new_traceparent(traceparent, trace_id);
+    esp_http_client_set_header(c, "traceparent", traceparent);
     int64_t t0 = esp_timer_get_time();
     int total = WAV_HEADER + (int)data;
     int status = -1;
@@ -441,6 +463,11 @@ static answer_t ask(uint32_t session, const char *base, int samples, const char 
     } else {
         ui_voice_post(session, UI_VOICE_ERROR, status < 0 ? UI_VOICE_ERR_UNREACHABLE : error_for(status));
         result = ANSWER_FAILED;
+    }
+    if (result == ANSWER_FAILED) {
+        // Also after a 200 whose answer broke off. A warning goes to the cloud's logs (ADR 0025);
+        // the trace id finds the cloud's side of it.
+        ESP_LOGW(TAG, "question failed: answer status %d, trace %s", status, trace_id);
     }
     esp_http_client_close(c);
     esp_http_client_cleanup(c);

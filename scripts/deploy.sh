@@ -9,12 +9,15 @@
 # It asks once for every install parameter, so pairing a cube later needs only its code:
 #   GitHub App id and private key, your GitHub login and the App's installation id,
 #   the Bluebox MCP URL, access token and (optional) workspace, and (optional) your
-#   Dynatrace environment URL and platform token.
+#   Dynatrace environment URL, platform token, and the ingest token and OTLP endpoint
+#   for the cloud's own logs, metrics and spans (ADR 0025).
 # Tokens are typed hidden and go straight to Key Vault (bluebox-token, dynatrace-url,
-# dynatrace-credential): never on a command line, never in ~/bbcube.env or Bicep.
+# dynatrace-credential, dynatrace-ingest-token, dynatrace-otlp-endpoint): never on a
+# command line, never in ~/bbcube.env or Bicep.
 # On a re-run each stored token is kept unless you answer "n" to "keep it?".
 # Without a terminal (CI) the values come from the environment: BLUEBOX_TOKEN,
-# DYNATRACE_URL, DYNATRACE_TOKEN; anything missing is skipped.
+# DYNATRACE_URL, DYNATRACE_TOKEN, DYNATRACE_INGEST_TOKEN, DYNATRACE_OTLP_ENDPOINT;
+# anything missing is skipped.
 #
 # Re-deploying next to an older Functions app (e.g. bbcube-func-<suffix>): a Flex Consumption
 # plan holds one site only, so before the deployment the script reads GitHub__AppId from the
@@ -232,14 +235,42 @@ install_secret dynatrace-url "Dynatrace environment URL, e.g. https://abc12345.a
 if secret_exists dynatrace-url; then
   install_secret dynatrace-credential "Dynatrace platform token (scopes: storage:buckets:read, storage:events:read, storage:metrics:read, storage:entities:read, storage:logs:read)" DYNATRACE_TOKEN hidden
 fi
+# Independent of the source URL above: telemetry export needs only the ingest token and the OTLP endpoint.
+install_secret dynatrace-ingest-token "Dynatrace ingest token for the cloud's logs, metrics and spans, optional (Access tokens; scopes: logs.ingest, metrics.ingest, openTelemetryTrace.ingest)" DYNATRACE_INGEST_TOKEN hidden
+
+# The OTLP endpoint of an environment: the apps host becomes the classic API host
+# (abc12345.apps.dynatrace.com -> abc12345.live.dynatrace.com, *.apps.dynatracelabs.com -> *.dynatracelabs.com).
+otlp_endpoint() {
+  local host
+  host=$(printf '%s' "$1" | sed -E 's#^https?://##; s#/.*##; s#\.apps\.dynatrace\.com$#.live.dynatrace.com#; s#\.apps\.dynatracelabs\.com$#.dynatracelabs.com#')
+  printf 'https://%s/api/v2/otlp' "$host"
+}
+# Asked once, with the endpoint derived from dynatrace-url as the default when that is stored;
+# DYNATRACE_OTLP_ENDPOINT replaces a stored one.
+if secret_exists dynatrace-ingest-token && { [ -n "${DYNATRACE_OTLP_ENDPOINT:-}" ] || ! secret_exists dynatrace-otlp-endpoint; }; then
+  OTLP_DEFAULT=""
+  if [ -z "${DYNATRACE_OTLP_ENDPOINT:-}" ] && secret_exists dynatrace-url; then
+    OTLP_DEFAULT=$(otlp_endpoint "$(az keyvault secret show --vault-name "$KV" -n dynatrace-url --query value -o tsv)")
+  fi
+  ask DYNATRACE_OTLP_ENDPOINT "Dynatrace OTLP endpoint, e.g. https://abc12345.live.dynatrace.com/api/v2/otlp" "$OTLP_DEFAULT"
+  if [ -z "$DYNATRACE_OTLP_ENDPOINT" ]; then
+    echo "  dynatrace-otlp-endpoint not set: telemetry export stays off. Set DYNATRACE_OTLP_ENDPOINT and run again." >&2
+  elif put_secret dynatrace-otlp-endpoint "${DYNATRACE_OTLP_ENDPOINT%/}"; then
+    echo "  dynatrace-otlp-endpoint stored in Key Vault"
+  else
+    echo "  dynatrace-otlp-endpoint could NOT be stored in Key Vault (see the error above). Fix it and run again." >&2
+    exit 1
+  fi
+fi
 
 # Checks a token without putting it on a command line: curl reads the header from a private file.
+# check_token NAME URL BODY [SCHEME [CONTENT-TYPE]]
 check_token() {
-  local name=$1 url=$2 body=$3 tmp status
+  local name=$1 url=$2 body=$3 scheme=${4:-Bearer} type=${5:-application/json} tmp status
   tmp=$(mktemp)
   chmod 600 "$tmp"
-  printf 'Authorization: Bearer %s\n' "$(az keyvault secret show --vault-name "$KV" -n "$name" --query value -o tsv)" > "$tmp"
-  status=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$url" -H @"$tmp" -H 'Content-Type: application/json' \
+  printf 'Authorization: %s %s\n' "$scheme" "$(az keyvault secret show --vault-name "$KV" -n "$name" --query value -o tsv)" > "$tmp"
+  status=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$url" -H @"$tmp" -H "Content-Type: $type" \
     -H 'Accept: application/json, text/event-stream' -H 'MCP-Protocol-Version: 2025-06-18' -d "$body" || true)
   shred -u "$tmp" 2>/dev/null || rm -f "$tmp"
   echo "$status"
@@ -254,6 +285,17 @@ if secret_exists dynatrace-url && secret_exists dynatrace-credential; then
   DT_HOST=$(az keyvault secret show --vault-name "$KV" -n dynatrace-url --query value -o tsv | sed -E 's#^https?://##; s#/.*##; s#\.live\.dynatrace\.com$#.apps.dynatrace.com#')
   s=$(check_token dynatrace-credential "https://$DT_HOST/platform/storage/query/v1/query:execute" '{"query":"fetch dt.entity.service | limit 1","requestTimeoutMilliseconds":5000}')
   case "$s" in 2??) DYNATRACE_OK="stored, query accepted by $DT_HOST" ;; *) DYNATRACE_OK="stored, but $DT_HOST answered $s - check the URL and the token scopes" ;; esac
+fi
+TELEMETRY_OK="off: no Dynatrace ingest token (optional)"
+if secret_exists dynatrace-ingest-token && secret_exists dynatrace-otlp-endpoint; then
+  OTLP=$(az keyvault secret show --vault-name "$KV" -n dynatrace-otlp-endpoint --query value -o tsv)
+  # An empty protobuf body is a valid, empty export request.
+  s=$(check_token dynatrace-ingest-token "$OTLP/v1/logs" '' Api-Token application/x-protobuf)
+  case "$s" in
+    2??) TELEMETRY_OK="logs, metrics and spans to $OTLP" ;;
+    401 | 403) TELEMETRY_OK="stored, but $OTLP refused the ingest token ($s) - check its scopes" ;;
+    *) TELEMETRY_OK="stored, but $OTLP answered $s - check the OTLP endpoint" ;;
+  esac
 fi
 
 # ---- Functions code ------------------------------------------------------------------------
@@ -295,6 +337,7 @@ cat <<EOF
     Bluebox workspace    ${BLUEBOX_WORKSPACE_NAME:-${BLUEBOX_WORKSPACE_ID:-token default}}
     Bluebox token        $BLUEBOX_OK
     Dynatrace            $DYNATRACE_OK
+    Telemetry            $TELEMETRY_OK
     Voice                ${VOICE:-off} (${VOICE_LOCATION}; ADR 0008)
 EOF
 [ -n "$WEBHOOK_SECRET_NEW" ] && echo "  Webhook secret (new, also in ~/webhook.secret): copy it into the GitHub App now"

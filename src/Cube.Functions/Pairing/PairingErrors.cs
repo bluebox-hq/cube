@@ -28,6 +28,6 @@ public static class PairingErrors
         RequestFailedException or IotHubException =>
             (503, "Azure did not accept the request (Key Vault, storage or IoT Hub). Wait a minute and pair again."),
         _ =>
-            (500, "Pairing did not finish in the cloud. Try again; if it keeps failing, look for PairingClaim in Application Insights."),
+            (500, "Pairing did not finish in the cloud. Try again; if it keeps failing, look for PairingClaim in the cloud's logs in Dynatrace."),
     };
 }

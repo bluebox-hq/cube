@@ -7,11 +7,10 @@ One resource group, one Bicep file, no secrets in parameters.
 | IoT Hub (F1) | Device twin for the cube state, device-to-cloud events, direct methods |
 | Device Provisioning Service (S1) | Per-device identity; the cube holds only its DPS key |
 | Storage (StorageV2, no shared keys) | Functions host, Table for pairing codes and poll cursors |
-| Key Vault (RBAC) | Bluebox token, Dynatrace credential, GitHub App private key, webhook secret |
+| Key Vault (RBAC) | Bluebox token, Dynatrace credential and ingest token, GitHub App private key, webhook secret |
 | Functions (Flex Consumption, .NET 10 isolated) | Webhooks, timer polls, twin writer, direct methods, pairing |
-| Log Analytics + Application Insights | Logs and metrics, 1 GB/day cap |
 
-The Functions app has a system-assigned identity with Key Vault Secrets Officer (it stores each cube's pending key and the owner's tokens), IoT Hub Data Contributor and Storage data roles. Nothing uses connection strings except the DPS ↔ hub link, which Azure requires.
+The Functions app has a system-assigned identity with Key Vault Secrets Officer (it stores each cube's pending key and the owner's tokens), IoT Hub Data Contributor and Storage data roles. Logs, metrics and spans go to Dynatrace over OTLP, not to an Azure resource (ADR 0025). Nothing uses connection strings except the DPS ↔ hub link, which Azure requires.
 
 ## Deploy
 
