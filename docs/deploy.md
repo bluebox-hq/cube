@@ -15,7 +15,7 @@ Setting the cloud up without the script, a manual device identity and running th
 
 You need these before you run the script. Steps a and b are required; c and d are optional.
 
-**a. Azure.** A subscription in which you can create a resource group, role assignments (the **Owner** role, or **Contributor** plus **User Access Administrator**) and an app registration in Entra ID. A subscription can hold only one free (F1) IoT Hub; if it already has one, see [install parameters](#41-install-parameters).
+**a. Azure.** A subscription in which you can create a resource group, role assignments (the **Owner** role, or **Contributor** plus **User Access Administrator**) and an app registration in Entra ID. A subscription can hold only one free (F1) IoT Hub. Check with `az iot hub list --query "[?sku.name=='F1'].name" -o tsv`; if it prints a name, set `param iotHubSku = 'S1'` in `infra/main.bicepparam` after the clone in 1.2 (about €25 a month).
 
 **b. GitHub App.** It lets the cloud read your repositories and merge a pull request when you hold the cube.
 
@@ -34,7 +34,6 @@ You need these before you run the script. Steps a and b are required; c and d ar
    - **Subscribe to events**: Issues, Pull request, Pull request review, Check suite, Workflow run, Push. The events show up only after you set the permissions above.
    - **Where can this GitHub App be installed?**: Only on this account.
 
-   What each field and permission is for: [GitHub App parameters](#42-github-app-parameters).
 3. Select **Create GitHub App**. Note the **App ID** at the top of the page.
 4. Under **Private keys**, select **Generate a private key**. A `.pem` file downloads.
 5. Select **Install App**, pick your account, choose **Only select repositories**, then pick the repositories the cube should show (at most 20).
