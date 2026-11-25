@@ -36,7 +36,7 @@ You need these before you run the script. Steps a and b are required; c and d ar
 3. Select **Create GitHub App**. Note the **App ID** at the top of the page.
 4. Under **Private keys**, select **Generate a private key**. A `.pem` file downloads.
 5. Select **Install App**, pick your account, choose **Only select repositories**, then pick the repositories the cube should show (at most 20).
-6. After the install, the browser is on `https://github.com/settings/installations/<number>`. Note that number: it is the **installation id**.
+6. After the install, the browser is on `https://github.com/settings/installations/<number>` (for an organization `https://github.com/organizations/<org>/settings/installations/<number>`). Note that number: it is the **installation id**.
 
 **c. Bluebox access token** (for Bluebox findings and sessions on the cube). In Bluebox:
 1. Open your profile menu, then **Account → Access tokens → Create token**.
@@ -87,7 +87,7 @@ Below that it lists every install parameter and whether each token was accepted.
 5. Select **Save changes**.
 6. Delete the local copy of the secret: `rm ~/webhook.secret`.
 
-Under **Advanced → Recent Deliveries** the `ping` should show 200.
+Check it: **Advanced → Recent Deliveries**, open the first delivery (`ping`), select **Redeliver**. It should show 200.
 
 ### 1.4 Pair the cube
 
