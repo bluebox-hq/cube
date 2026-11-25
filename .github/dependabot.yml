@@ -3,6 +3,10 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
+    ignore:
+      # v3 supports only the Copilot CLI, not GitHub Models; the release manager has no Copilot token
+      - dependency-name: actions/ai-inference
+        update-types: ["version-update:semver-major"]
     groups:
       actions: { patterns: ["*"] }
   - package-ecosystem: nuget
