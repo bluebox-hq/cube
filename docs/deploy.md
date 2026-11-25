@@ -20,11 +20,21 @@ You need these before you run the script. Steps a and b are required; c and d ar
 **b. GitHub App.** It lets the cloud read your repositories and merge a pull request when you hold the cube.
 
 1. Open `https://github.com/settings/apps/new`. For repositories in an organization, use the organization's *Settings → Developer settings → GitHub Apps → New GitHub App* instead.
-2. Fill it in as in [GitHub App parameters](#42-github-app-parameters). In short:
-   - name: `<your-login>-bluebox-cube`;
-   - Homepage URL: any URL, for example your fork;
+2. Fill it in:
+   - **GitHub App name**: `<your-login>-bluebox-cube`;
+   - **Homepage URL**: any URL, for example your fork;
    - **Webhook → Active**: untick it for now, because the webhook URL exists only after the deployment;
-   - permissions and events from the table.
+   - **Repository permissions**:
+     - Metadata: Read-only;
+     - Contents: Read and write;
+     - Pull requests: Read and write;
+     - Issues: Read-only;
+     - Checks: Read-only;
+     - Actions: Read-only.
+   - **Subscribe to events**: Issues, Pull request, Pull request review, Check suite, Workflow run, Push. The events show up only after you set the permissions above.
+   - **Where can this GitHub App be installed?**: Only on this account.
+
+   What each field and permission is for: [GitHub App parameters](#42-github-app-parameters).
 3. Select **Create GitHub App**. Note the **App ID** at the top of the page.
 4. Under **Private keys**, select **Generate a private key**. A `.pem` file downloads.
 5. Select **Install App**, pick your account, choose **Only select repositories**, then pick the repositories the cube should show (at most 20).
