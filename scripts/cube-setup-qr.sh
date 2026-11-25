@@ -5,7 +5,7 @@
 #
 #   bash scripts/cube-setup-qr.sh [device-id]      (reads ~/bbcube.env)
 #
-# Needs RG, DPS, SCOPE, FUNC, HOST (written by the deployment steps in docs/deploy.md).
+# Needs RG, DPS, SCOPE, FUNC, HOST (written by the deployment steps in docs/manual-setup.md).
 set -euo pipefail
 if [ -f "$HOME/bbcube.env" ] && [ -z "${RG:-}" ]; then
   set -a

@@ -3,26 +3,24 @@
 For someone who runs a cube and its cloud, not someone who changes the code.
 Setting the cloud up for the first time is in [deploy.md](deploy.md); this guide covers what you do afterwards.
 
-| Chapter | Status |
-| --- | --- |
-| [Pairing a cube](#pairing-a-cube) | written |
-| [Configuring the cube and its sources](#configuring-the-cube-and-its-sources) | written |
-| [Updating the cloud to a new release](#updating-the-cloud-to-a-new-release-with-the-azure-cli) | written |
+1. [Pairing a cube](#pairing-a-cube)
+2. [Configuring the cube and its sources](#configuring-the-cube-and-its-sources)
+3. [Updating the cloud to a new release](#updating-the-cloud-to-a-new-release-with-the-azure-cli)
 
-Placeholders: `<cloud-code>` is the three-character cloud code that `scripts/deploy.sh` printed, `<functions-host>` is `bbcube-<cloud-code>.azurewebsites.net`, `<code>` is a pairing code shown on the cube, `<device-id>` is the cube's id (`cube-` and twelve hex digits), `<cube-ip>` is the cube's address in your network.
+Placeholders: `<cloud-code>` is the three-character cloud code that `scripts/deploy.sh` printed, `<functions-host>` is `bbcube-<cloud-code>.azurewebsites.net`, `<code>` is a pairing code shown on the cube, `<device-id>` is the cube's id (`cube-` and twelve hex digits; web panel **Status → Device id**), `<cube-ip>` is the cube's address in your network.
 
 ## Pairing a cube
 
 Pairing ties a new cube to your cloud and to your GitHub and Bluebox accounts.
-The cube registers itself with the cloud (ADR 0014); you approve it on your phone.
-The cube never sees a token: everything you type on the pairing page goes to the Key Vault of your cloud.
+The cube registers itself with the cloud; you approve it on your phone.
+The cube never sees your Bluebox, GitHub or Dynatrace token: everything you type on the pairing page goes to the Key Vault of your cloud.
 
 ### Before you start
 
-- The cloud is deployed and you know its cloud code (`CLOUD CODE: …` at the end of `scripts/deploy.sh`, [deploy.md, quick path](deploy.md#0-quick-path-scriptsdeploysh)).
+- The cloud is deployed and you know its cloud code (`CLOUD CODE: …` at the end of `scripts/deploy.sh`, [deploy.md, Deploy](deploy.md#12-deploy)).
 - A phone with a camera and mobile data or another network, and the Wi-Fi network name and password the cube will use.
 - A Microsoft (Entra ID) account in the tenant the cloud was deployed for.
-- If you are not the account that ran `scripts/deploy.sh`, or it was run without install parameters: a Bluebox access token, your GitHub login and the GitHub App installation id ([deploy.md, step 8](deploy.md#8-pairing-walkthrough), "Where the inputs come from").
+- If you are not the account that ran `scripts/deploy.sh`, or it was run without install parameters: a Bluebox access token, your GitHub login and the GitHub App installation id ([manual-setup.md, step 8](manual-setup.md#8-pairing-walkthrough), "Where the inputs come from").
 
 ### 1. Power the cube on
 
@@ -48,7 +46,7 @@ The setup page **Bluebox Cube** ("Step 1 of 2 · pick your Wi-Fi") opens by itse
 | **Your name (optional)** | the cube greets you with it at every start; up to 16 characters, Polish letters work |
 | **Advanced → Cloud code** | optional: the cloud code, so the cube does not ask for it in step 4 |
 
-Leave the other fields under **Advanced** (**DPS ID scope**, **Device id**, **Enrollment key**, **Pairing start URL**) empty: they are for a manual DPS identity ([deploy.md, step 7](deploy.md#7-dps-enrollment-for-the-first-cube)), which a normal cube does not need.
+Leave the other fields under **Advanced** (**DPS ID scope**, **Device id**, **Enrollment key**, **Pairing start URL**) empty: they are for a manual DPS identity ([manual-setup.md, step 7](manual-setup.md#7-dps-enrollment-for-the-first-cube-manual-path-only)), which a normal cube does not need.
 The card above **Advanced** says what the cube will do next: ask for the cloud code, or "Registers itself with <functions-host>".
 
 Tap **Save and restart**.
@@ -94,7 +92,7 @@ Tap **Pair**.
 
 The page has no Dynatrace field.
 Dynatrace comes from the install parameters of `scripts/deploy.sh`, and only for cubes paired by the account that ran it.
-Anyone else can add Dynatrace for one cube only through the claim API from a laptop ([deploy.md, step 8](deploy.md#8-pairing-walkthrough), `dynatraceUrl` and `dynatraceCredential`).
+Anyone else can add Dynatrace for one cube only through the claim API from a laptop ([manual-setup.md, step 8](manual-setup.md#8-pairing-walkthrough), `dynatraceUrl` and `dynatraceCredential`).
 
 ### What you should see
 
@@ -123,18 +121,18 @@ The cube's web panel links back to this page: **Status → Connection → Pairin
 | "gitHubInstallationId and gitHubLogin are required (…)" or "blueboxToken is required (…)" | the cloud has no defaults for your account; fill in the fields of step 7 |
 | "GitHub does not know installation <id> of this app. …" | use the number from `github.com/settings/installations`, not the App ID |
 | "The GitHub App has no repositories on that installation. …" | give the App at least one repository there, then pair again |
-| "The GitHub App id is not set in the cloud yet (GitHub__AppId). …" or "The cloud could not sign in to GitHub as the app. …" | the cloud's GitHub App settings are incomplete; run `scripts/deploy.sh` again ([deploy.md, quick path](deploy.md#0-quick-path-scriptsdeploysh)) |
+| "The GitHub App id is not set in the cloud yet (GitHub__AppId). …" or "The cloud could not sign in to GitHub as the app. …" | the cloud's GitHub App settings are incomplete; run `scripts/deploy.sh` again ([deploy.md, Deploy](deploy.md#12-deploy)) |
 | "The cloud is not allowed to use its Key Vault, storage or IoT Hub. …" | right after a deployment the roles need up to ten minutes; wait and pair again |
 | "Your sign-in has expired. Reload this page, sign in and pair again." | reload the page, sign in and pair with the code the cube shows then |
 | "Paired …" with "The first data refresh failed; the cloud tries again every minute." | the cube is paired; wait a minute |
-| The sign-in loops, or ends with an `AADSTS` error | [deploy.md, Troubleshooting](deploy.md#10-troubleshooting) |
+| The sign-in loops, or ends with an `AADSTS` error | [deploy.md, Troubleshooting](deploy.md#43-troubleshooting) |
 
 ### Pairing again, and a cube that changes hands
 
 A paired cube does not show a pairing code again.
 To pair it again (for example to give it its own Bluebox token, another GitHub installation or another owner), reset it:
 
-1. Hold the **BOOT** button of the board for 5 s while the cube runs. The cube erases what it saved (Wi-Fi, its key and cloud address, the panel password, and the Screen, Carousel and sleep, Voice and Lights settings of the web panel) and restarts.
+1. Hold the **BOOT** button for 5 s while the cube runs: a paper clip through its slot in the bottom of the enclosure ([assembly guide, Close the cube](hardware/assembly.md#8-close-the-cube)). The cube erases what it saved (Wi-Fi, its key and cloud address, the panel password, and the Screen, Carousel and sleep, Voice and Lights settings of the web panel) and restarts.
 2. Go through steps 1–7 again.
 
 The cube keeps its device id and makes a new key.
@@ -143,15 +141,15 @@ If a different account pairs the cube, the cloud drops the Bluebox and Dynatrace
 
 To replace only the Bluebox token, a reset is not needed:
 
-- The cloud-wide token of the install owner: run `scripts/deploy.sh` again and answer `n` to "Keep it?" ([deploy.md, Install parameters](deploy.md#install-parameters)).
-- A token stored for one cube at pairing: overwrite the Key Vault secret `bluebox-token-<device-id>` ([deploy.md, Troubleshooting](deploy.md#10-troubleshooting)).
+- The cloud-wide token of the install owner: run `scripts/deploy.sh` again and answer `n` to "Keep it?" ([deploy.md, Install parameters](deploy.md#41-install-parameters)).
+- A token stored for one cube at pairing: overwrite the Key Vault secret `bluebox-token-<device-id>`. Only an account with the **Key Vault Secrets Officer** role on the vault can, which `scripts/deploy.sh` gives the account that ran it ([manual-setup.md, Key Vault secrets](manual-setup.md#5-key-vault-secrets)).
 
 The next poll, within a minute, uses the new token.
 
 ### What pairing does not cover
 
 - **Removing a cube from the cloud.** The cloud has no unpair action; a reset only clears the cube. The cube's identity in IoT Hub and its record in the cloud stay.
-- **The manual DPS path** (a pairing start URL and an enrollment key typed under **Advanced**): [deploy.md, steps 7 and 8](deploy.md#7-dps-enrollment-for-the-first-cube).
+- **The manual DPS path** (a pairing start URL and an enrollment key typed under **Advanced**): [manual-setup.md, steps 7 and 8](manual-setup.md#7-dps-enrollment-for-the-first-cube-manual-path-only).
 - **Setting the cloud up**: [deploy.md](deploy.md).
 
 ## Configuring the cube and its sources
@@ -164,7 +162,7 @@ How each screen looks is in the [design system](design/system/README.md); this c
 
 At every start, once the cube has joined Wi-Fi, it shows "Admin panel" and its address for 15 s.
 Open `http://<cube-ip>/` in a browser on a computer or phone in the same network.
-The panel is plain `http` and is served only inside your network.
+The panel is plain `http` and is served only inside your network: the password travels unencrypted, so open the panel only on a Wi-Fi you trust.
 
 ### 2. Set the panel password (first time only)
 
@@ -194,7 +192,7 @@ Below, four tabs: **Status**, **Logs**, **Lights** and **Settings**.
 | --- | --- |
 | ![The web panel's Status tab](design/system/screens/PanelStatus.png) | ![The web panel on a phone](design/system/screens/PanelPhone.png) |
 
-The panel pictures come from the design project; labels follow the firmware where they differ, and the **Lights** tab is newer than the drawings.
+The pictures can differ in details from your panel; the labels in this guide follow the firmware.
 
 ### Status
 
@@ -245,7 +243,7 @@ The panel says "Saved.", "Nothing changed." or, after a Wi-Fi or cloud change, "
 
 The other cards act at once, without **Save**:
 
-- **Firmware**: the running version and slot. **Check for update** asks your cloud for a newer release on the channel; **Install <version>** downloads it, checks it, restarts into it and goes back to the previous version if the new one does not connect within a few minutes. **Automatic updates** (**On - at night, when nobody uses the cube**, default, or **Off**) and **Channel** (**Pre-releases (every release so far)**, default, or **Stable releases only**) are saved when you change them. Details: [firmware/README.md, Updates](../firmware/README.md#updates) and ADR 0006.
+- **Firmware**: the running version and slot. **Check for update** asks your cloud for a newer release on the channel; **Install <version>** downloads it, checks it, restarts into it and goes back to the previous version if the new one does not connect within a few minutes. **Automatic updates** (**On - at night, when nobody uses the cube**, default, or **Off**) and **Channel** (**Pre-releases (every release so far)**, default, or **Stable releases only**) are saved when you change them. Details: [firmware/README.md, Updates](../firmware/README.md#updates).
 - **Panel password**: **Current password**, **New password**, **Change password**; other browsers are signed out.
 - **Restart**: **Restart now** restarts the cube; settings and pairing stay.
 
@@ -256,7 +254,7 @@ The panel has no setting for the language, the voice or the context order.
 | Source | Where it shows on the cube | How it is connected | How to change or remove it |
 | --- | --- | --- | --- |
 | Bluebox | Bluebox context: Findings, Investigations (a tap opens the report) | the Bluebox access token: the cloud-wide one from `scripts/deploy.sh`, or one stored for the cube at pairing | [Pairing again](#pairing-again-and-a-cube-that-changes-hands); revoking the token in Bluebox makes the cloud report Bluebox as not connected |
-| Dynatrace (optional) | Bluebox context: Environment (top services); Findings also use its problems | the Dynatrace URL and platform token of `scripts/deploy.sh` ([Install parameters](deploy.md#install-parameters)), for the install owner's cubes; for one cube, the claim API ([Pairing, step 7](#7-fill-in-the-pairing-page-and-pair)) | run `scripts/deploy.sh` again; without Dynatrace, Environment is hidden and Bluebox opens on Findings |
+| Dynatrace (optional) | Bluebox context: Environment (top services); Findings also use its problems | the Dynatrace URL and platform token of `scripts/deploy.sh` ([Install parameters](deploy.md#41-install-parameters)), for the install owner's cubes; for one cube, the claim API ([Pairing, step 7](#7-fill-in-the-pairing-page-and-pair)) | run `scripts/deploy.sh` again; without Dynatrace, Environment is hidden and Bluebox opens on Findings |
 | GitHub | Repo context: Pull requests, For you; merging (below) | the GitHub App installation chosen at pairing; the repositories it covers are the ones the cube shows | add or remove repositories in the App's installation on GitHub (`github.com/settings/installations` → Configure) |
 | Claude Code | Coding agents context: each session working, waiting for you, done or failed | **Connect Claude Code** on the pairing page and a hook on your laptop (below) | **Replace the token** or **Revoke** on the pairing page |
 | GitHub Copilot coding agent | Coding agents context | automatic, from the same GitHub App: Copilot pull requests and issues assigned to Copilot | the cloud setting `GitHub__CopilotDetection=false` turns it off ([contracts/sources.md](../contracts/sources.md#github-copilot-coding-agent)) |
@@ -274,14 +272,14 @@ What each source reads, and how often, is in [contracts/sources.md](../contracts
 5. Install the hook as [docs/hooks/README.md](hooks/README.md) describes: for every project on a laptop, or for Claude Code sessions in the cloud (an allowed domain and the two variables in the cloud environment).
 
 What you should see: the pairing page says "Connected, …"; a new Claude Code session appears in the Coding agents context within a minute, and a session that starts waiting for your permission or an answer wakes the cube and jumps to it, marked amber.
-Only the state, the project folder name, tool names and times leave your laptop (ADR 0007).
+Only the state, the project folder name, tool names and times leave your laptop.
 The context is shown only while there are sessions.
 
 ### Using the cube, as far as the settings go
 
 - **Contexts.** Swipe up and down between Bluebox (navy), Repo (black with a grey ring) and Coding agents (dark orange ring); swipe left and right between the screens of a context ([design system, Contexts](design/system/README.md#contexts-colour-tells-where-you-are)).
-- **Merging** (ADR 0004). Tap a pull request for its merge screen. On a ready pull request it says "Hold 1.5 s to merge": hold the screen until it merges. Lifting cancels. Putting the cube on its side pauses auto-merge ("Auto-merge paused", the REPO field amber) until you stand it up.
-- **Talking** (ADR 0008, ADR 0009). With **Talk when picked up** on, pick the cube up: it chimes and shows "Listening" with "Put down to stop"; speak, it answers and listens again until you put it down. Or hold the screen for 0.4 s anywhere except the merge screen, speak and let go. The microphone is on only while "Listening" shows.
+- **Merging**. Tap a pull request for its merge screen. On a ready pull request it says "Hold 1.5 s to merge": hold the screen until it merges. Lifting cancels. Putting the cube on its side pauses auto-merge ("Auto-merge paused", the REPO field amber) until you stand it up.
+- **Talking**. With **Talk when picked up** on, pick the cube up: it chimes and shows "Listening" with "Put down to stop"; speak, it answers and listens again until you put it down. Or hold the screen for 0.4 s anywhere except the merge screen, speak and let go. The microphone is on only while "Listening" shows.
 - **Sleep.** After **Sleep after quiet** the cube shows the sleep clock; touching or picking it up wakes it.
 
 ![How you move between contexts and screens](design/system/screens/Swipe.png)
@@ -294,20 +292,20 @@ The context is shown only while there are sessions.
 
 | Symptom | What to do |
 | --- | --- |
-| You missed the "Admin panel" address | look for `bluebox-cube` in your router's list of devices, or restart the cube (to be confirmed: how to power-cycle a cube with a battery) and watch the screen once it has joined Wi-Fi |
+| You missed the "Admin panel" address | look for `bluebox-cube` in your router's list of devices, or restart the cube and watch the screen once it has joined Wi-Fi. To restart: unplug and plug USB in again; on battery, hold **PWR** until the screen goes off, then press it |
 | "ask for a new code" or "wrong code - ask for a new one" on **First start** | tap **Show a code on the cube** again and type the new code |
-| "screen busy - the cube's display is stuck" | restart the cube (to be confirmed, as above) |
+| "screen busy - the cube's display is stuck" | restart the cube: **Settings → Restart** in the web panel, or **PWR** as above |
 | You forgot the panel password | only a reset clears it, and a reset also clears the pairing ([Pairing again](#pairing-again-and-a-cube-that-changes-hands)) |
 | **Firmware** says "This is the newest version on the channel." | nothing to install; **Stable releases only** offers nothing while every release is a pre-release |
 | **Firmware** shows "failed" with a message, or **Last update** shows a rollback | copy the **Logs**; a rolled-back version is not installed automatically again |
 | The **Coding agents** chip stays `no data yet` | test the hook as in [docs/hooks/README.md, Checking it works](hooks/README.md#checking-it-works) (`202`, `401`, `400`) |
-| The cube says "Voice not set up" | the cloud was deployed without voice ([deploy.md, Voice](deploy.md#voice-adr-0008)) |
+| The cube says "Voice not set up" | the cloud was deployed without voice ([deploy.md, Voice](deploy.md#41-install-parameters)) |
 | "Cloud unreachable", "Cloud busy" or "Didn't catch that" | tap to close it and try again |
-| A source chip shows `error` | the cloud keeps trying and shows the last good data; if it stays, [deploy.md, Troubleshooting](deploy.md#10-troubleshooting) |
+| A source chip shows `error` | the cloud keeps trying and shows the last good data; if it stays, [deploy.md, Troubleshooting](deploy.md#43-troubleshooting) |
 
 ### What configuring does not cover
 
-- **Cloud settings** (app settings, Key Vault secrets, which GitHub App the cloud uses): [deploy.md](deploy.md).
+- **Cloud settings** (which GitHub App and tokens the cloud uses): [deploy.md, Install parameters](deploy.md#41-install-parameters); app settings and Key Vault secrets: [manual-setup.md](manual-setup.md#5-key-vault-secrets).
 - **Building or flashing firmware by USB**: [firmware/README.md](../firmware/README.md).
 - **Every screen and state in detail**: the [design system](design/system/README.md).
 
@@ -317,17 +315,17 @@ Every [GitHub release](https://github.com/bluebox-hq/cube/releases) carries `bbc
 Uploading it replaces the code of your Function App.
 You need the Azure CLI only, no .NET SDK and no `func`.
 
-Use the release whose firmware your cubes run, or a newer one.
+Use the release whose firmware your cubes run (web panel **Status → Firmware**), or a newer one.
 The `.bin` files in the same release are cube firmware and are not part of this procedure.
 
 ### 1. Sign in and find your Function App
 
 ```sh
 az login
-az functionapp list --query "[].{name:name, rg:resourceGroup, sku:sku}" -o table
+az functionapp list --query "[?starts_with(name, 'bbcube-')].{name:name, rg:resourceGroup}" -o table
 ```
 
-Note the name and the resource group of the cube's app (the one `scripts/deploy.sh` created, `FlexConsumption`).
+Note the name and the resource group of the cube's app, `bbcube-<cloud-code>` (also `FUNC` and `RG` in `~/bbcube.env`).
 If you have several subscriptions, pick the right one first with `az account set -s <subscription>`.
 
 ### 2. Download the package
@@ -353,7 +351,7 @@ grep "bbcube-functions-$v.zip" SHA256SUMS | sha256sum -c -       # Linux, Cloud 
 ```
 
 It must print `OK`.
-The release page also shows the same SHA-256 next to each asset.
+This catches a damaged download. It does not prove who made the release: both files come from the same release page.
 
 ### 4. Upload
 
@@ -378,15 +376,15 @@ The cube shows fresh state within a minute, after the next poll.
 | --- | --- |
 | The function list is empty, or every route answers 404 | `az functionapp restart -g <rg> -n <functions-name>`, wait a minute and list again; if still empty, upload again |
 | The upload printed a warning (for example about a host key) | judge by the function list in step 5, not by the warning |
-| Functions are listed but the cube gets no data | the cloud's warnings and errors in Dynatrace: `fetch logs \| filter service.name == "bluebox-cube-functions" and in(loglevel, {"WARN", "ERROR"})`; without the ingest token, the Function App's log stream in the portal; then the table in [deploy.md, Troubleshooting](deploy.md#10-troubleshooting) |
+| Functions are listed but the cube gets no data | the cloud's warnings and errors in Dynatrace: `fetch logs \| filter service.name == "bluebox-cube-functions" and in(loglevel, {"WARN", "ERROR"})`; without the ingest token, the Function App's log stream in the portal; then the table in [deploy.md, Troubleshooting](deploy.md#43-troubleshooting) |
 | The cube itself misbehaves | its warnings and errors in Dynatrace, up to 5 minutes late: `fetch logs \| filter device.id == "<device-id>"`; a failed voice question names a trace id that finds the cloud's side of it |
 | Commands pasted into Cloud Shell do nothing | paste them one line at a time, without the Markdown code fence |
 
 ### What this does not update
 
-- **Infrastructure and settings.** A release that changes Bicep or app settings says so in its notes; run `scripts/deploy.sh` again for those ([deploy.md](deploy.md#0-quick-path-scriptsdeploysh)).
-- **Cube firmware.** The cloud offers the release's firmware to the cube (ADR 0006); the zip does not flash anything.
+- **Infrastructure and settings.** A release that changes Bicep or app settings says so in its notes; run `scripts/deploy.sh` again for those ([deploy.md](deploy.md#12-deploy)).
+- **Cube firmware.** The cloud offers the release's firmware to the cube; the zip does not flash anything.
 
 ### Going back
 
-Upload the zip of the previous release the same way.
+Upload the zip of the previous release the same way. After a release that changed infrastructure or settings, the previous code may not work with them; its notes say so.
