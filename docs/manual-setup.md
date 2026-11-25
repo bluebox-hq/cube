@@ -25,7 +25,7 @@ az iot hub list --query "[?sku.name=='F1'].name" -o tsv
 az functionapp list-flexconsumption-locations --query "[].name" -o tsv
 ```
 
-Flex Consumption (FC1) must be available in `<location>`; `westeurope` is used in `infra/README.md`.
+Flex Consumption (FC1) must be available in `<location>`; `scripts/deploy.sh` uses `northeurope`.
 
 ## 2. Entra ID app registration for the pairing page
 
@@ -108,7 +108,7 @@ Verify:
 ```sh
 az resource list -g <rg> -o table
 az functionapp show -g <rg> -n <functions-name> --query "{state:state, host:defaultHostName, identity:identity.principalId}"
-az role assignment list --assignee <principalId> --all -o table   # 7 roles
+az role assignment list --assignee <principalId> --all -o table   # 8 roles, 6 without voice
 az iot dps linked-hub list --dps-name <dps-name> -g <rg> -o table  # the hub is linked by Bicep
 ```
 
@@ -122,7 +122,8 @@ Names are fixed in `src/Cube.Functions/Infrastructure/SecretNames.cs`. The vault
 az role assignment create --role "Key Vault Secrets Officer" --assignee <your-upn> \
   --scope $(az keyvault show -n <kv-name> --query id -o tsv)
 az keyvault secret set --vault-name <kv-name> -n github-app-private-key -f <path-to>.pem
-az keyvault secret set --vault-name <kv-name> -n github-webhook-secret --value "<webhook-secret>"
+# the secret through a private file, never on a command line
+(umask 077; f=$(mktemp) && trap 'shred -u "$f" 2>/dev/null || rm -f "$f"' EXIT && read -rsp 'webhook secret: ' s && printf '%s' "$s" > "$f" && unset s && az keyvault secret set --vault-name <kv-name> -n github-webhook-secret -f "$f" -o none)
 ```
 
 For the whole cloud, written by `scripts/deploy.sh` ([deploy.md](deploy.md)): `bluebox-token`, and optionally `dynatrace-url`, `dynatrace-credential`.

@@ -19,7 +19,7 @@ You need these before you run the script. Steps a and b are required; c and d ar
 
 **b. GitHub App.** It lets the cloud read your repositories and merge a pull request when you hold the cube.
 
-1. Open <https://github.com/settings/apps/new>. For repositories in an organization, use the organization's *Settings → Developer settings → GitHub Apps → New GitHub App* instead.
+1. Open `https://github.com/settings/apps/new`. For repositories in an organization, use the organization's *Settings → Developer settings → GitHub Apps → New GitHub App* instead.
 2. Fill it in as in [GitHub App parameters](#42-github-app-parameters). In short:
    - name: `<your-login>-bluebox-cube`;
    - Homepage URL: any URL, for example your fork;
@@ -38,14 +38,14 @@ You need these before you run the script. Steps a and b are required; c and d ar
 
 | Token | Used for | Where | Scopes |
 | --- | --- | --- | --- |
-| Platform token | the cube reads problems, services, hosts and logs | [My platform tokens](https://myaccount.dynatrace.com/platformTokens), for your environment | `storage:buckets:read`, `storage:events:read`, `storage:metrics:read`, `storage:entities:read`, `storage:logs:read` |
+| Platform token | the cube reads problems, services, hosts and logs | **My platform tokens** (`https://myaccount.dynatrace.com/platformTokens`), for your environment | `storage:buckets:read`, `storage:events:read`, `storage:metrics:read`, `storage:entities:read`, `storage:logs:read` |
 | Access token (ingest) | the cloud sends its logs, metrics and spans to Dynatrace | the environment: **Access tokens → Generate new token** | `logs.ingest`, `metrics.ingest`, `openTelemetryTrace.ingest` |
 
 You also need the environment URL, `https://<id>.apps.dynatrace.com`.
 
 ### 1.2 Deploy
 
-1. Open [Azure Cloud Shell](https://shell.azure.com) in **Bash**.
+1. Open Azure Cloud Shell (`shell.azure.com`, or the `>_` icon in the Azure portal) in **Bash**.
 2. Upload the `.pem` from step b: **Manage files → Upload**. It lands in `~`.
 3. Run, with your App ID:
 
@@ -160,6 +160,14 @@ Where the cloud goes is set by these variables. Set them on the first run; the s
 **Without a terminal** (CI), the script takes every value from the environment variables above and skips what is missing.
 
 **Changing an answer.** Edit or delete its line in `~/bbcube.env`, then run the script again.
+
+**Lost `~/bbcube.env`** (for example a new Cloud Shell storage). Without it the script picks a new cloud code, and the cubes know only the old one. Run it with the old code in lower case, plus `RG`, `LOC` or `NAME` if you changed them:
+
+```sh
+CODE=k7p bash scripts/deploy.sh
+```
+
+The tokens are still in Key Vault and are kept.
 
 **Replacing a token.** Run the script again and answer `n` to "Keep it?". The cloud uses the new Bluebox or Dynatrace platform token from its next poll, within a minute. A new ingest token or OTLP endpoint takes effect after `az functionapp restart -g <rg> -n <functions-name>`.
 
