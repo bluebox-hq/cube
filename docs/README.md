@@ -4,7 +4,7 @@
 | --- | --- |
 | [adr/](adr) | Architecture decision records |
 | [architecture/](architecture/README.md) | Diagrams drawn from the code: cloud, firmware, hardware, CI/CD |
-| [hardware/](hardware/README.md) | Electronics: board, pins, wiring netlists, schematics, power; [bill of materials](hardware/bom.md) |
+| [hardware/](hardware/README.md) | Electronics: board, pins, wiring netlists, schematics, power; [bill of materials](hardware/bom.md), [assembly guide](hardware/assembly.md) |
 | [enclosure/](enclosure/README.md) | Printed enclosure: versions, parts, colours, print settings |
 | [enclosure/v4.2-print.md](enclosure/v4.2-print.md) | Enclosure v4.2 print files: STL + 3MF, orientation on the bed, print notes, renders, checksums |
 | [design/](design/README.md) | Design: entry point to the design system and the engineering briefs |
