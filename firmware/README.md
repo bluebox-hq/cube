@@ -67,7 +67,7 @@ Managed components are resolved from the ESP Component Registry (`main/idf_compo
 4. The screen shows the pairing code and a QR to `<cloud>/api/pair?code=…`. On the phone (normal internet) sign in, enter the Bluebox token and the GitHub installation, Pair. The cloud creates the device in IoT Hub with the cube's key; the next hello returns the hub and the cube connects over MQTT.
 5. First `desired.cube` → greeting, then the live screens.
 
-`<cloud>` is `CONFIG_CUBE_CLOUD_URL` (release builds take the repository variable `CUBE_CLOUD_URL`), the code typed on the cube, or the "Cloud code" field under Advanced on the setup page. All three accept the code, a host name or a full URL. A manual DPS identity (Advanced, or the QR from `scripts/cube-setup-qr.sh`) still works and skips self-registration.
+`<cloud>` is `CONFIG_CUBE_CLOUD_URL` (empty in release builds; set it in your own build), the code typed on the cube, or the "Cloud code" field under Advanced on the setup page. All three accept the code, a host name or a full URL. A manual DPS identity (Advanced, or the QR from `scripts/cube-setup-qr.sh`) still works and skips self-registration.
 
 Holding BOOT for 5 s erases Wi-Fi and identity.
 

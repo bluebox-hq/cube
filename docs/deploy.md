@@ -20,7 +20,7 @@ The script does sections 2 and 4–6 in one go and is safe to run again. It pick
 CLOUD CODE: K7P
 ```
 
-Type that code on the cube when it asks (it asks after joining Wi-Fi, unless the firmware was built with `CUBE_CLOUD_URL`; the repository variable may hold the code too). Then set the GitHub App webhook URL to the printed `https://bbcube-<code>.azurewebsites.net/api/webhooks/github`. Older Functions apps in the resource group are listed, not deleted.
+Type that code on the cube when it asks (it asks after joining Wi-Fi, unless you built the firmware yourself with `CONFIG_CUBE_CLOUD_URL` set). Then set the GitHub App webhook URL to the printed `https://bbcube-<code>.azurewebsites.net/api/webhooks/github`. Older Functions apps in the resource group are listed, not deleted.
 
 **Re-deploying next to an older app.** A Flex Consumption plan holds exactly one site, so an older Functions app still on `bbcube-plan` (for example `bbcube-func-<suffix>` from an earlier naming scheme) would make the deployment of `bbcube-<code>` fail with "There is already a site linked to the specified Flex Consumption serverfarm". Before deploying, the script reads `GitHub__AppId` from that app into `~/bbcube.env`, then asks `Delete <app>? [y/N]` and deletes only the Function App on `y` (`az functionapp delete --keep-empty-plan`). On `n`, or without a terminal, it stops and prints the command to run by hand. Key Vault, IoT Hub, DPS and every secret stay as they are.
 
