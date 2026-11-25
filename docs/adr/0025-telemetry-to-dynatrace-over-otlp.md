@@ -24,4 +24,4 @@ The cube's logs live only in a RAM ring buffer behind its web panel, and a voice
 - The free IoT Hub meters a message per 0.5 KB: a 2 KB log event is four of its 8 000 messages a day, so a cube that warns all day uses up to about 1 150 of them. Lines beyond 2 KB in one interval are counted (`dropped`), not sent, and info lines never leave the cube.
 - A log record's time is when the cloud received it; the time the cube logged the line is the `cube.logged_at` attribute, `unknown` for lines from before a restart.
 - The cube does not export spans of its own, so a voice question's trace starts at the Functions with a parent the cube never reports.
-- Existing clouds keep their Application Insights and Log Analytics resources until they are deleted by hand (`docs/deploy.md`, section 4).
+- Existing clouds keep their Application Insights and Log Analytics resources until they are deleted by hand (`docs/deploy.md`, section 4.1).

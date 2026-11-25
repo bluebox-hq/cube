@@ -31,7 +31,7 @@ Sources are Bluebox MCP, optional Dynatrace Grail and a GitHub App (ADR [0005](.
 - **Symptom:** the Function App answered 404 on every route; the GitHub App id and the webhook secret were empty.
 - **Tried:** listing functions, re-deploying the package, checking Application Insights, in Cloud Shell one line at a time.
 - **Root causes and fixes:** the worker crashed on an Application Insights 3.x vs 2.x integration (PR #22); settings with `__` were looked up literally (PR #27); the Functions identity lacked Key Vault Secrets Officer (PR #29); pairing errors were bare HTTP 500 (PR #30).
-- **Lesson:** a deploy needs a verification checklist ([`docs/deploy.md`](../deploy.md), section 9).
+- **Lesson:** a deploy needs a verification checklist ([`docs/manual-setup.md`](../manual-setup.md), section 9).
 
 ### Re-registering after a factory reset failed (2026-11-09)
 

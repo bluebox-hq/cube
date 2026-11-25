@@ -12,6 +12,7 @@
 | [history/](history/README.md) | Timeline and discovery logs: firmware, cloud and web, enclosure |
 | [agents/](agents/README.md) | Agents we worked with, failure patterns, guard agents |
 | [user-guide.md](user-guide.md) | Running a cube and its cloud: pairing a cube, configuring the cube and its sources, updating the cloud to a new release with the Azure CLI |
-| [deploy.md](deploy.md) | Deploying the cloud side and pairing the first cube |
+| [deploy.md](deploy.md) | Deploying, upgrading and removing the cloud |
+| [manual-setup.md](manual-setup.md) | The cloud set up by hand, a manual device identity, the Functions run locally |
 | [ci-runner.md](ci-runner.md) | CI on own runners (Azure Container Apps) |
 | [hooks/](hooks/README.md) | Claude Code hook that shows sessions on the cube |
