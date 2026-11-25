@@ -33,7 +33,6 @@ You need these before you run the script. Steps a and b are required; c and d ar
      - Actions: Read-only.
    - **Subscribe to events**: Issues, Pull request, Pull request review, Check suite, Workflow run, Push. The events show up only after you set the permissions above.
    - **Where can this GitHub App be installed?**: Only on this account.
-
 3. Select **Create GitHub App**. Note the **App ID** at the top of the page.
 4. Under **Private keys**, select **Generate a private key**. A `.pem` file downloads.
 5. Select **Install App**, pick your account, choose **Only select repositories**, then pick the repositories the cube should show (at most 20).
