@@ -378,7 +378,7 @@ The cube shows fresh state within a minute, after the next poll.
 | --- | --- |
 | The function list is empty, or every route answers 404 | `az functionapp restart -g <rg> -n <functions-name>`, wait a minute and list again; if still empty, upload again |
 | The upload printed a warning (for example about a host key) | judge by the function list in step 5, not by the warning |
-| Functions are listed but the cube gets no data | Application Insights of the app: `traces \| where severityLevel >= 3`; then the table in [deploy.md, Troubleshooting](deploy.md#10-troubleshooting) |
+| Functions are listed but the cube gets no data | the cloud's warnings and errors in Dynatrace: `fetch logs \| filter service.name == "bluebox-cube-functions" and in(loglevel, {"WARN", "ERROR"})`; without the ingest token, the Function App's log stream in the portal; then the table in [deploy.md, Troubleshooting](deploy.md#10-troubleshooting) |
 | Commands pasted into Cloud Shell do nothing | paste them one line at a time, without the Markdown code fence |
 
 ### What this does not update

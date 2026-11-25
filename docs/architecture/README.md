@@ -94,9 +94,8 @@ flowchart TB
         st["Storage account<br/>StorageV2, no shared keys<br/>blob: functions-deploy<br/>tables: cube, agents"]
         kv["Key Vault<br/>RBAC, soft delete 7 d"]
         ai["Azure AI Services<br/>kind AIServices, S0, local auth off<br/>Speech + chat deployment"]
-        appi["Application Insights"]
-        logs["Log Analytics<br/>30 d, 1 GB/day cap"]
     end
+    dt["Dynatrace<br/>OTLP/HTTP, outside Azure"]
 
     easy --> func
     plan --- func
@@ -105,8 +104,7 @@ flowchart TB
     func -- "Key Vault Secrets Officer" --> kv
     func -- "Blob Owner, Table + Queue Data Contributor" --> st
     func -- "Speech User, OpenAI User" --> ai
-    func -- "Monitoring Metrics Publisher" --> appi
-    appi --> logs
+    func -- "logs, metrics, spans<br/>ingest token from Key Vault" --> dt
 ```
 
 The events trigger reads the hub's Event Hub-compatible endpoint with the `service` policy key, which Bicep stores in Key Vault as `iothub-events-connection` and the app reads as a Key Vault reference: that endpoint does not accept Entra ID.
@@ -117,7 +115,7 @@ What lives where:
 | --- | --- |
 | Table `cube` | one row per cube: pairing code, key hashes, owner, GitHub installation, workspace, last twin hash ([`DeviceStore.cs`](../../src/Cube.Functions/Infrastructure/DeviceStore.cs)) |
 | Table `agents` | hook token hashes per owner and Claude Code sessions ([`AgentStore.cs`](../../src/Cube.Functions/Infrastructure/AgentStore.cs)) |
-| Key Vault | GitHub App private key, webhook secret, install-level Bluebox and Dynatrace credentials, per-cube overrides, a cube's pending key until it is approved, the hub events connection ([`SecretNames.cs`](../../src/Cube.Functions/Infrastructure/SecretNames.cs)) |
+| Key Vault | GitHub App private key, webhook secret, install-level Bluebox and Dynatrace credentials, the Dynatrace ingest token and OTLP endpoint, per-cube overrides, a cube's pending key until it is approved, the hub events connection ([`SecretNames.cs`](../../src/Cube.Functions/Infrastructure/SecretNames.cs)) |
 | IoT Hub twin | `properties.desired.cube` (the state, [`cube-state.schema.json`](../../contracts/cube-state.schema.json)), `desired.pairing`, `reported.cube` |
 | AI Services | the chat model deployment and Speech; no keys, Entra tokens only |
 

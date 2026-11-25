@@ -88,23 +88,6 @@ var voiceAccountName = '${name}-voice-${take(uniqueString(resourceGroup().id, vo
 var storageName = toLower('${name}${suffix}')
 var tags = { project: 'bluebox-cube' }
 
-// ---- observability ----------------------------------------------------------------------------
-
-resource logs 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
-  name: '${name}-logs'
-  location: location
-  tags: tags
-  properties: { sku: { name: 'PerGB2018' }, retentionInDays: 30, workspaceCapping: { dailyQuotaGb: 1 } }
-}
-
-resource insights 'Microsoft.Insights/components@2020-02-02' = {
-  name: '${name}-ai'
-  location: location
-  tags: tags
-  kind: 'web'
-  properties: { Application_Type: 'web', WorkspaceResourceId: logs.id, IngestionMode: 'LogAnalytics' }
-}
-
 // ---- device side ------------------------------------------------------------------------------
 
 resource hub 'Microsoft.Devices/IotHubs@2023-06-30' = {
@@ -244,13 +227,16 @@ resource functions 'Microsoft.Web/sites@2023-12-01' = {
       minTlsVersion: '1.2'
       appSettings: [
         { name: 'AzureWebJobsStorage__accountName', value: storage.name }
-        { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: insights.properties.ConnectionString }
         { name: 'IotHub__HostName', value: hub.properties.hostName }
         // Flat names on purpose: the DeviceEvents trigger refers to these two, and the host on Linux
         // cannot resolve a binding setting whose name contains '__'.
         { name: 'IotHubEventsName', value: hub.properties.eventHubEndpoints.events.path }
         { name: 'IotHubEventsConnection', value: '@Microsoft.KeyVault(VaultName=${vault.name};SecretName=${eventsConnection.name})' }
         { name: 'KeyVault__Uri', value: vault.properties.vaultUri }
+        // Logs, metrics and spans go to Dynatrace over OTLP (ADR 0025). scripts/deploy.sh stores both secrets;
+        // until then the references stay unresolved and the app runs without export.
+        { name: 'Telemetry__OtlpEndpoint', value: '@Microsoft.KeyVault(VaultName=${vault.name};SecretName=dynatrace-otlp-endpoint)' }
+        { name: 'Telemetry__OtlpToken', value: '@Microsoft.KeyVault(VaultName=${vault.name};SecretName=dynatrace-ingest-token)' }
         { name: 'GitHub__AppId', value: gitHubAppId }
         { name: 'Pairing__TenantId', value: pairingTenantId }
         { name: 'Sources__BlueboxMcpUrl', value: blueboxMcpUrl }
@@ -307,7 +293,6 @@ var roles = {
   storageBlobDataOwner: 'b7e6dc6d-f1e8-4753-8033-0f276bb0955b'
   storageTableDataContributor: '0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3'
   storageQueueDataContributor: '974c5e8b-45b9-4653-ba55-5f855dd0fb88'
-  monitoringMetricsPublisher: '3913510d-42f4-4e42-8a64-420c390055eb'
   // Voice (ADR 0008): data-plane only, no keys, no management.
   cognitiveServicesSpeechUser: 'f2dc8367-1007-4938-bd23-fe263f013447'
   cognitiveServicesOpenAIUser: '5e0bd9bd-7b93-4f28-af87-19fc36ad61bd'
@@ -336,12 +321,6 @@ resource storageRoles 'Microsoft.Authorization/roleAssignments@2022-04-01' = [fo
   scope: storage
   properties: { principalId: functions.identity.principalId, principalType: 'ServicePrincipal', roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', role) }
 }]
-
-resource insightsRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  name: guid(insights.id, functions.id, roles.monitoringMetricsPublisher)
-  scope: insights
-  properties: { principalId: functions.identity.principalId, principalType: 'ServicePrincipal', roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roles.monitoringMetricsPublisher) }
-}
 
 resource voiceRoles 'Microsoft.Authorization/roleAssignments@2022-04-01' = [for role in (voiceEnabled ? [roles.cognitiveServicesSpeechUser, roles.cognitiveServicesOpenAIUser] : []): {
   name: guid(voice.id, functions.id, role)

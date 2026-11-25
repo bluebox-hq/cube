@@ -39,14 +39,18 @@ The script asks once for everything the cloud needs, so pairing a cube later tak
 | Bluebox access token | Key Vault `bluebox-token` | typed hidden; checked with an MCP `initialize` |
 | Dynatrace environment URL | Key Vault `dynatrace-url` | optional; `https://<id>.apps.dynatrace.com` (a `.live.` URL is mapped to `.apps.`) |
 | Dynatrace platform token | Key Vault `dynatrace-credential` | optional; typed hidden; checked with one Grail query |
+| Dynatrace ingest token | Key Vault `dynatrace-ingest-token` | optional; typed hidden; the cloud's own logs, metrics and spans (ADR 0025) |
+| Dynatrace OTLP endpoint | Key Vault `dynatrace-otlp-endpoint` | asked once the ingest token is stored; default derived from the environment URL; checked with an empty OTLP log export |
 
-Tokens never appear on a command line, in `~/bbcube.env`, in Bicep parameters or in the deployment history: the script writes each through a private temp file that it shreds. Without a terminal (CI), it reads `BLUEBOX_TOKEN`, `DYNATRACE_URL` and `DYNATRACE_TOKEN` from the environment and skips what is missing.
+Tokens never appear on a command line, in `~/bbcube.env`, in Bicep parameters or in the deployment history: the script writes each through a private temp file that it shreds. Without a terminal (CI), it reads `BLUEBOX_TOKEN`, `DYNATRACE_URL`, `DYNATRACE_TOKEN`, `DYNATRACE_INGEST_TOKEN` and `DYNATRACE_OTLP_ENDPOINT` from the environment and skips what is missing.
 
 A token stored at pairing for one cube (section 8) wins over the install-level one. Without it, the cube uses the cloud's.
 
 The install-time defaults and the install-level secrets belong to the account that ran `deploy.sh` (its Entra ID object id goes to the app setting `Owner__ObjectId`). Only that account may pair a cube with just the code, and only its cubes read `bluebox-token`, `dynatrace-url` and `dynatrace-credential`. Anyone else in the tenant pairs as before, with their own installation id, login and Bluebox token, and never reaches the owner's data. To hand the cloud to another account, run `deploy.sh` as that account.
 
 **Dynatrace platform token** (optional tier, ADR 0005): create it under *Account Management → My platform tokens* (`https://myaccount.dynatrace.com/platformTokens`) for the environment, with the scopes `storage:buckets:read`, `storage:events:read`, `storage:metrics:read`, `storage:entities:read` and `storage:logs:read`. The token only reaches what its user may read. The cloud reads Davis problems, `dt.service.request.count`, services and hosts every minute. It reads logs (telemetry) at most every 15 minutes with `scanLimitGBytes: 1`, because log queries are billed by the data they scan.
+
+**Dynatrace ingest token** (optional, ADR 0025): the cloud sends its own logs, metrics and spans to Dynatrace over OTLP/HTTP. Create an access token under *Access tokens* in the environment with the scopes `logs.ingest`, `metrics.ingest` and `openTelemetryTrace.ingest`. It is separate from the platform token above: one only reads, the other only writes. The OTLP endpoint is the environment's API host plus `/api/v2/otlp`; `deploy.sh` derives it (`<id>.apps.dynatrace.com` becomes `<id>.live.dynatrace.com`) and shows it as the default, so another host can be typed in. Without both secrets the app runs without telemetry export and says so on start (`Telemetry export is off: ...`). The app reads both through Key Vault references, so a rotated value takes effect after a restart of the Function App (`az functionapp restart`) or within a day.
 
 **Rotating a token:** run `bash scripts/deploy.sh` again and answer `n` to "Keep it?", or set it directly. The next poll, within a minute, uses the new value; nothing needs re-pairing.
 
@@ -159,13 +163,19 @@ What is created (`infra/main.bicep`, `infra/README.md`) and roughly what it cost
 
 | Resource | Name | Cost note |
 | --- | --- | --- |
-| Log Analytics + Application Insights | `<name>-logs`, `<name>-ai` | 1 GB/day cap; first 5 GB/month free, then per GB — the only line likely to be visible |
 | IoT Hub | `<name>-hub-<suffix>` | F1 free (8 000 msg/day, twin patches count); S1 ≈ €25/month |
 | DPS S1 | `<name>-dps-<suffix>` | per operation, a few provisionings = cents |
 | Storage StorageV2 LRS, shared keys off | `<name><suffix>` | cents |
 | Key Vault standard, RBAC | `<name>-kv-<suffix>` | per 10k operations; one secret read per poll ≈ cents |
 | Functions Flex Consumption FC1, .NET 10 isolated, system identity | `<name>-plan`, `<name>-func-<suffix>` | a 1-minute timer stays inside the monthly free grant |
-| Role assignments for the Functions identity | Key Vault Secrets Officer (reads, and writes the pending device keys and owner tokens), IoT Hub Data Contributor, Event Hubs Data Receiver (on the hub), Storage Blob Owner / Table / Queue Contributor, Monitoring Metrics Publisher | — |
+| Role assignments for the Functions identity | Key Vault Secrets Officer (reads, and writes the pending device keys and owner tokens), IoT Hub Data Contributor, Event Hubs Data Receiver (on the hub), Storage Blob Owner / Table / Queue Contributor | — |
+
+Logs, metrics and spans go to Dynatrace, not to an Azure resource (ADR 0025). A cloud deployed before that still has Application Insights and Log Analytics; a re-deployment does not delete them. Delete them once:
+
+```sh
+az resource delete -g <rg> -n <name>-ai --resource-type Microsoft.Insights/components
+az resource delete -g <rg> -n <name>-logs --resource-type Microsoft.OperationalInsights/workspaces
+```
 
 Now finish the app registration from step 2:
 
@@ -210,11 +220,11 @@ Settings the code reads (`Infrastructure/Options.cs`, `Program.cs`, `Functions/D
 | Setting | Required | Set by | Meaning |
 | --- | --- | --- | --- |
 | `AzureWebJobsStorage__accountName` | yes | Bicep | identity-based host storage and the `cube` table |
-| `APPLICATIONINSIGHTS_CONNECTION_STRING` | yes | Bicep | telemetry |
 | `IotHub__HostName` | yes (`[Required]`) | Bicep | `RegistryManager` / `ServiceClient` over RBAC |
 | `IotHubEventsName` | yes | Bicep | Event Hub-compatible name for `%IotHubEventsName%` in the trigger |
 | `IotHubEventsConnection` | yes | Bicep | Key Vault reference to `iothub-events-connection` (the built-in endpoint accepts only a shared access key, not Entra ID) for `Connection = "IotHubEventsConnection"` |
 | `KeyVault__Uri` | yes (`[Required]`) | Bicep | secrets |
+| `Telemetry__OtlpEndpoint`, `Telemetry__OtlpToken` | no | Bicep | Key Vault references to `dynatrace-otlp-endpoint` and `dynatrace-ingest-token` (ADR 0025); empty or unresolved = no telemetry export |
 | `GitHub__AppId` | for GitHub | Bicep param | App JWT issuer |
 | `GitHub__BlueboxLogins__0` | no (default `bluebox[bot]`) | hand | logins counted as "by Bluebox" **(verify the real bot login)** |
 | `Pairing__TenantId` | recommended | Bicep | tenant check on the claim |
@@ -228,7 +238,7 @@ Settings the code reads (`Infrastructure/Options.cs`, `Program.cs`, `Functions/D
 The two settings the trigger refers to have flat names on purpose.
 On Linux the host cannot resolve a binding setting whose name contains `__` (`'%IotHub__EventsName%' does not resolve to a value`) and does not start; settings read only by the code through options can keep the `Section__Key` form.
 
-`host.json`: Event Hubs `maxEventBatchSize: 32`, App Insights sampling without requests. Do not add `FUNCTIONS_WORKER_RUNTIME`; Flex Consumption takes the runtime from `functionAppConfig`.
+`host.json`: Event Hubs `maxEventBatchSize: 32`, `telemetryMode: OpenTelemetry`. Only the worker exports (`Infrastructure/Telemetry.cs`); the host's own logs stay in the Function App's log stream. Do not add `FUNCTIONS_WORKER_RUNTIME`; Flex Consumption takes the runtime from `functionAppConfig`.
 
 **Updating an existing cloud from a release (no SDK, no `func`).** Every GitHub release carries `bbcube-functions-vX.Y.Z.zip`, the Functions built from the same commit as that release's firmware, with its SHA-256 in `SHA256SUMS`. With the Azure CLI alone:
 

@@ -6,23 +6,33 @@ using Microsoft.Azure.Functions.Worker;
 using Microsoft.Azure.Functions.Worker.Extensions.Abstractions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Trace;
 using Xunit;
 
 namespace Cube.Functions.Tests;
 
 public sealed class StartupTests
 {
-    // Program.cs makes this exact call first. With an Application Insights SDK the Functions
-    // integration was not built against, it throws TypeLoadException and the worker never starts,
-    // while the build and every other test stay green.
-    [Fact]
-    public void Application_insights_packages_load_together()
+    // Program.cs makes this call first. A package that does not match the others fails here, at
+    // start, while the build and every other test stay green (it happened with Application Insights 3.x).
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Telemetry_packages_load_together(bool export)
     {
-        var services = new ServiceCollection();
+        var settings = export
+            ? TelemetrySettings.Parse("https://abc12345.live.dynatrace.com/api/v2/otlp", "dt0c01.TEST")
+            : TelemetrySettings.Parse(null, null);
+        var services = new ServiceCollection().AddLogging();
 
-        services.AddApplicationInsightsTelemetryWorkerService().ConfigureFunctionsApplicationInsights();
+        services.AddCubeTelemetry(settings);
 
-        Assert.NotEmpty(services);
+        using var provider = services.BuildServiceProvider();
+        Assert.NotNull(provider.GetService<TracerProvider>());
+        Assert.NotNull(provider.GetService<MeterProvider>());
+        Assert.NotNull(provider.GetService<ILoggerFactory>()?.CreateLogger("test"));
     }
 
     // In Azure the account name arrives as the environment variable AzureWebJobsStorage__accountName.
