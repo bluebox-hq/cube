@@ -55,11 +55,6 @@ jobs:
           # ESP-IDF takes PROJECT_VER (esp_app_desc_t.version) from version.txt; without it the build
           # runs git describe before the tag exists and reports the previous tag plus "-dirty".
           printf '%s\n' "$v" > firmware/version.txt
-      - name: Cloud address for self-registration
-        if: ${{ vars.CUBE_CLOUD_URL != '' }}
-        env:
-          CLOUD: ${{ vars.CUBE_CLOUD_URL }}
-        run: printf 'CONFIG_CUBE_CLOUD_URL="%s"\n' "${CLOUD%/}" >> firmware/sdkconfig.defaults
       - if: runner.environment != 'self-hosted'
         uses: espressif/esp-idf-ci-action@9d38657f3d789ca759b2b37aaf5ceffbc42c4f0d # v1
         with:

@@ -278,8 +278,8 @@ cat <<EOF
   ┌──────────────────────────────┐
   │   CLOUD CODE:   $CODE_UP          │
   └──────────────────────────────┘
-  Type it into the cube when it asks (or set the repository variable CUBE_CLOUD_URL
-  to $CODE so release builds have it built in).
+  Type it into the cube when it asks (or build the firmware yourself with
+  CONFIG_CUBE_CLOUD_URL=$CODE to skip the question).
 
   Functions      https://$HOST   $( [ -n "$ok" ] && echo "(answering)" || echo "(NOT answering yet - check the app in the portal)" )
   Pairing page   https://$HOST/api/pair

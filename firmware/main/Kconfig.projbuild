@@ -5,8 +5,8 @@ menu "Bluebox Cube"
         default ""
         help
             Base URL of your Functions app, e.g. https://<name>.azurewebsites.net. A cube that
-            only knows Wi-Fi registers itself there (POST /api/devices/hello). Release builds take
-            it from the repository variable CUBE_CLOUD_URL; the setup page can override it.
+            only knows Wi-Fi registers itself there (POST /api/devices/hello). Release builds leave
+            it empty, because every installation hosts its own cloud; the setup page can override it.
 
     config CUBE_DISPLAY_ROTATION
         int "Display rotation (quarter turns, 0-3)"
